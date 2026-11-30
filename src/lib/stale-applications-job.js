@@ -78,7 +78,7 @@ async function scan({ type, where, size, maxBatches, dryRun, handle, filter }) {
     for (let b = 0; b < maxBatches; b++) {
         const offset = dryRun ? seen : out.skipped;
         const rows = await graph.query(queryQl(type('rows'), {
-            where, order_by: [{ submittedAt: 'asc' }], limit: size, offset,
+            where, order_by: [{ submittedAt: 'asc' }, { _id: 'asc' }], limit: size, offset,
         })).then(r => r.data?.rows ?? []);
         if (rows.length === 0) break;
         seen += rows.length;

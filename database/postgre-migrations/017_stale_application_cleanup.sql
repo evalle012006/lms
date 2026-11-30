@@ -1,4 +1,4 @@
--- 013_stale_application_cleanup.sql
+-- 017_stale_application_cleanup.sql
 -- Stale prospect application cleanup (cron: /api/v2/cronjobs/clean-up-stale-applications).
 --   Pending prospect  > 7 days  -> wiped (row, CI investigation, uploaded files)
 --   CI approved prospect > 14 days (since approval) -> status 'ci_declined' + excluded

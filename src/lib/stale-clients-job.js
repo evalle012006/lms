@@ -137,7 +137,7 @@ async function excludeStage({ dryRun, now, cut, size, maxBatches, cap }) {
     for (let b = 0; b < maxBatches; b++) {
         // live runs exclude what they handle (leaves the filter), so re-read from the start and step over skipped rows
         const offset = dryRun ? b * size : skippedTotal;
-        const clients = await rows(CLIENT, 'clients', { where, order_by: [{ dateAdded: 'asc' }], limit: size, offset });
+        const clients = await rows(CLIENT, 'clients', { where, order_by: [{ dateAdded: 'asc' }, { _id: 'asc' }], limit: size, offset });
         if (!clients.length) break;
 
         const ids = clients.map(c => c._id);
@@ -209,7 +209,7 @@ async function wipeStage({ dryRun, cut, size, maxBatches, cap }) {
     for (let b = 0; b < maxBatches; b++) {
         // live runs delete what they handle, so re-read from the start and step over skipped rows
         const offset = dryRun ? b * size : skippedTotal;
-        const clients = await rows(CLIENT, 'clients', { where, order_by: [{ archivedDate: 'asc' }], limit: size, offset });
+        const clients = await rows(CLIENT, 'clients', { where, order_by: [{ archivedDate: 'asc' }, { _id: 'asc' }], limit: size, offset });
         if (!clients.length) break;
 
         const ids = clients.map(c => c._id);
