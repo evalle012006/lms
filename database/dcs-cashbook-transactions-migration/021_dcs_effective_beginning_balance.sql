@@ -188,16 +188,13 @@ AS $function$
 
 DECLARE
 
+    -- Maximum permitted carry-forward period.
+    v_max_carry_forward_days CONSTANT integer := 366;
     v_override_date date;
-
     v_override_balance numeric;
-
     v_effective_balance numeric;
-
     v_date date;
-
     v_receipts numeric;
-
     v_payments numeric;
 
 BEGIN
@@ -265,6 +262,23 @@ BEGIN
             NULL::date;
 
         RETURN;
+
+    END IF;
+
+
+    -- Prevent an unlimited carry-forward calculation.
+    -- Do not silently truncate the range because that would
+    -- produce an incorrect beginning balance.
+
+    IF (_selected_date - v_override_date)
+        > v_max_carry_forward_days
+    THEN
+
+        RAISE EXCEPTION
+            'DCS carry-forward exceeds % calendar days. Override date: %, selected date: %. A more recent verified beginning balance is required.',
+            v_max_carry_forward_days,
+            v_override_date,
+            _selected_date;
 
     END IF;
 
