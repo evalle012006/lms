@@ -34,7 +34,6 @@ export default apiHandler({
  * 4. Execute all queries in parallel using Promise.all
  * 5. Calculate monthly interest for each first instance
  * 6. Round off final mcbuInterest to whole number
- * 7. Calculate lacking amount to add to mcbuCol (to round up to nearest 10)
  */
 async function calculateMcbuInterest(req, res) {
     let statusCode = 200;
@@ -80,7 +79,6 @@ async function calculateMcbuInterest(req, res) {
             return res.status(200).json({
                 success: true,
                 mcbuInterest: 0,
-                mcbuInterestLacking: 0,
                 monthlyBreakdown: [],
                 message: 'No cash collection records found with MCBU >= 500 for this client in the specified year'
             });
@@ -114,15 +112,9 @@ async function calculateMcbuInterest(req, res) {
         // Step 4: Round off to whole number
         totalMcbuInterest = Math.round(totalMcbuInterest);
 
-        // Step 5: Calculate lacking amount to round up to nearest 10
-        // e.g., 34 -> lacking = 6 (to make 40), 8 -> lacking = 2 (to make 10)
-        const mcbuInterestLacking = totalMcbuInterest > 0 
-            ? (10 - (totalMcbuInterest % 10)) % 10 
-            : 0;
-
         logger.debug({
             page: 'Calculate MCBU Interest',
-            message: `Total MCBU Interest: ${totalMcbuInterest}, Lacking: ${mcbuInterestLacking}`
+            message: `Total MCBU Interest: ${totalMcbuInterest}`
         });
 
         response = {
@@ -130,7 +122,6 @@ async function calculateMcbuInterest(req, res) {
             clientId: clientId,
             year: targetYear,
             mcbuInterest: totalMcbuInterest,
-            mcbuInterestLacking: mcbuInterestLacking,
             monthlyBreakdown: monthlyBreakdown,
             totalMonths: monthlyBreakdown.length,
             offsetDate: lastOffsetDate || null
@@ -263,10 +254,10 @@ async function getFirstInstancePerMonth(clientId, year, offsetDate = null) {
     }).catch(err => {
         logger.error({
             page: 'Calculate MCBU Interest',
-            message: `Error querying month ${month}`,
+            message: 'Error querying monthly first instances',
             error: err.message
         });
-        return [];
+        throw err;
     });
 
     // Filter out null results and return valid records
