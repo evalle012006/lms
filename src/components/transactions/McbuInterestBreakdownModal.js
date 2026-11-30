@@ -15,7 +15,6 @@ import { Info, AlertTriangle } from 'lucide-react';
  * @param {number} year - The year for which interest was calculated
  * @param {string} clientName - Optional client name to display
  * @param {string} offsetDate - Optional offset date if client had offset transaction
- * @param {number} lackingAmount - Amount added to mcbuCol to round up to nearest 10
  */
 const McbuInterestBreakdownModal = ({ 
     show, 
@@ -25,7 +24,6 @@ const McbuInterestBreakdownModal = ({
     year,
     clientName = '',
     offsetDate = null,
-    lackingAmount = 0,
     mcbuInterestRate = 0.0083
 }) => {
     return (
@@ -128,16 +126,6 @@ const McbuInterestBreakdownModal = ({
                                             {formatPricePhp(totalInterest)}
                                         </td>
                                     </tr>
-                                    {lackingAmount > 0 && (
-                                        <tr className="bg-blue-50">
-                                            <td colSpan={5} className="px-4 py-3 text-sm font-medium text-blue-700 text-right">
-                                                Added to MCBU Collection (to round to nearest 10):
-                                            </td>
-                                            <td className="px-4 py-3 whitespace-nowrap text-sm font-bold text-blue-700 text-right">
-                                                +{formatPricePhp(lackingAmount)}
-                                            </td>
-                                        </tr>
-                                    )}
                                 </tfoot>
                             </table>
                         </div>

@@ -165,8 +165,7 @@ const CashCollectionDetailsPage = () => {
         totalInterest: 0,
         year: new Date().getFullYear(),
         clientName: '',
-        offsetDate: null,
-        lackingAmount: 0
+        offsetDate: null
     });
 
     const [pageStale, setPageStale] = useState(false);
@@ -300,8 +299,7 @@ const CashCollectionDetailsPage = () => {
                 totalInterest: selected.mcbuInterest || 0,
                 year: selected.mcbuInterestYear || new Date().getFullYear(),
                 clientName: selected.fullName || '',
-                offsetDate: selected.mcbuInterestOffsetDate || null,
-                lackingAmount: selected.mcbuInterestLacking || 0
+                offsetDate: selected.mcbuInterestOffsetDate || null
             });
             setShowMcbuBreakdownModal(true);
         } else {
@@ -3870,7 +3868,7 @@ const CashCollectionDetailsPage = () => {
 
     const handleMCBUInterest = async (selected, index) => {
         // Validate minimum MCBU requirement
-        if (parseFloat(selected.mcbu) <= 500) {
+        if (parseFloat(selected.mcbu) < 500) {
             toast.error('Client has not reached the minimum of 500 MCBU to accumulate interest.');
             return;
         }
@@ -3887,7 +3885,6 @@ const CashCollectionDetailsPage = () => {
             const result = await mcbuInterestService.calculateInterest(selected.clientId, transactionSettings.mcbuInterestRate);
             
             const calculatedInterest = result.success ? (result.mcbuInterest || 0) : 0;
-            const lackingAmount = result.success ? (result.mcbuInterestLacking || 0) : 0;
 
             // Store breakdown data for modal (even if interest is 0)
             if (result.success) {
@@ -3916,27 +3913,15 @@ const CashCollectionDetailsPage = () => {
                         const currentMcbu = parseFloat(temp.mcbu) || 0;
                         temp.mcbu = currentMcbu + calculatedInterest;
                         
-                        // Add lacking amount to mcbuCol to round up to nearest 10
-                        // e.g., if mcbuInterest = 34, lacking = 6, so mcbuCol += 6 to make total 40
-                        if (lackingAmount > 0) {
-                            const currentMcbuCol = parseFloat(temp.mcbuCol) || 0;
-                            temp.mcbuCol = currentMcbuCol + lackingAmount;
-                            temp.mcbuColStr = formatPricePhp(temp.mcbuCol);
-                            
-                            // Also update mcbu total
-                            temp.mcbu = temp.mcbu + lackingAmount;
-                        }
-
                         temp.mcbuStr = formatPricePhp(temp.mcbu);
                     } else if (!temp.mcbuInterest) {
                         temp.mcbuInterest = 0;
                         temp.mcbuInterestStr = '-';
                     }
                     
-                    // Store the breakdown and lacking for reference
+                    // Store the breakdown for reference
                     temp.mcbuInterestBreakdown = result.monthlyBreakdown || [];
                     temp.mcbuInterestYear = result.year;
-                    temp.mcbuInterestLacking = lackingAmount;
                     temp.mcbuInterestOffsetDate = result.offsetDate || null;
                     temp._dirty = true;
                 }
@@ -3959,9 +3944,6 @@ const CashCollectionDetailsPage = () => {
 
             if (calculatedInterest > 0) {
                 let successMsg = `MCBU Interest: ${formatPricePhp(calculatedInterest)} (${result.totalMonths} month${result.totalMonths > 1 ? 's' : ''})`;
-                if (lackingAmount > 0) {
-                    successMsg += ` | Added ${formatPricePhp(lackingAmount)} to MCBU Collection`;
-                }
                 if (result.offsetDate) {
                     successMsg += ` | Calculated from after offset on ${result.offsetDate}`;
                 }
@@ -4650,7 +4632,7 @@ const CashCollectionDetailsPage = () => {
                                                 <td className="px-4 py-3 whitespace-nowrap-custom cursor-pointer text-center">{ cc.noOfPaymentStr }</td>
                                                 <td className={`px-4 py-3 whitespace-nowrap-custom cursor-pointer text-right`}>
                                                     {/* { cc.mcbuColStr } */}
-                                                    { (!isWeekend && !isHoliday && (!currentBranch.lockTransaction || isStaging) && currentUser.role.rep > 2 && cc.status === 'active' && editMode 
+                                                    { (!isWeekend && !isHoliday && (!currentBranch.lockTransaction || isStaging) && currentUser.role.rep > 2 && cc.status === 'active' && !isMaturedPdOffsetRow(cc) && editMode 
                                                             && ((cc?.origin && (cc?.origin === 'pre-save' || cc?.origin === 'automation-trf')) || cc.reverted || cc.draft) 
                                                             || (cc.offsetTransFlag && cc.otherDay)
                                                       ) ? (
@@ -4673,7 +4655,7 @@ const CashCollectionDetailsPage = () => {
                                                     }
                                                 </td>
                                                  <td className={`px-4 py-3 whitespace-nowrap-custom cursor-pointer text-right`}>
-                                                    { (!isWeekend && !isHoliday && (!currentBranch.lockTransaction || isStaging) && currentUser.role.rep > 2 && cc.status === 'active' && editMode && allowCSFCollection
+                                                    { (!isWeekend && !isHoliday && (!currentBranch.lockTransaction || isStaging) && currentUser.role.rep > 2 && cc.status === 'active' && !isMaturedPdOffsetRow(cc) && editMode && allowCSFCollection
                                                             && ((cc?.origin && (cc?.origin === 'pre-save' || cc?.origin === 'automation-trf')) || cc.reverted || cc.draft) 
                                                             || (cc.offsetTransFlag && cc.otherDay)
                                                       ) ? (
@@ -4709,7 +4691,7 @@ const CashCollectionDetailsPage = () => {
                                                         </React.Fragment>
                                                         ): 
                                                             <React.Fragment>
-                                                                {(!editMode || filter || !cc.reverted || cc.status === 'completed' || cc.status === 'pending' || cc.status === 'totals' || cc.status === 'closed') ? cc.paymentCollectionStr : '-'}
+                                                                {(!editMode || filter || !cc.reverted || isMaturedPdOffsetRow(cc) || cc.status === 'completed' || cc.status === 'pending' || cc.status === 'totals' || cc.status === 'closed') ? cc.paymentCollectionStr : '-'}
                                                             </React.Fragment>
                                                     }
                                                 </td>
@@ -4830,7 +4812,7 @@ const CashCollectionDetailsPage = () => {
                                                                     styles={borderStyles}
                                                                     components={{ DropdownIndicator }}
                                                                     onChange={(val) => handlePaymentCollectionChange(val, index, 'remarks') }
-                                                                    isSearchable={false}
+                                                                    isSearchable={true}
                                                                     closeMenuOnSelect={true}
                                                                     tabIndex={-1}
                                                                     placeholder={'Remarks'}/>
@@ -4928,7 +4910,6 @@ const CashCollectionDetailsPage = () => {
                         year={mcbuBreakdownData.year}
                         clientName={mcbuBreakdownData.clientName}
                         offsetDate={mcbuBreakdownData.offsetDate}
-                        lackingAmount={mcbuBreakdownData.lackingAmount}
                         mcbuInterestRate={transactionSettings.mcbuInterestRate}
                     />
                     {/* Save Progress Modal */}
