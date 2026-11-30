@@ -394,53 +394,31 @@ const SummaryPanel = ({
             </div>
         );
 
-    console.log('SUMMARY MANAGEMENT EXPENSES:', {
-        cashbookRow,
-        cashbookManagementExpenses: cashbookRow?.managementCostExpenses,
-        summaryManagementExpenses: d?.payMngtExpenses,
-    });
-
     const amounts = {
         rcptMcbu: dcsTotals ? Number(dcsTotals.mcbuActual) || 0 : d.rcptMcbu,
-
         rcptCsf: dcsTotals ? Number(dcsTotals.csfCollection) || 0 : Number(d.rcptCsf) || 0,
-
         rcptRegularLoan: dcsTotals ? Number(dcsTotals.regularLoanActual) || 0 : Number(d.rcptRegularLoan) || 0,
-
         rcptOtherLoan: dcsTotals ? Number(dcsTotals.otherLoanActual) || 0 : Number(d.rcptOtherLoan) || 0,
-
         rcptWeekly12: dcsTotals ? Number(dcsTotals.weekly12Actual) || 0 : Number(d.rcptWeekly12) || 0,
-
         rcptStaffCbu: Number(d.rcptStaffCbu || 0) + staffCbuCollection + staffCashbondCollection,
-
         rcptStaffPrincipal: Number(d.rcptStaffPrincipal || 0) + staffLoanCollection,
-
         rcptAdminFees: d.rcptAdminFees,
         rcptLrf: d.rcptLrf,
         rcptCbhb: d.rcptCbhb,
         rcptAddHospi: d.rcptAddHospi,
         rcptWtax: d.rcptWtax,
-
         rcptMcbuUnclaimedIn: Number(d.rcptMcbuUnclaimedIn) || 0,
-
         rcptOtherIncomePassbook: (Number(dcsTotals?.admissionNo) || 0) * 50 + otherIncomePassbook,
         rcptOtherIncome: Number(d.rcptOtherIncome || 0) + otherIncomeReceipts + staffLoanInterest,
         rcptOtherIncomeCsf: d.rcptOtherIncomeCsf,
-
         rcptOtherReceiptsPicture: otherIncomePicture,
-
         rcptOtherReceiptsGl: Number(d.rcptOtherReceiptsGl || 0) + otherReceiptsCollections,
-
         rcptFundTransferIn: Number(d.rcptFundTransferIn) || 0,
-
         rcptBankWithdrawal: Number(d.rcptBankWithdrawal || 0) + otherIncomeBankWithdrawal,
-
         payLoanRelease: d.payLoanRelease,
         payMcbuWithdrawal: d.payMcbuWithdrawal,
         payCsfWithdrawal: d.payCsfWithdrawal,
-
         payMcbuReturn: dcsTotals ? Number(dcsTotals.mcbuReturnAmount) || 0 : Number(d.payMcbuReturn) || 0,
-
         payCsfReturn: dcsTotals ? Number(dcsTotals.csfReturnAmount) || 0 : Number(d.payCsfReturn) || 0,
 
         payStaffLoanRelease: cashbookRow
@@ -448,14 +426,10 @@ const SummaryPanel = ({
             : Number(d.payStaffLoanRelease) || 0,
 
         payMngtExpenses: cashbookRow ? Number(cashbookRow.managementCostExpenses) || 0 : Number(d.payMngtExpenses) || 0,
-
         payCbhbDisbursed: cashbookRow ? Number(cashbookRow.cbhbDisbursement) || 0 : Number(d.payCbhbDisbursed) || 0,
-
         payMcbuUnclaimedOut: d.payMcbuUnclaimedOut,
         payRebates: d.payRebates,
-
         payOtherPayments: cashbookRow ? Number(cashbookRow.otherPayment) || 0 : Number(d.payOtherPayments) || 0,
-
         payFundTransferOut: d.payFundTransferOut,
         payBankDeposits: Number(d.payBankDeposits || 0) + otherIncomeBankDeposit,
     };
