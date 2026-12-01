@@ -11,9 +11,9 @@ import {
     BuildingOfficeIcon,
     UserGroupIcon,
     CurrencyDollarIcon,
-    DocumentTextIcon,
     PencilIcon,
     CameraIcon,
+    PaperClipIcon,
     CheckCircleIcon,
     ExclamationTriangleIcon,
     XCircleIcon,
@@ -22,7 +22,6 @@ import {
     ClockIcon,
     IdentificationIcon,
     FlagIcon,
-    ShieldCheckIcon,
     MagnifyingGlassIcon,
     XMarkIcon,
     MagnifyingGlassPlusIcon,
@@ -45,9 +44,9 @@ import { GraduationCap, Smartphone } from 'lucide-react';
 import ClientProgramsTab from './programs/ClientProgramsTab';
 import ClientQRIconPopover from "./ClientQRIconPopover";
 import MobileAccessIconPopover from './MobileAccessIconPopover.js';
-import PhotoCard from "./PhotoCard";
 import LafCiHistoryTab from "./LafCiHistoryTab";
 import ClientActivityTab from "./ClientActivityTab";
+import ClientFilesTab from "./ClientFilesTab";
 import { canDecideCI } from "@/lib/ci-roles";
 
 const ClientDetailPage = () => {
@@ -69,12 +68,8 @@ const ClientDetailPage = () => {
     
     const fileInputRef = useRef(null);
 
-    // ── FIX: signed URLs for all client photos ────────────────────────────
+    // signed URL for the header profile photo (other files live in the Files tab) ────────────────────────────
     const { signedUrl: profileSignedUrl }     = useSignedUrl(client?.profile                 || null);
-    const { signedUrl: govIdPhotoUrl }        = useSignedUrl(client?.governmentIdPhotoKey    || null);
-    const { signedUrl: selfieWithIdUrl }      = useSignedUrl(client?.selfieWithIdPhotoKey    || null);
-    // disbursementPhotoKey lives on the loan record — resolved after activeLoan is set
-    const { signedUrl: disbursementPhotoUrl } = useSignedUrl(activeLoan?.disbursementPhotoKey || null);
 
     useEffect(() => {
         if (client?._id) {
@@ -254,7 +249,7 @@ const ClientDetailPage = () => {
         { id: 'overview',   label: 'Overview',      icon: UserIcon },
         { id: 'loans',      label: 'Loan History',  icon: CurrencyDollarIcon },
         { id: 'laf-ci',     label: 'LAF / CI History', icon: IdentificationIcon },
-        { id: 'documents',  label: 'Documents',     icon: DocumentTextIcon },
+        { id: 'files',      label: 'Files',         icon: PaperClipIcon },
         { id: 'programs',   label: 'Programs',      icon: GraduationCap },
         // Same roles the activity endpoint allows; the server is the real gate
         ...(canDecideCI(currentUser) ? [{ id: 'activity', label: 'Activity', icon: ClockIcon }] : []),
@@ -491,7 +486,7 @@ const ClientDetailPage = () => {
 
                                 {/* Additional personal info — only shown when present, since many
                                     older/migrated client records won't have these LAF-era fields
-                                    populated. Government ID mirrors the banner in the Documents tab. */}
+                                    populated. Government ID is also visible as a photo in the Files tab. */}
                                 {hasAdditionalPersonalInfo && (
                                     <div className="grid grid-cols-2 gap-4 pt-4 border-t border-gray-100">
                                         {client.civilStatus && (
@@ -839,76 +834,10 @@ const ClientDetailPage = () => {
                     <ClientActivityTab client={client} />
                 )}
 
-                {/* ── FIX: Documents Tab — now shows all client photos ──────────────── */}
-                {activeTab === 'documents' && (
-                    <div className="bg-white rounded-lg border border-gray-200">
-                        <div className="p-6 border-b border-gray-200">
-                            <div className="flex items-center">
-                                <CameraIcon className="w-5 h-5 text-gray-400 mr-2" />
-                                <h3 className="text-lg font-semibold text-gray-900">Client Photos</h3>
-                            </div>
-                        </div>
-                        <div className="p-6">
-                            {/* Government ID info banner */}
-                            {(client?.governmentIdType || client?.governmentIdNumber) && (
-                                <div className="mb-5 p-3 bg-teal-50 border border-teal-200 rounded-xl
-                                    flex items-center gap-3">
-                                    <ShieldCheckIcon className="w-5 h-5 text-teal-600 flex-shrink-0" />
-                                    <div className="text-xs text-teal-700">
-                                        <span className="font-semibold">Government ID: </span>
-                                        {client.governmentIdType?.toUpperCase()}
-                                        {client.governmentIdNumber ? ` · ${client.governmentIdNumber}` : ''}
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Photo grid */}
-                            <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
-                                {/* Profile / LAF photo — always show */}
-                                <PhotoCard
-                                    label="Profile Photo"
-                                    sublabel="Captured at LAF"
-                                    url={profileSignedUrl}
-                                />
-
-                                {/* Government ID photo */}
-                                <PhotoCard
-                                    label="Government ID"
-                                    sublabel={client?.governmentIdType
-                                        ? `${client.governmentIdType.toUpperCase()}${client.governmentIdNumber ? ` · ${client.governmentIdNumber}` : ''}`
-                                        : null}
-                                    url={govIdPhotoUrl}
-                                />
-
-                                {/* Selfie with ID */}
-                                <PhotoCard
-                                    label="Selfie with ID"
-                                    sublabel="Captured at LAF"
-                                    url={selfieWithIdUrl}
-                                />
-
-                                {/* Disbursement photo — from active/latest loan */}
-                                <PhotoCard
-                                    label="Disbursement Photo"
-                                    sublabel={activeLoan?.disbursementPhotoAt
-                                        ? moment(activeLoan.disbursementPhotoAt).format('MMM D, YYYY')
-                                        : activeLoan ? 'Not yet captured' : 'No loan on record'}
-                                    url={disbursementPhotoUrl}
-                                />
-                            </div>
-
-                            {/* Empty state — no photos at all */}
-                            {!client?.profile && !client?.governmentIdPhotoKey
-                                && !client?.selfieWithIdPhotoKey
-                                && !activeLoan?.disbursementPhotoKey && (
-                                <div className="mt-6 text-center py-8 text-gray-400">
-                                    <CameraIcon className="w-10 h-10 mx-auto mb-2 opacity-30" />
-                                    <p className="text-sm">No photos on record for this client.</p>
-                                </div>
-                            )}
-                        </div>
-                    </div>
+                {activeTab === 'files' && (
+                    <ClientFilesTab client={client} />
                 )}
+
                 {/* ── Programs Tab — shows all educational programs client is enrolled in ──────────────── */}
                 {activeTab === 'programs' && (
                     <ClientProgramsTab client={client} />
