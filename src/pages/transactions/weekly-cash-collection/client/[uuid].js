@@ -69,7 +69,7 @@ const rowEditSig = (cc) => JSON.stringify([
 // True when the only edit since the row was loaded is the MCBU interest (a submitted row must not be re-sent for that).
 const onlyInterestChanged = (cc) => {
     try {
-        const base = JSON.parse(cc._baseSig || 'null');
+        const base = JSON.parse(cc._submittedSig || 'null');
         const cur = JSON.parse(rowEditSig(cc));
         if (!base) return false;
         base[5] = cur[5];
@@ -1077,6 +1077,8 @@ const CashCollectionDetailsPage = () => {
                                 collection._dirty = !!current.draft;
                                 // already submitted (draft === false), not a pre-save/QR row: only re-sent if edited
                                 collection._persistedRow = current.draft === false && !current.origin && !collection.qrSourced;
+                                // submitted today (QR-sourced rows included): only the MCBU interest may be saved on it later, see interestOnlyRows
+                                collection._submittedRow = current.draft === false && !current.origin;
                                 // loans.reverted is only a pending revert until today's collection is resubmitted (non-draft)
                                 // only a SUBMITTED row (draft === false) ends the pending revert; a reverted row comes back as a pre-save row with draft null
                                 if (current.draft === false) collection.reverted = false;
@@ -1247,6 +1249,7 @@ const CashCollectionDetailsPage = () => {
 
                 collection.selected = false;
                 if (collection._persistedRow) collection._baseSig = rowEditSig(collection);
+                if (collection._submittedRow) collection._submittedSig = rowEditSig(collection);
                 cashCollection.push(collection);
             });
 
@@ -2103,7 +2106,7 @@ const CashCollectionDetailsPage = () => {
                 // Rows already submitted today (persistedClosed, e.g. Reloaner) that only got MCBU interest afterwards.
                 // saveV2 would re-apply every accumulator on them (double count), so the interest is saved on its own.
                 // Full-payment rows are always draft = false, so this also runs on Save Draft.
-                const interestOnlyRows = data.filter(cc => cc._dirty && cc.mcbuInterestFlag && !cc.hasMcbuInterest && safeNumber(cc.mcbuInterest) > 0 && (cc.persistedClosed || (cc._persistedRow && onlyInterestChanged(cc))));
+                const interestOnlyRows = data.filter(cc => cc._dirty && cc.mcbuInterestFlag && !cc.hasMcbuInterest && safeNumber(cc.mcbuInterest) > 0 && (cc.persistedClosed || (cc._submittedRow && onlyInterestChanged(cc))));
                 let interestSaved = false;
                 if (interestOnlyRows.length > 0) {
                     try {
@@ -2156,6 +2159,8 @@ const CashCollectionDetailsPage = () => {
                     delete temp.dirty;
                     delete temp._persistedRow;
                     delete temp._baseSig;
+                    delete temp._submittedRow;
+                    delete temp._submittedSig;
                     delete temp.group;
                     delete temp.pastDueStr;
                     delete temp.groupCashCollections;
