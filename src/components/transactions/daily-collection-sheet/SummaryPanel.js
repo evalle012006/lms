@@ -430,7 +430,9 @@ const SummaryPanel = ({
         payMcbuUnclaimedOut: d.payMcbuUnclaimedOut,
         payRebates: d.payRebates,
         payOtherPayments: cashbookRow ? Number(cashbookRow.otherPayment) || 0 : Number(d.payOtherPayments) || 0,
-        payFundTransferOut: d.payFundTransferOut,
+        payFundTransferOut: cashbookRow
+          ? Number(cashbookRow.paymentFundTransfer) || 0
+          : Number(d.payFundTransferOut) || 0,
         payBankDeposits: Number(d.payBankDeposits || 0) + otherIncomeBankDeposit,
     };
 
@@ -458,7 +460,14 @@ const SummaryPanel = ({
 
     const mcbuReturnDifference = amounts.payMcbuReturn - d.payMcbuReturn;
     const csfReturnDifference = amounts.payCsfReturn - d.payCsfReturn;
-    const totalPaymentDifference = mcbuReturnDifference + csfReturnDifference;
+    const fundTransferOutDifference =
+        amounts.payFundTransferOut -
+        (Number(d.payFundTransferOut) || 0);
+
+    const totalPaymentDifference =
+        mcbuReturnDifference +
+        csfReturnDifference +
+        fundTransferOutDifference;
 
     // ── UPDATED TOTALS ───────────────────────────────────
 

@@ -608,19 +608,17 @@ export default function useCashbookRows({
           }
 
           if (
-            category === "other receipts" &&
-            code === "036" &&
-            accountTitle === "fund transfer (receiver)"
+              category === "other receipts" &&
+              code === "036"
           ) {
-            receiptFundTransfer += amount;
+              receiptFundTransfer += amount;
           }
 
           if (
-            category === "other payments" &&
-            code === "036" &&
-            accountTitle === "fund transfer (giver)"
+              category === "other payments" &&
+              code === "036"
           ) {
-            paymentFundTransfer += amount;
+              paymentFundTransfer += amount;
           }
         });
       });

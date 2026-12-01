@@ -69,7 +69,41 @@ AS $function$
                 AS mcbu_return_amount,
 
             COALESCE(SUM(d.csf_return_amount), 0)
-                AS csf_return_amount
+                AS csf_return_amount,
+
+            COALESCE(
+                SUM(
+                    COALESCE(
+                        (d.data->>'mcbuWithdrawal')::numeric,
+                        (d.data->>'mcbu_withdrawal')::numeric,
+                        0
+                    )
+                ),
+                0
+            ) AS mcbu_withdrawal,
+
+            COALESCE(
+                SUM(
+                    COALESCE(
+                        (to_jsonb(d)->>'csf_withdrawal')::numeric,
+                        (d.data->>'csfWithdrawal')::numeric,
+                        (d.data->>'csf_withdrawal')::numeric,
+                        0
+                    )
+                ),
+                0
+            ) AS csf_withdrawal,
+
+            COALESCE(
+                SUM(
+                    COALESCE(
+                        (d.data->>'admissionNo')::numeric,
+                        (d.data->>'admission_no')::numeric,
+                        0
+                    )
+                ),
+                0
+            ) AS admission_count
 
         FROM public.fn_get_daily_collection_sheet_v2(
             _branch_id,
@@ -125,6 +159,7 @@ AS $function$
             AND LOWER(TRIM(dti.category)) = 'other payments'
             AND LEFT(TRIM(dti.code), 3) IN (
                 '010',
+                '012',
                 '013',
                 '014',
                 '015',
@@ -136,6 +171,25 @@ AS $function$
             )
         ),
 
+        fund_transfer_payments AS (
+            SELECT
+                ROUND(
+                    COALESCE(SUM(dti.amount), 0),
+                    2
+                ) AS total
+
+            FROM public.dcs_transaction_items dti
+
+            INNER JOIN public.dcs_transactions dt
+                ON dt.id = dti.transaction_id
+
+            WHERE dt.branch_id = _branch_id
+            AND dt.transaction_date::date = _selected_date
+            AND dti.amount > 0
+            AND LOWER(TRIM(dti.category)) = 'other payments'
+            AND LEFT(TRIM(dti.code), 3) = '036'
+                    ),
+
         other_income AS (
         SELECT
             ROUND(
@@ -144,6 +198,7 @@ AS $function$
                         WHERE t.transaction_type IN (
                             'penalty',
                             'excess_remittance',
+                            'passbook',
                             'bank_withdrawal'
                         )
                     ),
@@ -173,7 +228,10 @@ AS $function$
 
     SELECT
 
-        -- Corrected daily receipts
+        -- Corrected daily receipts aligned with Cashbook.
+        -- Preserve Fund Transfer In from fn_get_dcs_summary.
+        -- Incoming transfers may originate from another branch
+        -- and must not be recalculated using local vouchers only.
         ROUND(
             COALESCE(s.total_receipts, 0)
 
@@ -181,26 +239,66 @@ AS $function$
             + (d.csf_collection - COALESCE(s.rcpt_csf, 0))
             + (d.regular_loan_actual - COALESCE(s.rcpt_regular_loan, 0))
             + (d.other_loan_actual + d.weekly12_actual - COALESCE(s.rcpt_other_loan, 0))
+
+            -- Replace summary passbook with admission-based income
+            + (
+                (d.admission_count * 50)
+                - COALESCE(s.rcpt_other_income_passbook, 0)
+            )
+
+            -- Replace summary picture with loan-release-based income
+            + (
+                (COALESCE(s.pay_loan_release_no, 0) * 50)
+                - COALESCE(s.rcpt_other_receipts_picture, 0)
+            )
+
             + o.total
             + oi.additional_receipts,
 
             2
         ) AS receipts,
 
-        -- Corrected daily payments
+        -- Corrected daily payments aligned with Cashbook
         ROUND(
             COALESCE(s.total_payments, 0)
-            + (d.mcbu_return_amount - COALESCE(s.pay_mcbu_return, 0))
-            + (d.csf_return_amount - COALESCE(s.pay_csf_return, 0))
+
+            -- Preserve separate MCBU and CSF returns
+            + (
+                d.mcbu_return_amount
+                - COALESCE(s.pay_mcbu_return, 0)
+            )
+            + (
+                d.csf_return_amount
+                - COALESCE(s.pay_csf_return, 0)
+            )
+
+            -- Replace summary MCBU withdrawal with DCS withdrawal
+            + (
+                d.mcbu_withdrawal
+                - COALESCE(s.pay_mcbu_withdrawal, 0)
+            )
+
+            -- Replace summary CSF withdrawal with DCS withdrawal
+            + (
+                d.csf_withdrawal
+                - COALESCE(s.pay_csf_withdrawal, 0)
+            )
+
+            -- Replace summary fund transfer with Cashbook fund transfer
+            - COALESCE(s.pay_fund_transfer_out, 0)
+            + ftp.total
+
             + oi.additional_payments
             + op.total,
+
             2
         ) AS payments
     FROM summary_data s
     CROSS JOIN dcs_totals d
     CROSS JOIN other_receipts o
     CROSS JOIN other_income oi
-    CROSS JOIN other_payment_vouchers op;
+    CROSS JOIN other_payment_vouchers op
+    CROSS JOIN fund_transfer_payments ftp;
 
 $function$;
 
@@ -384,6 +482,5 @@ FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION
     public.fn_get_dcs_effective_beginning_balance(text, date)
 FROM PUBLIC;
-
 
 COMMIT;
