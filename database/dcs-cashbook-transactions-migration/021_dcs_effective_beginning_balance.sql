@@ -84,13 +84,9 @@ AS $function$
             ) AS total
 
         FROM public.dcs_other_receipts_transactions t
-
         WHERE t.branch_id = _branch_id
-
           AND t.transaction_date = _selected_date
-
           AND t.amount > 0
-
           AND t.transaction_type IN (
               'bad_debt_collection',
               'staff_loan_collection',
@@ -107,6 +103,41 @@ AS $function$
               'cash_advance',
               'special_advance'
           )
+    ),
+
+    other_income AS (
+        SELECT
+            ROUND(
+                COALESCE(
+                    SUM(t.amount) FILTER (
+                        WHERE t.transaction_type IN (
+                            'penalty',
+                            'excess_remittance',
+                            'bank_withdrawal'
+                        )
+                    ),
+                    0
+                ),
+                2
+            ) AS additional_receipts,
+
+            ROUND(
+                COALESCE(
+                    SUM(t.amount) FILTER (
+                        WHERE t.transaction_type = 'bank_deposit'
+                    ),
+                    0
+                ),
+                2
+            ) AS additional_payments
+
+        FROM public.dcs_other_income_transactions t
+
+        WHERE t.branch_id = _branch_id
+
+          AND t.transaction_date = _selected_date
+
+          AND t.amount > 0
     )
 
     SELECT
@@ -115,54 +146,27 @@ AS $function$
         ROUND(
             COALESCE(s.total_receipts, 0)
 
-            + (
-                d.mcbu_actual
-                - COALESCE(s.rcpt_mcbu, 0)
-            )
-
-            + (
-                d.csf_collection
-                - COALESCE(s.rcpt_csf, 0)
-            )
-
-            + (
-                d.regular_loan_actual
-                - COALESCE(s.rcpt_regular_loan, 0)
-            )
-
-            + (
-                d.other_loan_actual
-                + d.weekly12_actual
-                - COALESCE(s.rcpt_other_loan, 0)
-            )
-
-            + o.total,
+            + (d.mcbu_actual - COALESCE(s.rcpt_mcbu, 0))
+            + (d.csf_collection - COALESCE(s.rcpt_csf, 0))
+            + (d.regular_loan_actual - COALESCE(s.rcpt_regular_loan, 0))
+            + (d.other_loan_actual + d.weekly12_actual - COALESCE(s.rcpt_other_loan, 0))
+            + o.total
+            + oi.additional_receipts,
 
             2
         ) AS receipts,
 
         -- Corrected daily payments
-        ROUND(
-            COALESCE(s.total_payments, 0)
-
-            + (
-                d.mcbu_return_amount
-                - COALESCE(s.pay_mcbu_return, 0)
-            )
-
-            + (
-                d.csf_return_amount
-                - COALESCE(s.pay_csf_return, 0)
-            ),
-
+        ROUND(COALESCE(s.total_payments, 0)
+            + (d.mcbu_return_amount - COALESCE(s.pay_mcbu_return, 0))
+            + (d.csf_return_amount - COALESCE(s.pay_csf_return, 0))
+            + oi.additional_payments,
             2
         ) AS payments
-
     FROM summary_data s
-
     CROSS JOIN dcs_totals d
-
-    CROSS JOIN other_receipts o;
+    CROSS JOIN other_receipts o
+    CROSS JOIN other_income oi;
 
 $function$;
 
@@ -221,13 +225,9 @@ BEGIN
         v_override_balance
 
     FROM public.dcs_beginning_balances b
-
     WHERE b.branch_id = _branch_id
-
       AND b.balance_date <= _selected_date
-
     ORDER BY b.balance_date DESC
-
     LIMIT 1;
 
 
@@ -235,34 +235,26 @@ BEGIN
     -- Preserve existing historical fallback behavior.
 
     IF NOT FOUND THEN
-
         RETURN QUERY
-
         SELECT
             NULL::numeric,
             'historical'::text,
             FALSE,
             NULL::date;
-
         RETURN;
-
     END IF;
 
 
     -- Selected date has its own manual override.
 
     IF v_override_date = _selected_date THEN
-
         RETURN QUERY
-
         SELECT
             ROUND(v_override_balance, 2),
             'manual'::text,
             TRUE,
             NULL::date;
-
         RETURN;
-
     END IF;
 
 
@@ -297,7 +289,6 @@ BEGIN
     FOR v_date IN
 
         SELECT dates.day::date
-
         FROM generate_series(
             v_override_date::timestamp,
             (_selected_date - 1)::timestamp,
@@ -305,22 +296,17 @@ BEGIN
         ) AS dates(day)
 
         WHERE dates.day::date = v_override_date
-
            OR EXTRACT(ISODOW FROM dates.day)
                 BETWEEN 1 AND 5
-
         ORDER BY dates.day
 
     LOOP
-
         SELECT
             movement.receipts,
             movement.payments
-
         INTO STRICT
             v_receipts,
             v_payments
-
         FROM public.fn_get_dcs_daily_cash_movement(
             _branch_id,
             v_date
@@ -339,11 +325,9 @@ BEGIN
 
     END LOOP;
 
-
     -- Return the calculated beginning balance.
 
     RETURN QUERY
-
     SELECT
         ROUND(v_effective_balance, 2),
         'carried_forward'::text,
