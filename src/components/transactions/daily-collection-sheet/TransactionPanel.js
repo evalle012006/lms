@@ -64,8 +64,7 @@ const INITIAL_TRANSACTION_TYPES = [
     // =====================================================
 
     { id: 'ME-030', category: 'Management Expenses', code: '030 - Staff Benevolent Fund (SBF)', accountTitle: 'Staff Benevolent Fund (SBF)' },
-    { id: 'ME-050', category: 'Management Expenses', code: '050 - Staff CBU/Cashbond & Client MCBU Interest', accountTitle: 'Staff CBU/Cashbond & Client MCBU Interest' },
-    { id: 'ME-054-01', category: 'Management Expenses', code: '054 - Basic Salaries', accountTitle: 'Basic Salaries' },
+    { id: 'ME-054-01', category: 'Management Expenses', code: '054 - Salary & Wages', accountTitle: 'Salary & Wages' },
     { id: 'ME-054-02', category: 'Management Expenses', code: '054 - De Minimis / ECOLA', accountTitle: 'De Minimis / ECOLA' },
     { id: 'ME-055-01', category: 'Management Expenses', code: '055 - Employers Contribution (ER)', accountTitle: 'Employers Contribution (ER)' },
     { id: 'ME-055-02', category: 'Management Expenses', code: '055 - Employers Contribution (EE)', accountTitle: 'Employers Contribution (EE)' },
@@ -126,6 +125,8 @@ const INITIAL_TRANSACTION_TYPES = [
     { id: 'OP-037', category: 'Other Payments', code: '037 - Borrowed Funds', accountTitle: 'Borrowed Funds' },
     { id: 'OP-038', category: 'Other Payments', code: '038 - Placement Funds', accountTitle: 'Placement Funds' },
     { id: 'OP-045', category: 'Other Payments', code: '045 - Rebates', accountTitle: 'Rebates' },
+    { id: 'OP-050', category: 'Other Payments', code: '050 - Interest of Staff CBU & Cashbond', accountTitle: 'Interest of Staff CBU & Cashbond' },
+    { id: 'OP-051', category: 'Other Payments', code: '051 - Interest on Client MCBU', accountTitle: 'Interest on Client MCBU' },
     { id: 'OP-078', category: 'Other Payments', code: '078 - Client Death Benefits (Burial Financial Assistance)', accountTitle: 'Client Death Benefits (Burial Financial Assistance)' },
     { id: 'OP-083', category: 'Other Payments', code: '083 - Loan Loss Provision', accountTitle: 'Loan Loss Provision' },
     { id: 'OP-085', category: 'Other Payments', code: '085 - Grants and Donation', accountTitle: 'Grants and Donation' },

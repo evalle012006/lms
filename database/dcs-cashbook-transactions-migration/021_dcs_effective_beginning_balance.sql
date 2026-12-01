@@ -12,6 +12,8 @@ BEGIN;
 --   3. Separate MCBU and CSF returns
 --   4. All supported Other Receipts transaction types
 --   5. Existing weekday carry-forward behavior
+--   6. Other Income and bank movements
+--   7. Other Payments transaction vouchers
 -- ============================================================
 
 
@@ -105,7 +107,36 @@ AS $function$
           )
     ),
 
-    other_income AS (
+        other_payment_vouchers AS (
+            SELECT
+                ROUND(
+                    COALESCE(SUM(dti.amount), 0),
+                    2
+                ) AS total
+
+            FROM public.dcs_transaction_items dti
+
+            INNER JOIN public.dcs_transactions dt
+                ON dt.id = dti.transaction_id
+
+            WHERE dt.branch_id = _branch_id
+            AND dt.transaction_date::date = _selected_date
+            AND dti.amount > 0
+            AND LOWER(TRIM(dti.category)) = 'other payments'
+            AND LEFT(TRIM(dti.code), 3) IN (
+                '010',
+                '013',
+                '014',
+                '015',
+                '034',
+                '037',
+                '038',
+                '050',
+                '051'
+            )
+        ),
+
+        other_income AS (
         SELECT
             ROUND(
                 COALESCE(
@@ -157,16 +188,19 @@ AS $function$
         ) AS receipts,
 
         -- Corrected daily payments
-        ROUND(COALESCE(s.total_payments, 0)
+        ROUND(
+            COALESCE(s.total_payments, 0)
             + (d.mcbu_return_amount - COALESCE(s.pay_mcbu_return, 0))
             + (d.csf_return_amount - COALESCE(s.pay_csf_return, 0))
-            + oi.additional_payments,
+            + oi.additional_payments
+            + op.total,
             2
         ) AS payments
     FROM summary_data s
     CROSS JOIN dcs_totals d
     CROSS JOIN other_receipts o
-    CROSS JOIN other_income oi;
+    CROSS JOIN other_income oi
+    CROSS JOIN other_payment_vouchers op;
 
 $function$;
 

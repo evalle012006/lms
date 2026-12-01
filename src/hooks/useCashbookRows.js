@@ -537,12 +537,24 @@ export default function useCashbookRows({
         // 034 - Accounts Payable
         // 037 - Borrowed Funds
         // 038 - Placement Funds
+        // 050 - Interest of Staff CBU & Cashbond
+        // 051 - Interest on Client MCBU
         // =========================================================
         if (
-        category === "other payments" &&
-        ["010", "013", "014", "015", "034", "037", "038"].includes(code)
+            category === "other payments" &&
+            [
+                "010",
+                "013",
+                "014",
+                "015",
+                "034",
+                "037",
+                "038",
+                "050",
+                "051",
+            ].includes(code)
         ) {
-        otherPaymentsTotal += amount;
+            otherPaymentsTotal += amount;
         }
 
         // =========================================================
