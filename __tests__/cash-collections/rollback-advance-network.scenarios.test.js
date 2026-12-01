@@ -241,15 +241,15 @@ describe('S. slow or flaky network', () => {
         expect(snaps()).toHaveLength(1);
     });
 
-    test('[REPRO] S1 user re-sends the identical reloaner payload after a timeout (UPDATE path) → one row, but loan.mcbuCollection is added twice', async () => {
+    test('[GUARD] S1 user re-sends the identical reloaner payload after a timeout (UPDATE path) → one row, loan.mcbuCollection NOT added twice', async () => {
         seed();
         const r = row(1, { remarks: { value: 'reloaner-cont' }, closeRemarks: undefined, clientStatus: 'active', status: 'active', loanBalance: 3300, mcbuCol: 75 });
         await save([r]);
         expect(loan().mcbuCollection).toBe(75);
         await save([r]);
         expect(ccOn()).toHaveLength(1);
-        expect(loan().mcbuCollection).toBe(150);
-        expect(snaps()).toHaveLength(2);
+        expect(loan().mcbuCollection).toBe(75);                  // only the difference to the stored row (0) is added
+        expect(snaps()).toHaveLength(1);                         // re-sending a finalized row no longer writes a 2nd snapshot (rollback restores the pre-submit loan)
     });
 
     test('[REPRO] S2 re-submit after timeout on the INSERT path (no _id) → duplicate cc rows for the same client/day', async () => {
