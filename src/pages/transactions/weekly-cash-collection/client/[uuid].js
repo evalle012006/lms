@@ -66,6 +66,20 @@ const rowEditSig = (cc) => JSON.stringify([
     !!cc.mcbuWithdrawFlag, !!cc.offsetTransFlag, !!cc.mcbuInterestFlag,
 ]);
 
+// True when the only edit since the row was loaded is the MCBU interest (a submitted row must not be re-sent for that).
+const onlyInterestChanged = (cc) => {
+    try {
+        const base = JSON.parse(cc._baseSig || 'null');
+        const cur = JSON.parse(rowEditSig(cc));
+        if (!base) return false;
+        base[5] = cur[5];
+        base[base.length - 1] = cur[cur.length - 1];
+        return JSON.stringify(base) === JSON.stringify(cur);
+    } catch (e) {
+        return false;
+    }
+};
+
 const CashCollectionDetailsPage = () => {
     const isV2TransactionApiEnabled = process.env.NEXT_PUBLIC_TRANSACTION_API_VERSION === 'v2';
     const isStaging = process.env.NEXT_PUBLIC_STAGING ? process.env.NEXT_PUBLIC_STAGING : false
@@ -2086,9 +2100,33 @@ const CashCollectionDetailsPage = () => {
                 setLoading(false);
             } else {
                 let prevDraftDate =  null;
+                // Rows already submitted today (persistedClosed, e.g. Reloaner) that only got MCBU interest afterwards.
+                // saveV2 would re-apply every accumulator on them (double count), so the interest is saved on its own.
+                // Full-payment rows are always draft = false, so this also runs on Save Draft.
+                const interestOnlyRows = data.filter(cc => cc._dirty && cc.mcbuInterestFlag && !cc.hasMcbuInterest && safeNumber(cc.mcbuInterest) > 0 && (cc.persistedClosed || (cc._persistedRow && onlyInterestChanged(cc))));
+                let interestSaved = false;
+                if (interestOnlyRows.length > 0) {
+                    try {
+                        const interestResponse = await fetchWrapper.post(getApiBaseUrl() + 'transactions/cash-collections/save-mcbu-interest', {
+                            currentDate,
+                            rows: interestOnlyRows.map(cc => ({ cashCollectionId: cc._id, mcbuInterest: cc.mcbuInterest }))
+                        });
+                        if (!interestResponse?.success) {
+                            const failedRow = interestOnlyRows.find(cc => cc._id === interestResponse?.cashCollectionId);
+                            toast.error(`${failedRow?.fullName ? failedRow.fullName + ': ' : ''}${interestResponse?.message || 'MCBU interest could not be saved.'} Nothing was saved.`);
+                            setLoading(false);
+                            return;
+                        }
+                        interestSaved = true;
+                    } catch (error) {
+                        toast.error(`MCBU interest could not be saved (${error?.message || 'network error'}). Nothing was saved, please try again.`);
+                        setLoading(false);
+                        return;
+                    }
+                }
                 // TEMP DEBUG: which rows are _dirty when Submit builds the payload (remove after diagnosing)
                 // console.log('[LOR submit] dirty rows:', JSON.stringify(data.filter(cc => !!cc._dirty).map(cc => ({ slot: cc.slotNo, name: cc.fullName, status: cc.status, persistedClosed: !!cc.persistedClosed, origin: cc.origin ?? null, draft: cc.draft, persistedRow: !!cc._persistedRow, edited: !!cc._baseSig && rowEditSig(cc) !== cc._baseSig }))));
-                let dataArr = data.filter(cc => cc.status !== 'open').filter(cc => !!cc._dirty && !cc.persistedClosed && !(cc._baseSig && rowEditSig(cc) === cc._baseSig)).map(cc => {
+                let dataArr = data.filter(cc => cc.status !== 'open').filter(cc => !!cc._dirty && !cc.persistedClosed && !interestOnlyRows.includes(cc) && !(cc._baseSig && rowEditSig(cc) === cc._baseSig)).map(cc => {
                     let temp = JSON.parse(JSON.stringify(cc));
                     if (cc.status !== 'totals') {
                         temp.groupDay = temp.group?.day ?? currentGroup?.day;
@@ -2388,8 +2426,14 @@ const CashCollectionDetailsPage = () => {
                         }
                     }
                 } else {
-                    toast.warning('No active data to be saved.');
-                    setLoading(false);
+                    if (interestSaved) {
+                        setLoading(false);
+                        saveProgress.setSuccess('MCBU interest saved. Reloading page, please wait.');
+                        setTimeout(() => window.location.reload(), 2000);
+                    } else {
+                        toast.warning('No active data to be saved.');
+                        setLoading(false);
+                    }
                 }
             }
         }
@@ -3867,6 +3911,12 @@ const CashCollectionDetailsPage = () => {
     // }
 
     const handleMCBUInterest = async (selected, index) => {
+        // Offset returns the client's MCBU, so interest can't be added to an offset row.
+        if (String(selected.remarks?.value ?? selected.remarks ?? '').startsWith('offset')) {
+            toast.error('MCBU Interest cannot be calculated on an offset.');
+            return;
+        }
+
         // Validate minimum MCBU requirement
         if (parseFloat(selected.mcbu) < 500) {
             toast.error('Client has not reached the minimum of 500 MCBU to accumulate interest.');
