@@ -28,6 +28,8 @@ const TABS = [
     { key: 'badDebtCollections', label: 'Bad debt' },
     { key: 'mcbu_withdrawals', label: 'Withdrawals' },
 ];
+// remarks is stored either as text or as an object { label, value } (e.g. “Matured Past Due”)
+const remarkText = (v) => (v && typeof v === 'object' ? v.label ?? v.value ?? '—' : v || '—');
 const peso = (n) => Number(n ?? 0).toLocaleString('en-PH', { minimumFractionDigits: 2 });
 
 const SupportTransactionEditorPage = () => {
@@ -387,7 +389,7 @@ const SupportTransactionEditorPage = () => {
                                                                         <td className="p-2.5 text-right text-gray-700">{peso(r.mcbu)}</td>
                                                                         <td className="p-2.5 text-right text-gray-700">{peso(r.loanBalance)}</td>
                                                                         <td className="p-2.5"><StatusChip status={r.status} /></td>
-                                                                        <td className="p-2.5 text-gray-600 max-w-[16rem] truncate">{r.remarks || '—'}</td>
+                                                                        <td className="p-2.5 text-gray-600 max-w-[16rem] truncate">{remarkText(r.remarks)}</td>
                                                                     </>) : tab === 'badDebtCollections' ? <td className="p-2.5 text-right text-gray-900">{peso(r.paymentCollection)}</td> : (<>
                                                                         <td className="p-2.5 text-right">{peso(r.mcbu_withdrawal_amount)}</td><td className="p-2.5 text-right">{peso(r.csf_withdrawal_amount)}</td><td className="p-2.5"><StatusChip status={r.status} /></td>
                                                                     </>)}
@@ -401,7 +403,7 @@ const SupportTransactionEditorPage = () => {
                                         )}
                                         {rowId && <button onClick={() => { setRowId(null); setLoaded(null); }} className="mb-4 text-sm text-primary-2 hover:underline">← Back to the list</button>}
                                         {loaded && loaded.entity === (tab) && (
-                                            <RecordEditor key={loaded.record._id} entity={loaded.entity} record={loaded.record} fields={loaded.fields} onSaved={() => { setAnalyzeTick((n) => n + 1); loadTab(); if (tab === 'loans') { setRecon(null); setPrefill(null); } else if (tab === 'cashCollections' && loan) checkLoan(loan._id, true); }}
+                                            <RecordEditor key={loaded.record._id} entity={loaded.entity} record={loaded.record} fields={loaded.fields} onSaved={() => { setAnalyzeTick((n) => n + 1); setPrefill(null); loadTab(); if (tab === 'loans') { setRecon(null); } else if (tab === 'cashCollections' && loan) checkLoan(loan._id, true); }}
                                                 initialDraft={prefill?.entity === tab ? prefill.draft : undefined} initialReason={prefill?.entity === tab ? prefill.reason : undefined} autoFixed={prefill?.entity === tab ? prefill.auto : undefined} fixMeta={prefill?.entity === tab ? prefill.fix : undefined} />
                                         )}
                                         {tab === 'cashCollections' && rowId && loaded?.entity === 'cashCollections' && loaded.record?.draft !== true && (
