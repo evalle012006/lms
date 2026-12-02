@@ -24,6 +24,8 @@ import { ownLockMessage } from '@/lib/support-lock';
 
 const LOAN_TYPE = createGraphType('loans', LOAN_FIELDS)('loan');
 const CC_TYPE = createGraphType('cashCollections', '_id dateAdded draft status paymentCollection')('existing');
+// the loan's latest saved row before the restored date: the LOR colours and treats a row by the flags it carries
+const PREV_TYPE = createGraphType('cashCollections', '_id dateAdded delinquent maturedPD maturedPastDue excused advance endDate loanRelease transferred mcbuInterest mcbuInterestFlag mcbuWithdrawFlag')('prev');
 const CC_INSERT = createGraphType('cashCollections', '_id')('restored');
 const EDIT_INSERT = createGraphType('support_edits', '_id')('edit_insert');
 
@@ -45,7 +47,8 @@ async function restore(req, res) {
 
     const data = await graph.query(
         queryQl(LOAN_TYPE, { where: { _id: { _eq: loanId } }, limit: 1 }),
-        queryQl(CC_TYPE, { where: { loanId: { _eq: loanId }, dateAdded: { _eq: date } }, limit: 1 })
+        queryQl(CC_TYPE, { where: { loanId: { _eq: loanId }, dateAdded: { _eq: date } }, limit: 1 }),
+        queryQl(PREV_TYPE, { where: { loanId: { _eq: loanId }, dateAdded: { _lt: date }, draft: { _neq: true } }, order_by: [{ dateAdded: 'desc' }], limit: 1 })
     ).then((r) => r.data ?? {});
     const loan = data.loan?.[0];
     if (!loan) return fail(res, 'Loan not found.');
@@ -63,6 +66,7 @@ async function restore(req, res) {
     const lockMsg = await ownLockMessage(group._id, user._id);
     if (lockMsg) return fail(res, lockMsg, { needsLock: true });
 
+    const prev = data.prev?.[0] ?? null;
     const actorName = `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim();
     const now = moment().toISOString();
     const _id = presaveId(String(loan._id), date);
@@ -81,7 +85,15 @@ async function restore(req, res) {
         // running balances are carried from the loan as it stands now; support corrects them when finalizing
         loanBalance: Number(loan.loanBalance) || 0, activeLoan: Number(loan.activeLoan) || 0, targetCollection: Number(loan.activeLoan) || 0,
         mcbu: Number(loan.mcbu) || 0, csf: Number(loan.csf) || 0, amountRelease: Number(loan.amountRelease) || 0,
-        maturedPastDue: Number(loan.maturedPastDue) || 0, bmRevertCount: loan.bmRevertCount || 0,
+        // same flags as the loan's previous saved row, so the LOR shows the restored row like its neighbours (e.g. the orange
+        // delinquent / matured-PD colour, which comes from row.delinquent) instead of as a plain active row
+        maturedPD: prev ? (prev.maturedPD ?? null) : (loan.maturedPD ?? null),
+        delinquent: prev ? (prev.delinquent ?? null) : null,
+        excused: prev ? (prev.excused ?? null) : null,
+        maturedPastDue: prev ? (prev.maturedPastDue ?? null) : (Number(loan.maturedPastDue) || 0),
+        advance: false, transferred: false, mcbuInterest: 0, mcbuInterestFlag: false, mcbuWithdrawFlag: false,
+        endDate: prev?.endDate ?? null, loanRelease: prev?.loanRelease ?? null,
+        bmRevertCount: loan.bmRevertCount || 0,
         admissionCollection: 0, lrfCollection: 0, cbhbCollection: 0, addHospitalization: 0,
         otherPassbookCollection: 0, otherPictureCollection: 0, otherIncome: 0, currentReleaseAmount: 0,
         mcbuWithdrawal: 0, csfWithdrawal: 0,
