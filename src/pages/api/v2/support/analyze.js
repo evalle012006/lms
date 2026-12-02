@@ -12,7 +12,7 @@ import { requireSupportUser, loadRecord, fail } from '@/lib/support-edit-service
 import { analyzeTransaction } from '@/lib/support-analyze';
 import { createGraphType as gt } from '@/lib/graph/graph.util';
 
-const CLIENT_ROWS_TYPE = gt('cashCollections', '_id loanId dateAdded draft mcbu mcbuWithdrawal remarks')('client_rows');
+const CLIENT_ROWS_TYPE = gt('cashCollections', '_id loanId dateAdded draft mcbu mcbuInterest mcbuWithdrawal remarks')('client_rows');
 const RATE_TYPE = gt('transactionSettings', 'mcbuInterestRate')('txn_rate');
 
 const graph = new GraphProvider();

@@ -3,7 +3,7 @@
 // support_edits.fix_source / fix_meta columns. The client is trusted only for analytics: nothing here affects what is saved.
 import { sameValue } from './support-edit-config';
 
-export const FIX_SOURCES = ['analyze', 'loan-sync'];
+export const FIX_SOURCES = ['analyze', 'loan-sync', 'bulk-analyze'];
 
 /**
  * @param {{field:string, before:any, after:any}[]} changes the changes actually saved

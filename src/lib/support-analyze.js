@@ -126,7 +126,7 @@ export function analyzeTransaction({ row = null, prevRow = null, loan, group = n
     }
 
     // ── MCBU interest ────────────────────────────────────────────────────────
-    if (row) checkMcbuInterest({ row, loan, prevLoan: row.prevLoanId ? prevLoan : null, clientRows, rate: Number(mcbuInterestRate) > 0 ? Number(mcbuInterestRate) : undefined }).forEach((i) => add(i));
+    if (row) checkMcbuInterest({ row, prevRow, loan, prevLoan: row.prevLoanId ? prevLoan : null, clientRows, rate: Number(mcbuInterestRate) > 0 ? Number(mcbuInterestRate) : undefined }).forEach((i) => add(i));
 
     // ── LOR rules (same as the editor's validation, applied to the row as it is now) ──
     const ALL = new Set(['remarks', 'closeRemarks', 'status', 'loanBalance', 'targetCollection', 'paymentCollection', 'csfCollection', 'mcbuCol', 'mcbuReturnAmt']);

@@ -5,6 +5,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import { useRouter } from 'next/router';
 import moment from 'moment';
+import SupportTabs from '@/components/support/SupportTabs';
 import Layout from '@/components/Layout';
 import Spinner from '@/components/Spinner';
 import { Btn } from '@/components/support/ui';
@@ -12,7 +13,7 @@ import { fetchWrapper } from '@/lib/fetch-wrapper';
 import { getApiBaseUrl } from '@/lib/constants';
 import { canUseSupportEditor } from '@/lib/support-edit-config';
 
-const SOURCE_LABEL = { manual: 'Typed by support', analyze: 'Analyze → Repair/Sync', 'loan-sync': 'Loan sync (next step)', restore: 'Restored collection', revert: 'Reverted transaction' };
+const SOURCE_LABEL = { manual: 'Typed by support', analyze: 'Analyze → Repair/Sync', 'loan-sync': 'Loan sync (next step)', 'bulk-analyze': 'Bulk check fix', restore: 'Restored collection', revert: 'Reverted transaction' };
 const Card = ({ title, hint, children }) => (
     <section className="rounded-xl border border-gray-200 bg-white shadow-sm p-4 lg:p-5">
         <h2 className="font-semibold text-gray-900">{title}</h2>
@@ -48,7 +49,8 @@ const FixPatternsPage = () => {
 
     return (
         <Layout>
-            <div className="p-4 lg:p-6 max-w-7xl mx-auto space-y-5">
+            <div className="w-full max-w-[1700px] mx-auto space-y-4">
+                <SupportTabs />
                 <div className="flex flex-wrap items-center gap-3">
                     <h1 className="text-xl font-semibold text-gray-900">Support fix patterns</h1>
                     <div className="ml-auto flex flex-wrap items-center gap-2 text-sm text-gray-700">
