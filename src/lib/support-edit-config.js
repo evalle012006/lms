@@ -127,6 +127,8 @@ export const ENTITIES = {
             remarks:           { label: 'Remarks', type: 'remarks', nullable: true },
             closeRemarks:      text('Close remarks', { nullable: true }),
             draft:             bool('Draft'),
+            delinquent:        bool('Delinquent (orange row in the LOR)'),
+            maturedPD:         bool('Matured past due (flag)'),
         },
     },
     badDebtCollections: {

@@ -43,6 +43,8 @@ const SupportTransactionEditorPage = () => {
     const [loan, setLoan] = useState(null);
     const [tab, setTab] = useState('loans');
     const [rows, setRows] = useState([]);
+    const [rowLimit, setRowLimit] = useState(15); // newest rows shown in the list; "Show more" raises it
+    const [hasMore, setHasMore] = useState(false);
     const [rowId, setRowId] = useState(null);
     const [mode, setMode] = useState('browse'); // 'browse' (branch > LO > group) | 'client'
     const [from, setFrom] = useState('');     // date window for the row list (old transactions)
@@ -89,15 +91,16 @@ const SupportTransactionEditorPage = () => {
             } else {
                 if (!loan) return;
                 if (!rowId) {
-                    const res = await fetchWrapper.get(api('record') + `?entity=${tab}&loanId=${encodeURIComponent(loan._id)}${from ? `&from=${from}` : ''}${to ? `&to=${to}` : ''}`);
-                    res.success ? setRows(res.rows) : setError(res.message);
+                    const res = await fetchWrapper.get(api('record') + `?entity=${tab}&loanId=${encodeURIComponent(loan._id)}${from ? `&from=${from}` : ''}${to ? `&to=${to}` : ''}&limit=${from || to ? 200 : rowLimit}`);
+                    if (res.success) { setRows(res.rows); setHasMore(!!res.hasMore); } else setError(res.message);
                 } else {
                     const res = await fetchWrapper.get(api('record') + `?entity=${tab}&id=${encodeURIComponent(rowId)}`);
                     res.success ? setLoaded({ ...res }) : setError(res.message);
                 }
             }
         } finally { setLoading(false); }
-    }, [client, loan, tab, rowId, from, to, reloadTick]);
+    }, [client, loan, tab, rowId, from, to, reloadTick, rowLimit]);
+    useEffect(() => { setRowLimit(15); }, [loan?._id, tab]); // a different loan / tab starts from the newest rows again
 
     useEffect(() => { loadTab(); }, [loadTab]);
 
@@ -365,7 +368,7 @@ const SupportTransactionEditorPage = () => {
                                                 <span>to</span>
                                                 <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className="border border-gray-300 rounded-lg px-2 py-1.5 text-gray-900" />
                                                 {(from || to) && <button onClick={() => { setFrom(''); setTo(''); }} className="text-primary-2 hover:underline">Clear</button>}
-                                                <span className="ml-auto text-xs text-gray-500">{rows.length} row(s) — pick one to edit</span>
+                                                <span className="ml-auto text-xs text-gray-500">{from || to ? `${rows.length} row(s) in this range` : `Newest ${rows.length}${hasMore ? '+' : ''} row(s) of this loan`} — pick one to edit</span>
                                             </div>
                                         )}
                                         {isRowTab && !rowId && (
@@ -400,6 +403,13 @@ const SupportTransactionEditorPage = () => {
                                                     </table>
                                                 </div>
                                             )
+                                        )}
+                                        {isRowTab && !rowId && !from && !to && hasMore && (
+                                            <div className="mt-3 flex items-center gap-3 text-sm">
+                                                <Btn variant="secondary" onClick={() => setRowLimit((n) => Math.min(n + 15, 200))}>Show 15 more</Btn>
+                                                <button onClick={() => setRowLimit(200)} className="text-primary-2 hover:underline">Show all (up to 200)</button>
+                                                <span className="text-xs text-gray-500">Looking for an older day? Use the date filter above.</span>
+                                            </div>
                                         )}
                                         {rowId && <button onClick={() => { setRowId(null); setLoaded(null); }} className="mb-4 text-sm text-primary-2 hover:underline">← Back to the list</button>}
                                         {loaded && loaded.entity === (tab) && (

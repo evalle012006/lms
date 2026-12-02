@@ -41,10 +41,12 @@ async function record(req, res) {
         if (isDay(req.query.from)) range._gte = req.query.from;
         if (isDay(req.query.to)) range._lte = req.query.to;
         const where = { [LOAN_KEY[entity]]: { _eq: String(loanId) }, ...(Object.keys(range).length ? { [dateCol]: range } : {}) };
-        const rows = await graph.query(queryQl(type, {
-            where, order_by: [LIST_ORDER[entity]], limit: 200,
+        // newest first; the page asks for a handful and loads more on request (default / max 200)
+        const want = Math.min(Math.max(parseInt(req.query.limit, 10) || 200, 1), 200);
+        const found = await graph.query(queryQl(type, {
+            where, order_by: [LIST_ORDER[entity]], limit: want + 1,
         })).then((r) => r.data?.rows ?? []);
-        return res.status(200).json({ success: true, entity, label: cfg.label, fields, rows });
+        return res.status(200).json({ success: true, entity, label: cfg.label, fields, rows: found.slice(0, want), hasMore: found.length > want });
     }
 
     return fail(res, 'Provide an id, or a loanId for a list.');
