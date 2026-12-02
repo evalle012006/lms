@@ -3796,6 +3796,12 @@ const CashCollectionDetailsPage = () => {
             return;
         }
 
+        // Interest is only added to a transaction that was already submitted today (draft === false).
+        if (selected.draft !== false) {
+            toast.error('Submit this transaction first. MCBU Interest can only be calculated on a submitted transaction.');
+            return;
+        }
+
         // Validate minimum MCBU requirement
         if (parseFloat(selected.mcbu) < 500) {
             toast.error('Client has not reached the minimum of 500 MCBU to accumulate interest.');
