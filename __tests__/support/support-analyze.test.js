@@ -123,7 +123,27 @@ describe('MCBU interest', () => {
         expect(r.issues.some((i) => i.field === 'mcbuInterest' && /below the 500/.test(i.message))).toBe(true);
     });
     test('amount that disagrees with the calculation is flagged for review with the expected value', () => {
-        const r = analyzeTransaction({ ...base, row: { ...withInterest, mcbuInterest: 60, mcbu: 1060 }, rows: [], clientRows, mcbuInterestRate: 0.0083 });
+        const r = analyzeTransaction({ ...base, row: { ...withInterest, mcbuInterest: 60, mcbu: 1060 }, rows: [], clientRows: [cc('2026-11-25', 1000)], mcbuInterestRate: 0.0083 });
         expect(r.issues.find((i) => i.field === 'mcbuInterest' && i.expected === 8)).toMatchObject({ review: true });
+    });
+
+    test('interest already in the stored mcbu of the first row of the month is not counted twice', () => {
+        // Calculate ran on mcbu 1000 (rate 0.0083 -> 8) and the page stored 1008 on the row
+        const rows = [cc('2026-12-01', 1008, { mcbuInterest: 8 })];
+        expect(expectedMcbuInterest(rows, 2026, 0.0083, '2026-12-01').total).toBe(8);
+        const r = analyzeTransaction({ ...base, row: { ...row, mcbu: 1008, mcbuCol: 0, mcbuInterest: 8, dateAdded: '2026-12-01' }, rows: [], clientRows: rows, mcbuInterestRate: 0.0083 });
+        expect(r.issues.some((i) => i.rule === 'mcbuInterest.amount-differs')).toBe(false);
+    });
+    test('rows after the interest row are not part of the calculation', () => {
+        const rows = [cc('2026-11-03', 1000), cc('2026-12-01', 1008, { mcbuInterest: 8 }), cc('2026-12-08', 1100)];
+        expect(expectedMcbuInterest(rows, 2026, 0.0083, '2026-12-01').months.map((m) => m.dateAdded)).toEqual(['2026-11-03', '2026-12-01']); // the interest row itself counts (minus its own interest); 12-08 does not
+    });
+    test('mcbu must equal previous mcbu + collection + interest', () => {
+        const prevRow = { _id: 'p', dateAdded: '2026-11-24', mcbu: 1000, loanBalance: 5200, status: 'active', draft: false };
+        const ok = { ...row, mcbu: 1083, mcbuCol: 75, mcbuInterest: 8, loanBalance: 5100 };
+        const clean = analyzeTransaction({ ...base, row: ok, prevRow, rows: [ok], clientRows: [cc('2026-11-24', 1000)], mcbuInterestRate: 0.0083 });
+        expect(clean.issues.some((i) => i.rule === 'mcbuInterest.mcbu-continuity')).toBe(false);
+        const bad = analyzeTransaction({ ...base, row: { ...ok, mcbu: 1075 }, prevRow, rows: [{ ...ok, mcbu: 1075 }], clientRows: [cc('2026-11-24', 1000)], mcbuInterestRate: 0.0083 });
+        expect(bad.issues.find((i) => i.rule === 'mcbuInterest.mcbu-continuity')).toMatchObject({ field: 'mcbu', expected: 1083, current: 1075, review: true });
     });
 });

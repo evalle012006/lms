@@ -798,23 +798,11 @@ const MenuItems = [
         roles: []
     },
     {
-        label: "Transaction Editor",
+        label: "Support Tools",
         url: "/support/transaction-editor",
         icon: {
             active: (props) => <Edit {...props} />,
             notActive: (props) => <Edit {...props} />,
-        },
-        active: false,
-        hasSub: false,
-        hidden: false,
-        roles: ["admin", "support"]
-    },
-    {
-        label: "Fix Patterns",
-        url: "/support/fix-patterns",
-        icon: {
-            active: (props) => <BarChart3 {...props} />,
-            notActive: (props) => <BarChart3 {...props} />,
         },
         active: false,
         hasSub: false,
@@ -1113,7 +1101,7 @@ const MenuItem = React.memo(({ item, index, activePath, isCollapsed, isMobile, o
 
   const _a = normUrl(activePath), _u = normUrl(item.url);
   // Sub-pages (e.g. /reports/duplicate-clients/stats) keep their parent menu item highlighted.
-  const isActive = _a === _u || (_u === '/reports/duplicate-clients' && _a.split('?')[0].startsWith(_u + '/'));
+  const isActive = _a === _u || (_u === '/support/transaction-editor' && _a.split('?')[0].startsWith('/support/')) || (_u === '/reports/duplicate-clients' && _a.split('?')[0].startsWith(_u + '/'));
   const IconComponent = isActive ? item.icon?.active : item.icon?.notActive;
   const displayLabel = item.displayLabel || item.label;
 

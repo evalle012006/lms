@@ -8,7 +8,7 @@ const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
 
 export function summarizeEdits(edits, { topPairs = 5 } = {}) {
     const fields = new Map(); const rules = new Map(); const users = new Map(); const branches = new Map(); const days = new Map();
-    const sources = { manual: 0, analyze: 0, 'loan-sync': 0, restore: 0, revert: 0 };
+    const sources = { manual: 0, analyze: 0, 'loan-sync': 0, 'bulk-analyze': 0, restore: 0, revert: 0 };
     let fieldChanges = 0;
 
     for (const e of edits) {
