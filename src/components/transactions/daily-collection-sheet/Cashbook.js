@@ -6,7 +6,15 @@ import {
 } from "@/lib/dcs-calculations";
 
 const money = (value) => {
-  const number = Number(value || 0);
+  if (
+    value === null ||
+    value === undefined ||
+    !Number.isFinite(Number(value))
+  ) {
+    return "Unavailable";
+  }
+
+  const number = Number(value);
 
   return number.toLocaleString("en-PH", {
     minimumFractionDigits: 2,
@@ -58,27 +66,45 @@ const Cashbook = ({
     const firstRow = sourceRows[0];
     const lastRow = sourceRows[sourceRows.length - 1];
 
-    const beginningBalance = Number(firstRow?.beginningBalance || 0);
-
-    const operatingReceipts = sourceRows.reduce(
-      (sum, row) =>
-        sum + calculateTotalReceipts(row) - Number(row.beginningBalance || 0),
-      0
+    const hasUnavailableBalance = sourceRows.some(
+      (row) =>
+        row.beginningBalanceError ||
+        row.beginningBalance === null ||
+        row.beginningBalance === undefined ||
+        !Number.isFinite(Number(row.beginningBalance))
     );
 
-    const totalReceipts = beginningBalance + operatingReceipts;
+    const beginningBalance = hasUnavailableBalance
+      ? null
+      : Number(firstRow?.beginningBalance || 0);
+
+    const operatingReceipts = hasUnavailableBalance
+      ? null
+      : sourceRows.reduce(
+          (sum, row) =>
+            sum +
+            calculateTotalReceipts(row) -
+            Number(row.beginningBalance || 0),
+          0
+        );
+
+    const totalReceipts = hasUnavailableBalance
+      ? null
+      : beginningBalance + operatingReceipts;
 
     const totalPayments = sourceRows.reduce(
       (sum, row) => sum + calculateTotalPayments(row),
       0
     );
 
-    const closingBalance = lastRow
-      ? calculateClosingBalance({
-          totalReceipts: calculateTotalReceipts(lastRow),
-          totalPayments: calculateTotalPayments(lastRow),
-        })
-      : 0;
+    const closingBalance = hasUnavailableBalance
+      ? null
+      : lastRow
+        ? calculateClosingBalance({
+            totalReceipts: calculateTotalReceipts(lastRow),
+            totalPayments: calculateTotalPayments(lastRow),
+          })
+        : 0;
 
     return (
       <tr className={`cb-total-row ${className}`}>
@@ -770,7 +796,16 @@ const Cashbook = ({
                           : "Historical Beginning Balance"
                       }
                     >
-                      {money(row.beginningBalance)}
+                      {row.beginningBalanceError ? (
+                        <span
+                          className="text-red-600 font-semibold"
+                          title={row.beginningBalanceError}
+                        >
+                          Unavailable
+                        </span>
+                      ) : (
+                        money(row.beginningBalance)
+                      )}
                     </td>
 
                     <td className="cb-collection">

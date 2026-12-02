@@ -222,6 +222,16 @@ const DailyCollectionSheet = () => {
   const currentBranch = useSelector((state) => state.branch.data);
   const branchList = useSelector((state) => state.branch.list);
 
+  const transactionSettings = useSelector((state) => state.transactionsSettings?.data);
+  const passbookFee = Number(transactionSettings?.otherPassbookFee ?? NaN);
+  const pictureFee = Number(transactionSettings?.otherPictureFee ?? NaN);
+
+  const feesReady =
+    Number.isFinite(passbookFee) &&
+    Number.isFinite(pictureFee) &&
+    passbookFee >= 0 &&
+    pictureFee >= 0;
+
   const currentUserId = currentUser?._id;
   const designatedBranchId = currentUser?.designatedBranchId;
   const currentBranchId = currentBranch?._id;
@@ -275,6 +285,8 @@ const DailyCollectionSheet = () => {
     selectedDate,
     cashbookData,
     otherIncomeRefreshKey,
+    passbookFee,
+    feesReady,
   });
 
   const selectedCashbookRow = React.useMemo(() => {
@@ -387,7 +399,7 @@ const DailyCollectionSheet = () => {
 
   const fetchCashbookMonth = useCallback(
     async (branchId, selectedMonthDate, loId = null) => {
-      if (!branchId || !selectedMonthDate) {
+      if (!branchId || !selectedMonthDate || !feesReady) {
         setCashbookData({});
         return;
       }
@@ -434,7 +446,7 @@ const DailyCollectionSheet = () => {
 
               const mappedSummary = mapSummaryData(raw);
               const pictureLoanReleaseCount = Number(mappedSummary?.payLoanReleaseNo) || 0;
-              const cashbookOtherIncomePicture = pictureLoanReleaseCount * 50;
+              const cashbookOtherIncomePicture = pictureLoanReleaseCount * pictureFee;
 
               let cashbookLoanReleases = {
                 regularLoanReleasePersons: 0,
@@ -533,6 +545,7 @@ const DailyCollectionSheet = () => {
 
               let effectiveBeginningBalance = null;
               let beginningBalanceSource = "historical";
+              let beginningBalanceError = null;
 
               if (mappedSummary) {
                 try {
@@ -545,28 +558,51 @@ const DailyCollectionSheet = () => {
                     `${getApiBaseUrl()}dcs/beginning-balance?${balanceParams.toString()}`
                   );
 
-                  if (!balanceResponse?.success) {
-                    throw new Error(
-                      balanceResponse?.message ||
-                        `Unable to load Beginning Balance for ${date}`
-                    );
-                  }
+                  if (balanceResponse?.code === "DCS_CARRY_FORWARD_LIMIT") {
+                    effectiveBeginningBalance = null;
+                    beginningBalanceSource = "carry_forward_limit";
+                    beginningBalanceError =
+                      balanceResponse.message ||
+                      "A more recent verified manual Beginning Balance is required.";
+                  } else {
+                    if (!balanceResponse?.success) {
+                      throw new Error(
+                        balanceResponse?.message ||
+                          `Unable to load Beginning Balance for ${date}`
+                      );
+                    }
 
-                  beginningBalanceSource = balanceResponse.source || "historical";
+                    beginningBalanceSource =
+                      balanceResponse.source || "historical";
 
-                  if (
-                    balanceResponse.beginningBalance !== null && balanceResponse.beginningBalance !== undefined
-                  ) {
-                    const parsedBalance = Number(balanceResponse.beginningBalance);
+                    if (
+                      balanceResponse.beginningBalance !== null &&
+                      balanceResponse.beginningBalance !== undefined
+                    ) {
+                      const parsedBalance = Number(
+                        balanceResponse.beginningBalance
+                      );
 
-                    if (!Number.isFinite(parsedBalance)) {throw new Error(`Invalid Beginning Balance for ${date}`);}
+                      if (!Number.isFinite(parsedBalance)) {
+                        throw new Error(
+                          `Invalid Beginning Balance for ${date}`
+                        );
+                      }
 
-                    effectiveBeginningBalance = parsedBalance;
+                      effectiveBeginningBalance = parsedBalance;
+                    }
                   }
                 } catch (error) {
-                  console.error(`Beginning Balance error for ${date}:`, error);
+                  console.error(
+                    `Beginning Balance error for ${date}:`,
+                    error
+                  );
 
-                  return [date, null];
+                  effectiveBeginningBalance = null;
+                  beginningBalanceSource = "error";
+                  beginningBalanceError =
+                    error?.message ||
+                    `Unable to load Beginning Balance for ${date}`;
                 }
               }
 
@@ -642,13 +678,16 @@ const DailyCollectionSheet = () => {
                           : null,
 
                       beginningBalance:
-                        effectiveBeginningBalance !== null
+                      beginningBalanceError
+                        ? null
+                        : effectiveBeginningBalance !== null
                           ? effectiveBeginningBalance
                           : mappedSummary.beginningBalance,
 
-                      beginningBalanceSource,
+                    beginningBalanceSource,
+                    beginningBalanceError,
 
-                      rawLoanReleaseData: raw,
+                    rawLoanReleaseData: raw,
                     }
                   : null,
               ];
@@ -674,7 +713,7 @@ const DailyCollectionSheet = () => {
         setCashbookLoading(false);
       }
     },
-    []
+    [pictureFee, passbookFee, feesReady]
   );
 
   useEffect(() => {
@@ -1177,6 +1216,9 @@ const DailyCollectionSheet = () => {
                             : summaryData
                         }
                         dcsTotals={totals}
+                        passbookFee={passbookFee}
+                        pictureFee={pictureFee}
+                        feesReady={feesReady}
                         cashbookRow={selectedCashbookRow}
                         branchId={transactionBranchId}
                         selectedDate={selectedDate}
@@ -1230,15 +1272,22 @@ const DailyCollectionSheet = () => {
               </div>
             ) : activeTab === "cashbook" ? (
               <div className="p-6">
+                {!feesReady ? (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                    Transaction fee settings are unavailable.
+                    Cashbook calculations cannot be displayed.
+                  </div>
+                ) : (
                 <Cashbook
                   branchId={transactionBranchId}
                   selectedDate={selectedDate}
                   cashbookData={cashbookData}
                   loading={cashbookLoading || sharedCashbookLoading}
                   otherIncomeRefreshKey={otherIncomeRefreshKey}
-                  rows={sharedCashbookRows}
-                />
-              </div>
+                      rows={sharedCashbookRows}
+              />
+              )}
+            </div>
             ) : activeTab === "mis" ? (
               <div className="p-6">
                 <MIS

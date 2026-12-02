@@ -5,12 +5,7 @@ import { getApiBaseUrl } from '@/lib/constants';
 import { BookOpen } from 'lucide-react';
 import { formatPricePhp } from '@/lib/utils';
 import { SUMMARY_RECEIPTS, SUMMARY_PAYMENTS, mapSummaryData } from '@/lib/constants';
-import {
-    calculateCashbookReceipts,
-    calculateCashbookPayments,
-    calculateClosingBalance,
-    roundMoney,
-} from '@/lib/dcs-calculations';
+import { calculateCashbookReceipts, calculateCashbookPayments, calculateClosingBalance, roundMoney, } from '@/lib/dcs-calculations';
 
 const SummaryRow = ({ label, value, bold = false, highlight = false, no = null }) => (
     <tr className={`${highlight ? 'bg-amber-50 font-bold' : ''} ${bold ? 'font-semibold' : ''}`}>
@@ -34,6 +29,9 @@ const SummaryRow = ({ label, value, bold = false, highlight = false, no = null }
 const SummaryPanel = ({
     summaryData: rawData,
     dcsTotals,
+    passbookFee,
+    pictureFee,
+    feesReady = false,
     cashbookMcbuIn,
     cashbookRow = null,
     branchId,
@@ -45,11 +43,8 @@ const SummaryPanel = ({
 }) => {
     const d = mapSummaryData(rawData);
 
-    const PICTURE_FEE_PER_RELEASE = 50;
-
     const totalLoanReleases = Number(d?.payLoanReleaseNo) || 0;
-
-    const otherIncomePicture = totalLoanReleases * PICTURE_FEE_PER_RELEASE;
+    const otherIncomePicture = totalLoanReleases * pictureFee;
 
     const [beginningBalanceOverride, setBeginningBalanceOverride] = useState(null);
     const [hasOverride, setHasOverride] = useState(false);
@@ -281,6 +276,14 @@ const SummaryPanel = ({
 
                 if (cancelled) return;
 
+                  if (response?.code === 'DCS_CARRY_FORWARD_LIMIT') {
+                    setBeginningBalanceOverride(null);
+                    setHasOverride(false);
+                    setBalanceSource('carry_forward_limit');
+                    setBalanceError(response.message);
+                    return;
+                }
+
                 if (!response?.success) {
                     throw new Error(response?.message || 'Failed to load Beginning Balance.');
                 }
@@ -297,7 +300,10 @@ const SummaryPanel = ({
             } catch (error) {
                 if (!cancelled) {
                     console.error('Beginning Balance load error:', error);
-                    setBalanceError('Unable to load Beginning Balance.');
+                    setBalanceSource('error');
+                    setBalanceError(
+                        error?.message || 'Unable to load Beginning Balance.'
+                    );
                 }
             } finally {
                 if (!cancelled) setBalanceLoading(false);
@@ -312,6 +318,24 @@ const SummaryPanel = ({
     }, [branchId, selectedDate]);
 
     const effectiveBeginningBalance = (() => {
+      if (
+          balanceSource === 'carry_forward_limit' ||
+          balanceSource === 'error'
+      ) {
+          return null;
+      }
+
+      if (
+          balanceSource === 'manual' &&
+          beginningBalanceOverride !== null &&
+          Number.isFinite(Number(beginningBalanceOverride))
+      ) {
+          return roundMoney(beginningBalanceOverride);
+      }
+
+      if (cashbookRow?.beginningBalanceError) {
+          return null;
+      }
         // Use the exact Beginning Balance from the selected Cashbook row.
         if (
             cashbookRow &&
@@ -386,6 +410,15 @@ const SummaryPanel = ({
         }
     };
 
+    if (!feesReady) {
+        return (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                Transaction fee settings are unavailable.
+                Summary calculations cannot be displayed.
+            </div>
+        );
+    }
+
     if (!d)
         return (
             <div className="flex flex-col items-center justify-center h-64 text-gray-400">
@@ -406,9 +439,9 @@ const SummaryPanel = ({
         rcptLrf: d.rcptLrf,
         rcptCbhb: d.rcptCbhb,
         rcptAddHospi: d.rcptAddHospi,
-        rcptWtax: d.rcptWtax,
+        rcptWtax: Number(d.rcptWtax) || 0,
         rcptMcbuUnclaimedIn: Number(d.rcptMcbuUnclaimedIn) || 0,
-        rcptOtherIncomePassbook: (Number(dcsTotals?.admissionNo) || 0) * 50 + otherIncomePassbook,
+        rcptOtherIncomePassbook: (Number(dcsTotals?.admissionNo) || 0) * passbookFee + otherIncomePassbook,
         rcptOtherIncome: Number(d.rcptOtherIncome || 0) + otherIncomeReceipts + staffLoanInterest,
         rcptOtherIncomeCsf: d.rcptOtherIncomeCsf,
         rcptOtherReceiptsPicture: otherIncomePicture,
@@ -490,17 +523,37 @@ const SummaryPanel = ({
         Number(d.totalPayments || 0) + totalPaymentDifference + otherIncomeBankDeposit
     );
 
+    const beginningBalanceUnavailable =
+        balanceLoading ||
+        effectiveBeginningBalance === null ||
+        effectiveBeginningBalance === undefined ||
+        !Number.isFinite(Number(effectiveBeginningBalance));
+
     const cashbookBalanceMatches =
-        cashbookRow && roundMoney(cashbookRow.beginningBalance) === roundMoney(effectiveBeginningBalance);
+        !beginningBalanceUnavailable &&
+        cashbookRow &&
+        !cashbookRow.beginningBalanceError &&
+        cashbookRow.beginningBalance !== null &&
+        cashbookRow.beginningBalance !== undefined &&
+        roundMoney(cashbookRow.beginningBalance) ===
+            roundMoney(effectiveBeginningBalance);
 
-    const finalTotalReceipts = cashbookBalanceMatches ? calculateCashbookReceipts(cashbookRow) : updatedTotalReceipts;
+    const finalTotalReceipts = beginningBalanceUnavailable
+        ? null
+        : cashbookBalanceMatches
+            ? calculateCashbookReceipts(cashbookRow)
+            : updatedTotalReceipts;
 
-    const finalTotalPayments = cashbookBalanceMatches ? calculateCashbookPayments(cashbookRow) : updatedTotalPayments;
+    const finalTotalPayments = cashbookBalanceMatches
+        ? calculateCashbookPayments(cashbookRow)
+        : updatedTotalPayments;
 
-    const updatedClosingBalance = calculateClosingBalance({
-        totalReceipts: finalTotalReceipts,
-        totalPayments: finalTotalPayments,
-    });
+    const updatedClosingBalance = beginningBalanceUnavailable
+        ? null
+        : calculateClosingBalance({
+            totalReceipts: finalTotalReceipts,
+            totalPayments: finalTotalPayments,
+        });
 
     return (
         <div className="space-y-4">
@@ -517,7 +570,11 @@ const SummaryPanel = ({
                                             type="button"
                                             disabled={balanceLoading || balanceSaving}
                                             onClick={() => {
-                                                setBalanceInput(String(effectiveBeginningBalance));
+                                                setBalanceInput(
+                                                    effectiveBeginningBalance === null
+                                                        ? ''
+                                                        : String(effectiveBeginningBalance)
+                                                );
                                                 setBalanceError('');
                                                 setEditingBalance(true);
                                             }}
@@ -568,7 +625,14 @@ const SummaryPanel = ({
                                                 disabled={balanceSaving}
                                                 onClick={() => {
                                                     setEditingBalance(false);
-                                                    setBalanceError('');
+
+                                                    setBalanceError(
+                                                        balanceSource === 'carry_forward_limit'
+                                                            ? 'A more recent verified manual Beginning Balance is required.'
+                                                            : balanceSource === 'error'
+                                                                ? 'Unable to load Beginning Balance.'
+                                                                : ''
+                                                    );
                                                 }}
                                                 className="px-2 py-1 bg-gray-500 text-white rounded text-xs"
                                             >
@@ -579,7 +643,9 @@ const SummaryPanel = ({
                                 ) : balanceLoading ? (
                                     'Loading...'
                                 ) : (
-                                    formatPricePhp(effectiveBeginningBalance)
+                                    beginningBalanceUnavailable
+                                        ? 'Unavailable'
+                                        : formatPricePhp(effectiveBeginningBalance)
                                 )}
                             </td>
                         </tr>
@@ -604,7 +670,26 @@ const SummaryPanel = ({
                         {SUMMARY_RECEIPTS.map((item) => (
                             <SummaryRow key={item.key} no={item.no} label={item.label} value={amounts[item.key] || 0} />
                         ))}
-                        <SummaryRow label="Total Receipts" value={finalTotalReceipts} highlight />
+                        {beginningBalanceUnavailable ? (
+                          <tr className="bg-amber-50 font-bold">
+                              <td
+                                  colSpan={2}
+                                  className="border border-gray-300 px-3 py-1 text-xs"
+                              >
+                                  Total Receipts
+                              </td>
+
+                              <td className="border border-gray-300 px-3 py-1 text-right text-xs text-red-600">
+                                  Unavailable
+                              </td>
+                          </tr>
+                      ) : (
+                          <SummaryRow
+                              label="Total Receipts"
+                              value={finalTotalReceipts}
+                              highlight
+                          />
+                      )}
                     </tbody>
                 </table>
             </div>
@@ -641,7 +726,9 @@ const SummaryPanel = ({
                                     updatedClosingBalance < 0 ? 'text-red-600' : 'text-blue-700'
                                 }`}
                             >
-                                {formatPricePhp(updatedClosingBalance)}
+                                {updatedClosingBalance === null
+                                    ? 'Unavailable'
+                                    : formatPricePhp(updatedClosingBalance)}
                             </td>
                         </tr>
                     </tbody>

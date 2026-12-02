@@ -70,6 +70,15 @@ const CASHBOOK_RECEIPT_FIELDS = [
 ];
 
 export const calculateCashbookReceipts = (row = {}) => {
+  if (
+    row.beginningBalanceError ||
+    row.beginningBalance === null ||
+    row.beginningBalance === undefined ||
+    !Number.isFinite(Number(row.beginningBalance))
+  ) {
+    return null;
+  }
+
   const collections = CASHBOOK_RECEIPT_FIELDS.reduce(
     (total, field) => total + toAmount(row[field]),
     0
@@ -110,7 +119,18 @@ export const calculateClosingBalance = ({
   totalReceipts = 0,
   totalPayments = 0,
 } = {}) => {
-  return roundMoney(toAmount(totalReceipts) - toAmount(totalPayments));
+  if (
+    totalReceipts === null ||
+    totalPayments === null ||
+    !Number.isFinite(Number(totalReceipts)) ||
+    !Number.isFinite(Number(totalPayments))
+  ) {
+    return null;
+  }
+
+  return roundMoney(
+    toAmount(totalReceipts) - toAmount(totalPayments)
+  );
 };
 
 export const calculateCarriedBeginningBalance = ({
@@ -128,6 +148,7 @@ export const applyCashbookBeginningBalances = (
   cashbookData = {}
 ) => {
   let previousClosingBalance = null;
+  let carryForwardBlocked = false;
 
   return rows.map((originalRow, index) => {
     const row = { ...originalRow };
@@ -136,6 +157,11 @@ export const applyCashbookBeginningBalances = (
     const sourceType = String(
       source?.beginningBalanceSource || ""
     ).toLowerCase();
+
+    const sourceError =
+      source?.beginningBalanceError ||
+      originalRow.beginningBalanceError ||
+      null;
 
     const sourceBalance =
       source?.beginningBalance !== null &&
@@ -151,10 +177,61 @@ export const applyCashbookBeginningBalances = (
         ? roundMoney(originalRow.beginningBalance)
         : null;
 
+    // Do not bypass a failed beginning balance calculation.
+
+    if (
+      sourceError ||
+      sourceType === "carry_forward_limit" ||
+      sourceType === "error"
+    ) {
+      row.beginningBalance = null;
+
+      row.beginningBalanceError =
+        sourceError ||
+        "Unable to calculate Beginning Balance.";
+
+      previousClosingBalance = null;
+      carryForwardBlocked = true;
+
+      return row;
+    }
+
+    // A verified manual override can restart the calculation.
+
     if (sourceType === "manual" && sourceBalance !== null) {
       row.beginningBalance = sourceBalance;
-    } else if (index === 0 || previousClosingBalance === null) {
-      row.beginningBalance = sourceBalance ?? existingBalance ?? 0;
+      row.beginningBalanceError = null;
+      carryForwardBlocked = false;
+
+    } else if (carryForwardBlocked) {
+
+      // Recover only when the backend provides a valid
+      // independently calculated beginning balance.
+
+      if (
+        sourceType === "carried_forward" &&
+        sourceBalance !== null
+      ) {
+        row.beginningBalance = sourceBalance;
+        row.beginningBalanceError = null;
+        carryForwardBlocked = false;
+
+      } else {
+        row.beginningBalance = null;
+
+        row.beginningBalanceError =
+          "Previous Beginning Balance is unavailable.";
+
+        return row;
+      }
+
+    } else if (
+      index === 0 ||
+      previousClosingBalance === null
+    ) {
+      row.beginningBalance =
+        sourceBalance ?? existingBalance ?? 0;
+
     } else {
       row.beginningBalance = previousClosingBalance;
     }
@@ -166,6 +243,10 @@ export const applyCashbookBeginningBalances = (
       totalReceipts,
       totalPayments,
     });
+
+    if (previousClosingBalance === null) {
+      carryForwardBlocked = true;
+    }
 
     return row;
   });

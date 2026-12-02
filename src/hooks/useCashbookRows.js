@@ -187,6 +187,8 @@ export default function useCashbookRows({
   selectedDate,
   cashbookData = {},
   otherIncomeRefreshKey = 0,
+  passbookFee,
+  feesReady = false,
 }) {
   const [transactionsLoading, setTransactionsLoading] = useState(false);
   const [otherIncomeLoading, setOtherIncomeLoading] = useState(false);
@@ -337,6 +339,10 @@ export default function useCashbookRows({
   const monthIndex = selected.getMonth();
 
   const rows = useMemo(() => {
+    if (!feesReady || !Number.isFinite(passbookFee)) {
+      return [];
+    }
+
     const result = [];
 
     const selectedDay = selected.getDate();
@@ -364,7 +370,6 @@ export default function useCashbookRows({
       let receiptFundTransfer = 0;
       let paymentFundTransfer = 0;
       let otherReceiptsTotal = 0;
-      let withholdingTax = 0;
       let managementExpensesTotal = 0;
       let cbhbDisbursementTotal = 0;
       let otherPaymentsTotal = 0;
@@ -524,7 +529,7 @@ export default function useCashbookRows({
 
           // Existing Management Expenses calculation
           if (category === "management expenses") {
-            managementExpensesTotal += amount;
+              managementExpensesTotal += amount;
           }
 
         // =========================================================
@@ -635,7 +640,16 @@ export default function useCashbookRows({
 
         receiptTransactionCodes: formatTransactionCodes(receiptCodes),
         paymentTransactionCodes: formatTransactionCodes(paymentCodes),
-        beginningBalance: summary?.beginningBalance ?? 0,
+        beginningBalance:
+            summary?.beginningBalanceError
+                ? null
+                : summary?.beginningBalance ?? 0,
+
+        beginningBalanceSource:
+            summary?.beginningBalanceSource ?? "historical",
+
+        beginningBalanceError:
+            summary?.beginningBalanceError ?? null,
         mcbuCollection: summary?.rcptMcbu ?? 0,
         csfCollection: summary?.rcptCsf ?? 0,
         managementCostExpenses: managementExpensesTotal,
@@ -663,9 +677,9 @@ export default function useCashbookRows({
         lrfCollection: summary?.rcptLrf ?? 0,
         cbhbCollection: summary?.rcptCbhb ?? 0,
         cbhbAdditional: summary?.rcptAddHospi ?? 0,
-        cbhbOther: Number(summary?.admissionNo || 0) * 50 + otherIncomePassbook,
+        cbhbOther: Number(summary?.admissionNo || 0) * passbookFee + otherIncomePassbook,
         otherIncomePicture: Number(summary?.rcptOtherReceiptsPicture || 0),
-        withholdingTax,
+        withholdingTax: roundMoney(summary?.rcptWtax),
         mcbuUnclaimReturn: Number(summary?.rcptMcbuUnclaimedIn) || 0,
         unclaimReturnOut: Number(summary?.payMcbuUnclaimedOut) || 0,
         csfIn: Number(summary?.rcptOtherIncomeCsf) || 0,
@@ -702,6 +716,8 @@ export default function useCashbookRows({
     transactions,
     otherIncomeTransactions,
     otherReceiptsTransactions,
+    passbookFee,
+    feesReady,
   ]);
 
   const selectedDayBeginningBalance = useMemo(() => {
@@ -713,11 +729,16 @@ export default function useCashbookRows({
         (row) => row.dateKey === selectedDate
     );
 
-    if (!selectedRow) {
-        return null;
-    }
+        if (
+            !selectedRow ||
+            selectedRow.beginningBalanceError ||
+            selectedRow.beginningBalance === null ||
+            selectedRow.beginningBalance === undefined
+        ) {
+            return null;
+        }
 
-    const amount = Number(selectedRow.beginningBalance);
+        const amount = Number(selectedRow.beginningBalance);
 
     return Number.isFinite(amount)
         ? roundMoney(amount)
@@ -725,7 +746,10 @@ export default function useCashbookRows({
     }, [rows, selectedDate]);
 
   const loading =
-    transactionsLoading || otherIncomeLoading || otherReceiptsLoading;
+    !feesReady ||
+    transactionsLoading ||
+    otherIncomeLoading ||
+    otherReceiptsLoading;
 
   return {
     rows,

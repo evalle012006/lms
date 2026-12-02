@@ -88,6 +88,16 @@ const calculateEffectiveBeginningBalance = async (branchId, selectedDate) => {
 
     const source = result.source;
 
+    if (source === 'carry_forward_limit') {
+        return {
+            source,
+            hasOverride: false,
+            beginningBalance: null,
+            carriedFrom: result.carried_from,
+            record: null,
+        };
+    }
+
     if (!['historical', 'manual', 'carried_forward'].includes(source)) {
         throw new Error('Invalid Beginning Balance source.');
     }
@@ -223,6 +233,16 @@ async function getBeginningBalance(req, res) {
         }
 
         const result = await calculateEffectiveBeginningBalance(branchId, selectedDate);
+
+        if (result.source === 'carry_forward_limit') {
+            return res.status(200).json({
+                success: false,
+                code: 'DCS_CARRY_FORWARD_LIMIT',
+                message:
+                    'Beginning Balance cannot be calculated because the last verified balance exceeds 366 calendar days. A more recent verified manual Beginning Balance is required.',
+                ...result,
+            });
+        }
 
         return res.status(200).json({
             success: true,

@@ -43,6 +43,7 @@ DECLARE
     v_staff_cbu numeric := 0;
     v_staff_principal numeric := 0;
     v_wtax numeric := 0;
+    v_wtax_transactions numeric := 0;
     v_other_receipts_gl numeric := 0;
 	v_other_receipts_transactions numeric := 0;
     v_staff_loan_release numeric := 0;
@@ -348,12 +349,34 @@ BEGIN
     AND ft.deleted IS NOT TRUE
     AND (
         ft."approvedRejectedDate"::date = _selected_date
-        OR ft."insertedDate"::date = _selected_date  -- fallback if approval date not set
+    OR ft."insertedDate"::date = _selected_date  -- fallback if approval date not set
     );
 
-	-- ============================================================
-	-- TRANSACTION VOUCHERS - OTHER RECEIPTS
-	-- ============================================================
+    -- =====================================================
+    -- TRANSACTION VOUCHERS - W/TAX, EE & ER
+    -- Preserve original accounting treatment from migration 016.
+    -- =====================================================
+
+    SELECT COALESCE(SUM(dti.amount), 0)
+    INTO v_wtax_transactions
+    FROM public.dcs_transaction_items dti
+    INNER JOIN public.dcs_transactions dt
+        ON dt.id = dti.transaction_id
+    WHERE dt.branch_id = _branch_id
+      AND dt.transaction_date::date = _selected_date
+      AND LOWER(TRIM(dti.category)) = 'management expenses'
+      AND LEFT(TRIM(dti.code), 3) = '055'
+      AND LOWER(TRIM(dti.account_title)) IN (
+          'employers contribution (er)',
+          'employers contribution (ee)',
+          'witheld tax'
+      );
+
+    v_wtax := v_wtax + v_wtax_transactions;
+
+    -- ============================================================
+    -- TRANSACTION VOUCHERS - OTHER RECEIPTS
+    -- ============================================================
 
 	SELECT
 	    COALESCE(SUM(dti.amount), 0)

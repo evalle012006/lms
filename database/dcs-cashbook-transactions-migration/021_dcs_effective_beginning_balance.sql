@@ -1,5 +1,30 @@
 BEGIN;
 
+-- Validate the shared transaction fee configuration.
+DO $$
+BEGIN
+    IF (
+        SELECT COUNT(*)
+        FROM public."transactionSettings"
+    ) <> 1 THEN
+        RAISE EXCEPTION
+            'Expected exactly one transactionSettings record.';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public."transactionSettings"
+        WHERE "otherPassbookFee" IS NULL
+           OR "otherPictureFee" IS NULL
+           OR "otherPassbookFee" < 0
+           OR "otherPictureFee" < 0
+    ) THEN
+        RAISE EXCEPTION
+            'Invalid Passbook or Picture fee configuration.';
+    END IF;
+END;
+$$;
+
 -- ============================================================
 -- 021 - DCS Effective Beginning Balance
 --
@@ -242,13 +267,23 @@ AS $function$
 
             -- Replace summary passbook with admission-based income
             + (
-                (d.admission_count * 50)
+                (
+                    d.admission_count * (
+                        SELECT ts."otherPassbookFee"
+                        FROM public."transactionSettings" ts
+                    )
+                )
                 - COALESCE(s.rcpt_other_income_passbook, 0)
             )
 
             -- Replace summary picture with loan-release-based income
             + (
-                (COALESCE(s.pay_loan_release_no, 0) * 50)
+                (
+                    COALESCE(s.pay_loan_release_no, 0) * (
+                        SELECT ts."otherPictureFee"
+                        FROM public."transactionSettings" ts
+                    )
+                )
                 - COALESCE(s.rcpt_other_receipts_picture, 0)
             )
 
@@ -394,17 +429,20 @@ BEGIN
     -- Do not silently truncate the range because that would
     -- produce an incorrect beginning balance.
 
-    IF (_selected_date - v_override_date)
-        > v_max_carry_forward_days
-    THEN
+        IF (_selected_date - v_override_date)
+            > v_max_carry_forward_days
+        THEN
 
-        RAISE EXCEPTION
-            'DCS carry-forward exceeds % calendar days. Override date: %, selected date: %. A more recent verified beginning balance is required.',
-            v_max_carry_forward_days,
-            v_override_date,
-            _selected_date;
+            RETURN QUERY
+            SELECT
+                NULL::numeric,
+                'carry_forward_limit'::text,
+                FALSE,
+                v_override_date;
 
-    END IF;
+            RETURN;
+
+        END IF;
 
 
     -- Start from the latest manual beginning balance.
@@ -448,10 +486,17 @@ BEGIN
         -- Previous closing balance becomes
         -- the next day's beginning balance.
 
+        IF v_receipts IS NULL OR v_payments IS NULL THEN
+            RAISE EXCEPTION
+                'Invalid DCS cash movement for branch %, date %. Verify transaction fee settings.',
+                _branch_id,
+                v_date;
+        END IF;
+
         v_effective_balance := ROUND(
             v_effective_balance
-            + COALESCE(v_receipts, 0)
-            - COALESCE(v_payments, 0),
+            + v_receipts
+            - v_payments,
             2
         );
 
