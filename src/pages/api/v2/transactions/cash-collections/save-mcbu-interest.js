@@ -42,6 +42,8 @@ export default apiHandler({
  *
  * Body: { currentDate, rows: [{ cashCollectionId, mcbuInterest }] }
  */
+// Business rejections answer HTTP 200 + success:false. The page's fetchWrapper sends the user to /logout on 401, 403
+// AND 409, so a 409 here (already applied, not today, offset) logged the user out instead of showing the message.
 async function saveMcbuInterest(req, res) {
     { const __lockMsg = await lockMessageForBody(req.body, req?.auth?.sub); if (__lockMsg) return res.status(200).json({ success: false, error: true, message: __lockMsg }); }
 
@@ -75,24 +77,24 @@ async function saveMcbuInterest(req, res) {
             const cc = ccById.get(row.cashCollectionId);
 
             if (!Number.isFinite(interest) || interest <= 0) {
-                return res.status(400).json({ success: false, cashCollectionId: row.cashCollectionId, message: 'MCBU interest must be greater than 0.' });
+                return res.status(200).json({ success: false, error: true, cashCollectionId: row.cashCollectionId, message: 'MCBU interest must be greater than 0.' });
             }
             if (!cc) {
-                return res.status(404).json({ success: false, cashCollectionId: row.cashCollectionId, message: 'This transaction was not found. Refresh the page and try again.' });
+                return res.status(200).json({ success: false, error: true, cashCollectionId: row.cashCollectionId, message: 'This transaction was not found. Refresh the page and try again.' });
             }
             if (cc.dateAdded !== currentDate || cc.draft !== false) {
-                return res.status(409).json({ success: false, cashCollectionId: row.cashCollectionId, message: 'MCBU interest can only be added to a transaction submitted today. Refresh the page and try again.' });
+                return res.status(200).json({ success: false, error: true, cashCollectionId: row.cashCollectionId, message: 'MCBU interest can only be added to a transaction submitted today. Refresh the page and try again.' });
             }
             const ccRemark = typeof cc.remarks === 'string' ? cc.remarks : cc.remarks?.value;
             if (String(ccRemark ?? '').startsWith('offset')) {
-                return res.status(409).json({ success: false, cashCollectionId: row.cashCollectionId, message: 'MCBU interest cannot be added to an offset.' });
+                return res.status(200).json({ success: false, error: true, cashCollectionId: row.cashCollectionId, message: 'MCBU interest cannot be added to an offset.' });
             }
             if (Number(cc.mcbuInterest) > 0) {
-                return res.status(409).json({ success: false, cashCollectionId: row.cashCollectionId, message: 'MCBU interest was already applied. Refresh the page to see the updated MCBU.' });
+                return res.status(200).json({ success: false, error: true, cashCollectionId: row.cashCollectionId, message: 'MCBU interest was already applied. Refresh the page to see the updated MCBU.' });
             }
             const loan = loanById.get(cc.loanId);
             if (!loan) {
-                return res.status(404).json({ success: false, cashCollectionId: row.cashCollectionId, message: 'The loan for this transaction was not found. Refresh the page and try again.' });
+                return res.status(200).json({ success: false, error: true, cashCollectionId: row.cashCollectionId, message: 'The loan for this transaction was not found. Refresh the page and try again.' });
             }
 
             mutations.push(updateQl(UPDATE_CC_TYPE('cc_interest_' + (mutations.length + 1)), {
