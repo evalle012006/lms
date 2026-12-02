@@ -1,7 +1,7 @@
 // src/lib/support-lock.js  (server only)
 // Group-level edit lock held by the support team while it repairs data. See migration 016.
 import { GraphProvider } from '@/lib/graph/graph.provider';
-import { createGraphType, queryQl, insertQl, updateQl } from '@/lib/graph/graph.util';
+import { createGraphType, queryQl, insertQl, updateQl, deleteQl } from '@/lib/graph/graph.util';
 import moment from 'moment-timezone';
 
 const graph = new GraphProvider();
@@ -37,8 +37,31 @@ export async function acquireGroupLock({ groupId, user, userName, reason }) {
     return { ok: true, lock: row };
 }
 
+// Releasing removes the row (it used to only expire it, which left a stale-looking row in support_locks).
 export async function releaseGroupLock({ groupId, userId }) {
-    await graph.mutation(updateQl(LOCK_TYPE('rel'), { set: { expires_at: moment().subtract(1, 'minute').toISOString() }, where: { group_id: { _eq: groupId }, locked_by: { _eq: userId } } }));
+    await graph.mutation(deleteQl(LOCK_TYPE('rel'), { group_id: { _eq: groupId }, locked_by: { _eq: userId } }));
+}
+
+/** The support editor changes data only while the user holds an active lock on the record's group. Fails OPEN on a lookup error. */
+export async function ownLockMessage(groupId, userId) {
+    if (!groupId) return null;
+    try {
+        const lock = await getGroupLock(groupId);
+        if (lock && lock.locked_by === userId) return null;
+        return lock ? `This group is locked by ${lock.user_name || 'another support user'}. Wait until it is released.` : 'Lock the group first ("Lock group for repair"), then save. The lock keeps BMs and LOs from saving to it meanwhile.';
+    } catch (e) { return null; }
+}
+
+/** The group a support-edited record belongs to (loans/client carry it, every other record through its loan). */
+export async function groupIdForRecord(entity, rec) {
+    try {
+        if (!rec) return null;
+        if ((entity === 'loans' || entity === 'client') && rec.groupId) return rec.groupId;
+        const loanId = entity === 'loans' ? rec._id : (rec.loanId ?? rec.loan_id);
+        if (!loanId) return rec.groupId ?? null;
+        const l = await graph.query(queryQl(createGraphType('loans', '_id groupId')('l'), { where: { _id: { _eq: loanId } }, limit: 1 })).then((r) => r.data?.l ?? []);
+        return l[0]?.groupId ?? rec.groupId ?? null;
+    } catch (e) { return null; }
 }
 
 // ── generic guard for the other write paths ─────────────────────────────────────────────────────────

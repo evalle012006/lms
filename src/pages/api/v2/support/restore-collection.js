@@ -20,6 +20,7 @@ import { getSystemDate } from '@/lib/date-utils';
 import { logAudit } from '@/lib/audit';
 import { MIN_REASON_LENGTH, getShortCode } from '@/lib/support-edit-config';
 import { requireSupportUser, fail, graph } from '@/lib/support-edit-service';
+import { ownLockMessage } from '@/lib/support-lock';
 
 const LOAN_TYPE = createGraphType('loans', LOAN_FIELDS)('loan');
 const CC_TYPE = createGraphType('cashCollections', '_id dateAdded draft status paymentCollection')('existing');
@@ -59,6 +60,8 @@ async function restore(req, res) {
 
     const group = (await findGroups({ _id: { _eq: loan.groupId } }))?.[0];
     if (!group) return fail(res, 'The loan\'s group was not found.');
+    const lockMsg = await ownLockMessage(group._id, user._id);
+    if (lockMsg) return fail(res, lockMsg, { needsLock: true });
 
     const actorName = `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim();
     const now = moment().toISOString();

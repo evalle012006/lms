@@ -92,8 +92,10 @@ export default function RecordEditor({ entity, record, fields, onSaved, initialD
                     const val = f in draft ? draft[f] : toInput(def, record[f]);
                     const isChanged = f in changedFields;
                     const errs = fieldMsgs(f, check?.errors); const warns = fieldMsgs(f, check?.warnings);
+                    // a dropdown inside a <label> gets a second, synthetic click from the label that closes its menu again; use a div for those
+                    const Wrap = ['remarks', 'enum'].includes(def.type) ? 'div' : 'label';
                     return (
-                        <label key={f} className="block text-sm">
+                        <Wrap key={f} className="block text-sm">
                             <span className="flex items-center justify-between">
                                 <span className="text-gray-700 font-medium">{def.label}{isChanged && auto.has(f) && <span className="ml-2 rounded bg-violet-100 px-1.5 py-0.5 text-[11px] font-semibold text-violet-800 border border-violet-300" title="Filled in by Analyze — verify before saving">Auto-fix · verify</span>}</span>
                                 <span className="flex gap-2 text-xs">
@@ -135,7 +137,7 @@ export default function RecordEditor({ entity, record, fields, onSaved, initialD
                             {isChanged && <span className="block text-xs text-gray-500">was: {disp(record[f])}{auto.has(f) && <span className="text-violet-700"> · auto-filled, please verify</span>}</span>}
                             {errs.map((m, i) => <span key={i} className="block text-xs text-red-600">{m.message}</span>)}
                             {warns.map((m, i) => <span key={i} className="block text-xs text-amber-700">{m.message}</span>)}
-                        </label>
+                        </Wrap>
                     );
                 })}
             </div>
