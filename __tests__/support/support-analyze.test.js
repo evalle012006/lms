@@ -67,3 +67,63 @@ test('analyze flags LOR rule: offset remark on active row/loan', () => {
   expect(r.issues.some((i) => i.field === 'closeRemarks' && i.severity === 'error')).toBe(true);
   expect(r.issues.some((i) => i.field === 'status' && /offset/i.test(i.message))).toBe(true);
 });
+
+describe('fullName sync', () => {
+    test('name mismatch is repairable with the client name as expected', () => {
+        const r = analyzeTransaction({ ...base, loan: { ...loan, fullName: 'AGBON, MARQUEZ, LEOGENE' }, client: { ...client, fullName: 'MARQUEZ, LEOGENE AGBON' } });
+        expect(r.issues.find((i) => i.field === 'fullName')).toMatchObject({ repairable: true, expected: 'MARQUEZ, LEOGENE AGBON' });
+    });
+});
+
+describe('reloan carry-over of MCBU / CSF', () => {
+    // reloan: the client carried 3040 MCBU and 160 CSF in; the loan's own rows add 445 / 365
+    const mk = (id, date, mcbu, mcbuCol, csf, csfCollection) => ({ ...row, _id: id, dateAdded: date, mcbu, mcbuCol, csf, csfCollection, paymentCollection: 100, loanBalance: 4000 });
+    const newest = mk('r3', '2026-12-01', 3485, 200, 525, 200);
+    const rows3 = [newest, mk('r2', '2026-11-30', 3285, 100, 325, 100), mk('r1', '2026-11-29', 3185, 145, 225, 65)];
+    const reloan = { ...loan, loanCycle: 2, mcbuCollection: 3485, csfCollection: 525, mcbu: 3485, csf: 525, loanBalance: 4000, noOfPayments: 1, advanceDays: 0, pastDue: 0 };
+    const run = (over = {}) => analyzeTransaction({ ...base, row: newest, rows: rows3, loan: { ...reloan, ...over }, prevLoan: { _id: 'p1', loanCycle: 1, mcbuCollection: 3040 } });
+    test('difference equal to the carried-over opening balance is info, not a warning', () => {
+        const r = run();
+        expect(r.issues.some((i) => i.field === 'mcbuCollection' && i.severity === 'warning')).toBe(false);
+        expect(r.issues.find((i) => i.field === 'mcbuCollection')?.severity).toBe('info');
+        expect(r.issues.some((i) => i.field === 'csfCollection' && i.severity === 'warning')).toBe(false);
+    });
+    test('a difference beyond the carry-over is still flagged, expected includes the carry', () => {
+        const r = run({ mcbuCollection: 3600 });
+        const i = r.issues.find((x) => x.field === 'mcbuCollection' && x.repairable);
+        expect(i).toMatchObject({ review: true });
+        expect(i.expected).toBe(3485); // rows 445 + opening 3040
+    });
+    test('first-cycle loan has nothing to carry over', () => {
+        const r = analyzeTransaction({ ...base, row: newest, rows: rows3, loan: { ...reloan, loanCycle: 1, mcbuCollection: 3485 }, prevLoan: null });
+        expect(r.issues.find((i) => i.field === 'mcbuCollection' && i.repairable)?.expected).toBe(445);
+    });
+});
+
+describe('MCBU interest', () => {
+    const { expectedMcbuInterest } = require('../../src/lib/support-mcbu-interest');
+    const cc = (date, mcbu, extra = {}) => ({ _id: date, clientId: 'c1', dateAdded: date, mcbu, mcbuWithdrawal: 0, remarks: '', ...extra });
+    test('first row per month with mcbu >= 500 (500 qualifies); rounded total', () => {
+        const rows = [cc('2026-01-05', 400), cc('2026-01-12', 500), cc('2026-02-02', 600), cc('2026-02-09', 700)];
+        expect(expectedMcbuInterest(rows, 2026, 0.0083).total).toBe(Math.round(500 * 0.0083 + 600 * 0.0083));
+    });
+    test('only rows after the last offset count', () => {
+        const rows = [cc('2026-01-05', 900), cc('2026-02-02', 900, { remarks: { value: 'offset-good' } }), cc('2026-03-02', 800)];
+        expect(expectedMcbuInterest(rows, 2026, 0.01)).toMatchObject({ total: 8, offsetDate: '2026-02-02' });
+    });
+    const withInterest = { ...row, mcbu: 1046, mcbuCol: 75, mcbuInterest: 46 };
+    const clientRows = [cc('2026-12-01', 1000)];
+    test('interest on an offset row is an error', () => {
+        const r = analyzeTransaction({ ...base, row: { ...withInterest, remarks: { value: 'offset-good', label: 'x' } }, rows: [], clientRows });
+        expect(r.issues.find((i) => i.field === 'mcbuInterest' && i.severity === 'error')).toBeTruthy();
+    });
+    test('collection not divisible by 5 and below-minimum are flagged', () => {
+        const r = analyzeTransaction({ ...base, row: { ...withInterest, mcbuCol: 79, mcbu: 520, mcbuInterest: 46 }, rows: [], clientRows });
+        expect(r.issues.some((i) => i.field === 'mcbuCol')).toBe(true);
+        expect(r.issues.some((i) => i.field === 'mcbuInterest' && /below the 500/.test(i.message))).toBe(true);
+    });
+    test('amount that disagrees with the calculation is flagged for review with the expected value', () => {
+        const r = analyzeTransaction({ ...base, row: { ...withInterest, mcbuInterest: 60, mcbu: 1060 }, rows: [], clientRows, mcbuInterestRate: 0.0083 });
+        expect(r.issues.find((i) => i.field === 'mcbuInterest' && i.expected === 8)).toMatchObject({ review: true });
+    });
+});

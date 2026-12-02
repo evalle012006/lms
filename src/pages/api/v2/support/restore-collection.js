@@ -88,7 +88,7 @@ async function restore(req, res) {
     const edit = {
         _id: editId, edited_at: now, user_id: user._id, user_name: actorName,
         entity_type: 'cashCollections', entity_id: _id, client_id: loan.clientId, loan_id: loan._id, branch_id: group.branchId,
-        reason, ticket_ref: ticketRef?.trim() || null,
+        reason, ticket_ref: ticketRef?.trim() || null, fix_source: 'restore',
         changes: [{ field: isToday ? '(restored as pre-save row)' : '(restored as draft)', before: null, after: date }],
         before_data: {}, after_data: record, warnings: null,
         ip_address: req?.headers?.['x-forwarded-for']?.split(',')[0]?.trim() || req?.socket?.remoteAddress || null,

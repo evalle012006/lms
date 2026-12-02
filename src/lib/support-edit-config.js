@@ -38,6 +38,7 @@ export const ENTITIES = {
         context: ['_id', 'clientId', 'fullName', 'groupName', 'slotNo',
             'occurence', 'loanTerms', 'weeklyScheduleType', 'ldfApproved'],
         fields: {
+            fullName:          text('Full name (should match the client)'),
             status:            { label: 'Status', type: 'enum', options: LOAN_STATUSES },
             principalLoan:     money('Principal loan'),
             amountRelease:     money('Amount release (total repayment)'),
@@ -48,6 +49,7 @@ export const ENTITIES = {
             loanBalance:       money('Loan balance'),
             mcbu:              money('MCBU balance'),
             mcbuCollection:    money('MCBU collection'),
+            mcbuInterest:      money('MCBU interest'),
             mcbuReturnAmt:     money('MCBU return'),
             mcbuWithdrawal:    money('MCBU withdrawal'),
             csf:               money('CSF'),

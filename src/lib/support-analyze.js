@@ -4,6 +4,7 @@
 // issues that have an `expected` value and `repairable: true` can be handed to the normal editor (Repair).
 import { computeLoanReconciliation } from './support-loan-reconcile';
 import { checkLorRowRules, checkLorLoanRules } from './lor-row-rules';
+import { checkMcbuInterest } from './support-mcbu-interest';
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const has = (v) => v !== null && v !== undefined && v !== '';
@@ -13,11 +14,14 @@ const day = (d) => (d ? String(d).slice(0, 10) : null);
 
 /**
  * @param {{ row?:object, prevRow?:object|null, loan:object, group?:object|null, client?:object|null,
- *           rows?:object[], today:string }} input   rows = every row of the loan, newest first (only used when row is the latest)
+ *           rows?:object[], today:string, prevLoan?:object|null, clientRows?:object[], mcbuInterestRate?:number }} input
+ *   rows = every row of the loan, newest first (only used when row is the latest); prevLoan = the client's previous cycle (reloan carry-over / interest);
+ *   clientRows = the client's rows for the year of `row` (MCBU interest calculation)
  */
-export function analyzeTransaction({ row = null, prevRow = null, loan, group = null, client = null, rows = [], today }) {
+export function analyzeTransaction({ row = null, prevRow = null, loan, group = null, client = null, rows = [], today, prevLoan = null, clientRows = [], mcbuInterestRate }) {
     const issues = [];
-    const add = (i) => issues.push({ severity: 'warning', repairable: false, ...i });
+    // `rule` is a stable key for the Fix patterns report (what Analyze suggested vs what support did): entity.field unless a check names its own
+    const add = (i) => issues.push({ severity: 'warning', repairable: false, rule: `${i.entity}.${i.field}`, ...i });
     const idMismatch = (entity, rec, field, expected, label, why) => {
         if (has(expected) && String(rec[field] ?? '') !== String(expected)) {
             add({ entity, id: rec._id, field, severity: 'error', current: rec[field] ?? null, expected, repairable: true, message: `${label} does not match ${why}.` });
@@ -36,7 +40,7 @@ export function analyzeTransaction({ row = null, prevRow = null, loan, group = n
     if (client) {
         if (client._id !== loan.clientId) add({ entity: 'loans', id: loan._id, field: 'clientId', severity: 'error', current: loan.clientId, expected: client._id, message: 'Loan belongs to a different client.' });
         if (has(loan.fullName) && has(client.fullName) && norm(loan.fullName) !== norm(client.fullName)) {
-            add({ entity: 'loans', id: loan._id, field: 'fullName', current: loan.fullName, expected: client.fullName, message: 'Loan name differs from the client name.' });
+            add({ entity: 'loans', id: loan._id, field: 'fullName', current: loan.fullName, expected: client.fullName, repairable: true, message: 'Loan name differs from the client name. Sync copies the client\'s name onto the loan.' });
         }
     }
     for (const f of ['loanBalance', 'mcbu', 'csf', 'activeLoan', 'amountRelease']) {
@@ -109,10 +113,20 @@ export function analyzeTransaction({ row = null, prevRow = null, loan, group = n
     // ── loan vs collections (same logic as the "next step" panel) — only meaningful when the row is the loan's newest saved row ──
     const latestSaved = rows.find((r) => r.draft !== true && ['active', 'completed', 'closed'].includes(r.status));
     if (!row || (latestSaved && row._id === latestSaved._id)) {
-        for (const it of computeLoanReconciliation(loan, rows).items) {
-            add({ entity: 'loans', id: loan._id, field: it.field, current: it.current, expected: it.suggested, repairable: true, review: it.confidence !== 'high', message: `Loan ${it.field} differs from its collection rows (${it.basis}).` });
+        const rec = computeLoanReconciliation(loan, rows, { prevLoan });
+        for (const it of rec.items) {
+            add({ entity: 'loans', id: loan._id, field: it.field, current: it.current, expected: it.suggested, repairable: true, review: it.confidence !== 'high',
+                message: `Loan ${it.field} differs from its collection rows (${it.basis}).${it.carry ? ` Opening balance carried over from the previous loan: ${it.carry}.` : ''}` });
+        }
+        // differences that are NOT errors because the reloan carried the client's MCBU / CSF over — shown so support can see it was checked
+        for (const c of rec.carryOver.filter((x) => x.explained)) {
+            add({ entity: 'loans', id: loan._id, field: c.field, rule: `loans.${c.field}.carry-over`, severity: 'info', current: loan[c.field] ?? null, expected: null,
+                message: `Loan ${c.field} is ${c.sum} from this loan's rows + ${c.amount} carried over from the previous loan (${c.source}). This is expected for a reloan.` });
         }
     }
+
+    // ── MCBU interest ────────────────────────────────────────────────────────
+    if (row) checkMcbuInterest({ row, loan, prevLoan: row.prevLoanId ? prevLoan : null, clientRows, rate: Number(mcbuInterestRate) > 0 ? Number(mcbuInterestRate) : undefined }).forEach((i) => add(i));
 
     // ── LOR rules (same as the editor's validation, applied to the row as it is now) ──
     const ALL = new Set(['remarks', 'closeRemarks', 'status', 'loanBalance', 'targetCollection', 'paymentCollection', 'csfCollection', 'mcbuCol', 'mcbuReturnAmt']);

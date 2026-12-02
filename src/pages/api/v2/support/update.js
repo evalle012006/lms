@@ -26,7 +26,7 @@ async function update(req, res) {
 
     const { editId, record } = await applyEdit({
         req, user, entity, id, prepared, reason, ticketRef: ticketRef?.trim() || null,
-        acknowledgedWarnings: warnings.length > 0,
+        acknowledgedWarnings: warnings.length > 0, fix: req.body?.fix,
     });
     return res.status(200).json({ success: true, editId, record, changes: prepared.changes });
 }

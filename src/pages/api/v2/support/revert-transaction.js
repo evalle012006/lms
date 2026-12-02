@@ -69,7 +69,7 @@ async function revertTransaction(req, res) {
         await graph.mutation(insertQl(EDIT_INSERT, { objects: [{
             _id: editId, edited_at: moment().toISOString(), user_id: user._id, user_name: actorName,
             entity_type: 'cashCollections', entity_id: row._id, client_id: row.clientId, loan_id: row.loanId, branch_id: row.branchId ?? null,
-            reason, ticket_ref: ticketRef?.trim() || null,
+            reason, ticket_ref: ticketRef?.trim() || null, fix_source: 'revert',
             changes: [{ field: '(transaction reverted)', before: String(row.dateAdded).slice(0, 10), after: null }],
             before_data: row, after_data: {}, warnings: null,
             ip_address: req?.headers?.['x-forwarded-for']?.split(',')[0]?.trim() || req?.socket?.remoteAddress || null,
