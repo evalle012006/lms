@@ -19,7 +19,7 @@ const scheduleChips = (o) => (
     </span>
 );
 
-const BrowsePanel = ({ onPickLoan }) => {
+const BrowsePanel = ({ onPickLoan, onGroupChange }) => {
     const [q, setQ] = useState('');
     const [found, setFound] = useState(null);      // { branches, loanOfficers }
     const [trail, setTrail] = useState([]);        // [{ level, id, label }]
@@ -70,6 +70,7 @@ const BrowsePanel = ({ onPickLoan }) => {
     const crumb = (i) => open(trail.slice(0, i + 1));
     const reset = () => { setTrail([]); setItems(null); setFound(null); setError(null); try { sessionStorage.removeItem(STORE); } catch (e) { /* ignore */ } };
     const lastLevel = trail[trail.length - 1]?.level;
+    useEffect(() => { onGroupChange?.(lastLevel === 'group' ? trail[trail.length - 1].id : null); }, [lastLevel, trail]); // eslint-disable-line react-hooks/exhaustive-deps
     const loName = (u) => `${u.lastName ?? ''}, ${u.firstName ?? ''}`.replace(/^, |, $/g, '');
 
     const card = 'text-left border border-gray-200 rounded-lg p-3 hover:border-primary-1 hover:bg-primary-4/20 transition-colors';
@@ -182,7 +183,7 @@ const BrowsePanel = ({ onPickLoan }) => {
                                 </thead>
                                 <tbody className="divide-y divide-gray-100">
                                     {items.map((l) => (
-                                        <tr key={l._id} onClick={() => onPickLoan(l)} className="cursor-pointer hover:bg-primary-4/30">
+                                        <tr key={l._id} onClick={() => onPickLoan(l, items)} className="cursor-pointer hover:bg-primary-4/30">
                                             <td className="px-3 py-2 text-gray-500">{l.slotNo ?? '-'}</td>
                                             <td className="px-3 py-2 font-medium text-gray-900">{l.fullName}</td>
                                             <td className="px-3 py-2 font-mono text-xs text-gray-600">{l.ciReferenceCode || <span className="text-gray-400">no CI ref</span>}</td>

@@ -1079,6 +1079,8 @@ const CashCollectionDetailsPage = () => {
                                 collection._persistedRow = current.draft === false && !current.origin && !collection.qrSourced;
                                 // submitted today (QR-sourced rows included): only the MCBU interest may be saved on it later, see interestOnlyRows
                                 collection._submittedRow = current.draft === false && !current.origin;
+                                // a cashCollections row exists today and is submitted (not a draft / pre-save placeholder): MCBU interest may be calculated
+                                collection._hasSubmittedCc = current.draft === false;
                                 // loans.reverted is only a pending revert until today's collection is resubmitted (non-draft)
                                 // only a SUBMITTED row (draft === false) ends the pending revert; a reverted row comes back as a pre-save row with draft null
                                 if (current.draft === false) collection.reverted = false;
@@ -1411,11 +1413,13 @@ const CashCollectionDetailsPage = () => {
 
                         if (currentLoan?.current?.length > 0 && currentLoan.current[0] !== null) {
                             cashCollection[index]._id = currentLoan.current[0]._id;
+                            cashCollection[index]._hasSubmittedCc = cashCollection[index].status === 'tomorrow';   // release row with a cash collection today
                             cashCollection[index].prevData = currentLoan.current[0].prevData;
                             cashCollection[index].mcbuInterest = currentLoan.current[0].mcbuInterest;
                             cashCollection[index].mcbuInterestStr = currentLoan.current[0].mcbuInterest > 0 ? formatPricePhp(currentLoan.current[0].mcbuInterest) : '-';
                         } else if (loan?.current?.length > 0 && loan.current[0] !== null) {
                             cashCollection[index]._id = loan.current[0]._id;
+                            cashCollection[index]._hasSubmittedCc = cashCollection[index].status === 'tomorrow';   // release row with a cash collection today
                             cashCollection[index].prevData = loan.current[0].prevData;
                             cashCollection[index].mcbuCol = loan.current[0].mcbuCol;
                             cashCollection[index].mcbuColStr = loan.current[0].mcbuCol > 0 ? formatPricePhp(loan.current[0].mcbuCol) : '-';
@@ -1499,11 +1503,13 @@ const CashCollectionDetailsPage = () => {
 
                         if (currentLoan.current.length > 0 && currentLoan.current[0] !== null) {
                             cashCollection[index]._id = currentLoan.current[0]._id;
+                            cashCollection[index]._hasSubmittedCc = cashCollection[index].status === 'tomorrow';   // release row with a cash collection today
                             cashCollection[index].prevData = currentLoan.current[0].prevData;
                             cashCollection[index].mcbuInterest = currentLoan.current[0].mcbuInterest;
                             cashCollection[index].mcbuInterestStr = currentLoan.current[0].mcbuInterest > 0 ? formatPricePhp(currentLoan.current[0].mcbuInterest) : '-';
                         } else if (loan.current.length > 0 && loan.current[0] !== null) {
                             cashCollection[index]._id = loan.current[0]._id;
+                            cashCollection[index]._hasSubmittedCc = cashCollection[index].status === 'tomorrow';   // release row with a cash collection today
                             cashCollection[index].prevData = loan.current[0].prevData;
                             cashCollection[index].mcbuCol = loan.current[0].mcbuCol;
                             cashCollection[index].mcbuColStr = loan.current[0].mcbuCol > 0 ? formatPricePhp(loan.current[0].mcbuCol) : '-';
@@ -1603,9 +1609,11 @@ const CashCollectionDetailsPage = () => {
 
                         if (currentLoan.current.length > 0 && currentLoan.current[0] !== null) {
                             cashCollection[index]._id = currentLoan.current[0]._id;
+                            cashCollection[index]._hasSubmittedCc = cashCollection[index].status === 'tomorrow';   // release row with a cash collection today
                             cashCollection[index].prevData = currentLoan.current[0].prevData;
                         } else if (loan.current.length > 0 && loan.current[0] !== null) {
                             cashCollection[index]._id = loan.current[0]._id;
+                            cashCollection[index]._hasSubmittedCc = cashCollection[index].status === 'tomorrow';   // release row with a cash collection today
                             cashCollection[index].prevData = loan.current[0].prevData;
                         }
                     }
@@ -1688,6 +1696,8 @@ const CashCollectionDetailsPage = () => {
                         if (current) {
                             pendingTomorrow.loanId = loan._id;
                             pendingTomorrow._id = current?._id ? current?._id : loan._id;
+                            // release (tomorrow/reloaner) rows never carry `draft`; derive it from today's cc so the interest option can tell submitted from not-yet-submitted
+                            pendingTomorrow._hasSubmittedCc = pendingTomorrow.status === 'tomorrow';   // a release row that already has today's cash collection (a pre-save row is the release row itself, its draft stays null)
                         }
 
                         if (prevLoan) {
@@ -2106,7 +2116,7 @@ const CashCollectionDetailsPage = () => {
                 // Rows already submitted today (persistedClosed, e.g. Reloaner) that only got MCBU interest afterwards.
                 // saveV2 would re-apply every accumulator on them (double count), so the interest is saved on its own.
                 // Full-payment rows are always draft = false, so this also runs on Save Draft.
-                const interestOnlyRows = data.filter(cc => cc._dirty && cc.mcbuInterestFlag && !cc.hasMcbuInterest && safeNumber(cc.mcbuInterest) > 0 && (cc.persistedClosed || (cc._submittedRow && onlyInterestChanged(cc))));
+                const interestOnlyRows = data.filter(cc => cc._dirty && cc.mcbuInterestFlag && !cc.hasMcbuInterest && safeNumber(cc.mcbuInterest) > 0 && (cc.persistedClosed || (cc._submittedRow && onlyInterestChanged(cc)) || (cc._hasSubmittedCc && cc.status === 'tomorrow')));   // a submitted release (tomorrow) row only ever gets its interest afterwards: saveV2 skips the loan for it
                 let interestSaved = false;
                 if (interestOnlyRows.length > 0) {
                     try {
@@ -2159,7 +2169,7 @@ const CashCollectionDetailsPage = () => {
                     delete temp.dirty;
                     delete temp._persistedRow;
                     delete temp._baseSig;
-                    delete temp._submittedRow;
+                    delete temp._submittedRow; delete temp._hasSubmittedCc;
                     delete temp._submittedSig;
                     delete temp.group;
                     delete temp.pastDueStr;
@@ -3919,6 +3929,18 @@ const CashCollectionDetailsPage = () => {
         // Offset returns the client's MCBU, so interest can't be added to an offset row.
         if (String(selected.remarks?.value ?? selected.remarks ?? '').startsWith('offset')) {
             toast.error('MCBU Interest cannot be calculated on an offset.');
+            return;
+        }
+
+        // A 'tomorrow' row with loanCycle 1 is a brand-new approved loan (not a reloan): it has no MCBU to earn interest on.
+        if (selected.status === 'tomorrow' && Number(selected.loanCycle) <= 1) {
+            toast.error('MCBU Interest cannot be calculated on a new approved loan.');
+            return;
+        }
+
+        // Interest is only added to a transaction that was already submitted today (draft === false).
+        if (!(selected._hasSubmittedCc || selected.draft === false)) {
+            toast.error('Submit this transaction first. MCBU Interest can only be calculated on a submitted transaction.');
             return;
         }
 

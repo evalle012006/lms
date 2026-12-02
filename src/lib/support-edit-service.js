@@ -11,6 +11,7 @@ import {
     canUseSupportEditor, getShortCode, MIN_REASON_LENGTH,
 } from '@/lib/support-edit-config';
 import { validateEdit } from '@/lib/support-edit-validate';
+import { buildFixMeta } from '@/lib/support-fix-meta';
 import moment from 'moment-timezone';
 import { getSystemDate } from '@/lib/date-utils';
 
@@ -23,7 +24,7 @@ const CLIENT_CTX_TYPE = createGraphType('client', '_id fullName status')('ctx_cl
 const OPEN_LOANS_TYPE = createGraphType('loans', '_id')('open_loans');
 const SETTINGS_TYPE   = createGraphType('transactionSettings', 'serviceChargeRate lrfRate')('txn_settings');
 const EDIT_TYPE       = createGraphType('support_edits', `
-    _id edited_at user_id user_name entity_type entity_id client_id loan_id branch_id reason ticket_ref changes warnings
+    _id edited_at user_id user_name entity_type entity_id client_id loan_id branch_id reason ticket_ref changes warnings fix_source fix_meta
 `)('support_edits');
 const EDIT_INSERT_TYPE = createGraphType('support_edits', '_id')('edit_insert');
 
@@ -95,7 +96,7 @@ export async function prepareEdit({ entity, id, proposed, expected }) {
     return { before, changes, ctx, validation };
 }
 
-export async function applyEdit({ req, user, entity, id, prepared, reason, ticketRef, acknowledgedWarnings }) {
+export async function applyEdit({ req, user, entity, id, prepared, reason, ticketRef, acknowledgedWarnings, fix }) {
     const cfg = ENTITIES[entity];
     const { before, changes, ctx, validation } = prepared;
     const now = moment().toISOString();
@@ -117,6 +118,7 @@ export async function applyEdit({ req, user, entity, id, prepared, reason, ticke
         reason, ticket_ref: ticketRef || null,
         changes, before_data: before, after_data: after,
         warnings: acknowledgedWarnings ? validation.warnings : null,
+        ...buildFixMeta(changes, fix, cfg.fields),
         ip_address: req?.headers?.['x-forwarded-for']?.split(',')[0]?.trim() || req?.socket?.remoteAddress || null,
     };
 
@@ -136,7 +138,7 @@ export async function applyEdit({ req, user, entity, id, prepared, reason, ticke
         branchId: row.branch_id, userId: user._id, userName: actorName,
         beforeData: Object.fromEntries(changes.map((c) => [c.field, c.before])),
         afterData: Object.fromEntries(changes.map((c) => [c.field, c.after])),
-        metadata: { supportEditId: editId, reason, ticketRef: ticketRef || null, loanId: ctx.loanId, warnings: row.warnings },
+        metadata: { supportEditId: editId, reason, ticketRef: ticketRef || null, loanId: ctx.loanId, warnings: row.warnings, fixSource: row.fix_source },
     });
 
     return { editId, record: result.updated.returning?.[0] ?? null };

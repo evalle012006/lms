@@ -38,7 +38,7 @@ const ActionDropDown = ({ data, options=[], dataOptions = {}, origin }) => {
 
                 // Handle both "Calculate MCBU Interest" and "Calculating..." labels
                 if ((option.label == 'Calculate MCBU Interest' || option.label == 'Calculating...') && 
-                    (!dataOptions?.filter && !data.mcbuInterestFlag && data.status !== 'closed' && !String(data.remarks?.value ?? data.remarks ?? '').startsWith('offset') && dataOptions?.currentMonth === 11 && !data?.draft && !data.hasMcbuInterest && data?._id)) {
+                    (!dataOptions?.filter && !data.mcbuInterestFlag && data.status !== 'closed' && !String(data.remarks?.value ?? data.remarks ?? '').startsWith('offset') && dataOptions?.currentMonth === 11 && (data?._hasSubmittedCc === true || data?.draft === false) && !(data.status === 'tomorrow' && Number(data.loanCycle) <= 1) && !data.hasMcbuInterest && data?._id)) {   // only a transaction already submitted today (draft === false); drafts and pre-save/not-yet-submitted rows (draft null) never show it
                     tempOption.hidden = false;
                     // Set disabled state based on loading
                     tempOption.disabled = mcbuInterestLoading;

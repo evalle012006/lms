@@ -197,3 +197,25 @@ describe('re-sent submitted rows only add the difference', () => {
         expect(loan().mcbuCollection).toBe(600);
     });
 });
+
+describe('interest on a release (tomorrow) row', () => {
+    test('[OK] A11 pre-save release row (draft null) accepts interest: new loan mcbu + cc, interest stamped on the closed previous loan', async () => {
+        seed();
+        h.db.loans.find(l => l._id === LOAN).status = 'closed';
+        h.db.loans.push({ _id: 'loan-new', clientId: CLIENT, groupId: GRP, status: 'active', loanCycle: 2, mcbu: 1930, mcbuInterest: 0, occurence: 'weekly' });
+        const cc = h.db.cashCollections.find(c => c._id === 'cc-1');
+        Object.assign(cc, { status: 'tomorrow', loanId: 'loan-new', prevLoanId: LOAN, mcbu: 1930, draft: null, origin: 'pre-save' });
+        const res = await interest([{ cashCollectionId: 'cc-1', mcbuInterest: 20 }]);
+        expect(res.data.success).toBe(true);
+        expect(h.db.loans.find(l => l._id === 'loan-new').mcbu).toBe(1950);
+        expect(h.db.loans.find(l => l._id === LOAN).mcbuInterest).toBe(20);
+        expect(h.db.cashCollections.find(c => c._id === 'cc-1')).toMatchObject({ mcbu: 1950, mcbuInterest: 20 });
+    });
+
+    test('[GUARD] A12 an ordinary pre-save row (not a release row) is still refused', async () => {
+        seed();
+        const res = await interest([{ cashCollectionId: 'cc-1', mcbuInterest: 20 }]);
+        expect(res.data.success).toBe(false);
+        expect(loan().mcbu).toBe(500);
+    });
+});

@@ -35,8 +35,15 @@ export default function AnalyzePanel({ loanId, rowId, locked, onRepair }) {
         onRepair({
             entity, id: target.id,
             draft: Object.fromEntries(fixes.map((f) => [f.field, f.expected])),
+            fix: { source: 'analyze', fields: Object.fromEntries(fixes.map((f) => [f.field, { rule: f.rule, suggested: f.expected }])) },
             reason: `Repair from Analyze (${data.row ? String(data.row.dateAdded).slice(0, 10) : 'loan'}): ${fixes.map((f) => f.field).join(', ')}.`,
         });
+    }
+
+    // One-click sync of a single issue: opens the editor with just this field filled in (same review / reason / audit as Repair).
+    const canSync = (i) => i.repairable && i.expected !== null && i.expected !== undefined;
+    function syncOne(i) {
+        onRepair({ entity: i.entity, id: i.id, draft: { [i.field]: i.expected }, fix: { source: 'analyze', fields: { [i.field]: { rule: i.rule, suggested: i.expected } } }, reason: `Sync ${i.field} from Analyze (${data.row ? String(data.row.dateAdded).slice(0, 10) : 'loan'}): ${show(i.current)} → ${show(i.expected)}.` });
     }
 
     return (
@@ -67,6 +74,7 @@ export default function AnalyzePanel({ loanId, rowId, locked, onRepair }) {
                                             <p>{i.message}</p>
                                             {(i.repairable || i.current !== null) && <p className="text-xs mt-0.5 opacity-80">Now: <b>{show(i.current)}</b>{i.expected !== null && i.expected !== undefined && <> → Expected: <b>{show(i.expected)}</b></>}</p>}
                                         </div>
+                                        {canSync(i) && <Btn variant="secondary" onClick={() => syncOne(i)} disabled={!locked} title={locked ? 'Open the editor with this value filled in' : 'Lock the group first'}>Sync</Btn>}
                                     </div>
                                 </li>
                             ))}
