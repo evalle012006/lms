@@ -13,6 +13,7 @@ const CC_TYPE = createGraphType('cashCollections', `
     prevLoanId
     dateAdded
     draft
+    status
     mcbu
     mcbuInterest
     remarks
@@ -82,7 +83,7 @@ async function saveMcbuInterest(req, res) {
             if (!cc) {
                 return res.status(200).json({ success: false, error: true, cashCollectionId: row.cashCollectionId, message: 'This transaction was not found. Refresh the page and try again.' });
             }
-            if (cc.dateAdded !== currentDate || cc.draft !== false) {
+            if (cc.dateAdded !== currentDate || (cc.draft !== false && cc.status !== 'tomorrow')) {   // a release (tomorrow) row is never a draft: its pre-save row is the row
                 return res.status(200).json({ success: false, error: true, cashCollectionId: row.cashCollectionId, message: 'MCBU interest can only be added to a transaction submitted today. Refresh the page and try again.' });
             }
             const ccRemark = typeof cc.remarks === 'string' ? cc.remarks : cc.remarks?.value;
