@@ -106,15 +106,15 @@ const SupportTransactionEditorPage = () => {
         else setError(res.message);
     }
     // Analyze > Repair: open the right editor with the proposed values filled in (nothing is saved yet)
-    function startRepair({ entity, id, draft, reason }) {
-        setPrefill({ entity, draft, reason });
+    function startRepair({ entity, id, draft, reason, fix }) {
+        setPrefill({ entity, draft, reason, auto: Object.keys(draft), fix });
         setTab(entity); setRows([]); setLoaded(null); setError(null);
         setRowId(entity === 'cashCollections' ? id : null);
     }
     function applyToLoan() {
         const draft = Object.fromEntries(recon.items.filter((i) => recon.picked[i.field]).map((i) => [i.field, i.suggested]));
         if (!Object.keys(draft).length) return;
-        setPrefill({ entity: 'loans', draft, reason: `Sync loan with its cash collection rows after a support correction (latest row ${String(recon.latest?.dateAdded ?? '').slice(0, 10)}).` });
+        setPrefill({ entity: 'loans', draft, auto: Object.keys(draft), fix: { source: 'loan-sync', fields: Object.fromEntries(Object.entries(draft).map(([f, v]) => [f, { rule: `loans.${f}.loan-sync`, suggested: v }])) }, reason: `Sync loan with its cash collection rows after a support correction (latest row ${String(recon.latest?.dateAdded ?? '').slice(0, 10)}).` });
         setRecon(null);
         changeTab('loans');
     }
@@ -342,7 +342,7 @@ const SupportTransactionEditorPage = () => {
                                         {rowId && <button onClick={() => { setRowId(null); setLoaded(null); }} className="mb-4 text-sm text-primary-2 hover:underline">← Back to the list</button>}
                                         {loaded && loaded.entity === (tab) && (
                                             <RecordEditor key={loaded.record._id} entity={loaded.entity} record={loaded.record} fields={loaded.fields} onSaved={() => { loadTab(); if (tab === 'cashCollections' && loan) checkLoan(loan._id, true); }}
-                                                initialDraft={prefill?.entity === tab ? prefill.draft : undefined} initialReason={prefill?.entity === tab ? prefill.reason : undefined} />
+                                                initialDraft={prefill?.entity === tab ? prefill.draft : undefined} initialReason={prefill?.entity === tab ? prefill.reason : undefined} autoFixed={prefill?.entity === tab ? prefill.auto : undefined} fixMeta={prefill?.entity === tab ? prefill.fix : undefined} />
                                         )}
                                         {tab === 'cashCollections' && rowId && loaded?.entity === 'cashCollections' && loaded.record?.draft !== true && (
                                             <RevertTransaction record={loaded.record} onReverted={() => { setRowId(null); setLoaded(null); loadTab(); }} />
