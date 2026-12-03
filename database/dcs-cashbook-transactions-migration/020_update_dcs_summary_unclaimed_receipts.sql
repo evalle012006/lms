@@ -365,7 +365,7 @@ BEGIN
     WHERE dt.branch_id = _branch_id
       AND dt.transaction_date::date = _selected_date
       AND LOWER(TRIM(dti.category)) = 'management expenses'
-      AND LEFT(TRIM(dti.code), 3) = '055'
+      AND TRIM(dti.code) = '055'
       AND LOWER(TRIM(dti.account_title)) IN (
           'employers contribution (er)',
           'employers contribution (ee)',
@@ -396,7 +396,7 @@ BEGIN
 
 	-- ============================================================
     -- TRANSACTION VOUCHERS - MANAGEMENT EXPENSES
-    -- Includes Code 055 W/Tax, EE & ER
+    -- Preserve original accounting treatment from migration 016.
     -- ============================================================
 
     SELECT COALESCE(SUM(dti.amount), 0)
@@ -406,7 +406,17 @@ BEGIN
         ON dt.id = dti.transaction_id
     WHERE dt.branch_id = _branch_id
     AND dt.transaction_date::date = _selected_date
-    AND LOWER(TRIM(dti.category)) = 'management expenses';
+    AND LOWER(TRIM(dti.category)) = 'management expenses'
+
+    -- Exclude W/Tax, EE & ER items already handled separately
+    AND NOT (
+        TRIM(dti.code) = '055'
+        AND LOWER(TRIM(dti.account_title)) IN (
+            'employers contribution (er)',
+            'employers contribution (ee)',
+            'witheld tax'
+        )
+    );
 
     -- Add voucher expenses to existing GL Management Expenses
     v_mngt_expenses :=
@@ -815,9 +825,13 @@ BEGIN
             -- MCBU Return
             SUM(CASE WHEN cc.remarks->>'value' LIKE 'offset%' THEN 1 ELSE 0 END)::integer as mcbu_return_no,
             SUM(
-            COALESCE(cc."mcbuReturnAmt", 0)
-            - COALESCE(cc."csfReturnAmt", 0)
-        ) as mcbu_return_amount,
+                COALESCE(cc."mcbuReturnAmt", 0)
+                - COALESCE(cc."csfReturnAmt", 0)
+            ) as mcbu_return_amount,
+
+            -- MCBU Interest (informational only - credited to client MCBU balance, not cash)
+            SUM(COALESCE(cc."mcbuInterest", 0)) as mcbu_interest,
+
             -- CSF Withdrawal
             SUM(COALESCE(cc."csfWithdrawal", 0)) as csf_withdrawal,
             -- CSF Return
@@ -1097,8 +1111,12 @@ BEGIN
             'morningRemittance', COALESCE(dd.morning_remittance, 0),
             'afternoonRemittance', COALESCE(dd.afternoon_remittance, 0),
             'denomNetCollection', COALESCE(dd.denom_net_collection, 0)
-        ) as data
-    FROM lo_data ld
+            )
+            ||
+            jsonb_build_object(
+                'mcbuInterest', COALESCE(cd.mcbu_interest, 0)
+            ) as data
+            FROM lo_data ld
     LEFT JOIN collection_data cd ON cd."loId" = ld.lo_id
     LEFT JOIN denom_data dd ON dd.lo_id = ld.lo_id
     WHERE cd."loId" IS NOT NULL

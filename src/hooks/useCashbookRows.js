@@ -370,7 +370,6 @@ export default function useCashbookRows({
       let receiptFundTransfer = 0;
       let paymentFundTransfer = 0;
       let otherReceiptsTotal = 0;
-      let managementExpensesTotal = 0;
       let cbhbDisbursementTotal = 0;
       let otherPaymentsTotal = 0;
       let salaryAdvanceReleaseTotal = 0;
@@ -527,11 +526,6 @@ export default function useCashbookRows({
             paymentCodes.push(code);
           }
 
-          // Existing Management Expenses calculation
-          if (category === "management expenses") {
-              managementExpensesTotal += amount;
-          }
-
         // =========================================================
         // OTHER PAYMENTS
         // 010 - Furniture and Fixtures
@@ -652,7 +646,7 @@ export default function useCashbookRows({
             summary?.beginningBalanceError ?? null,
         mcbuCollection: summary?.rcptMcbu ?? 0,
         csfCollection: summary?.rcptCsf ?? 0,
-        managementCostExpenses: managementExpensesTotal,
+        managementCostExpenses: roundMoney(summary?.payMngtExpenses),
         cbhbDisbursement: cbhbDisbursementTotal,
         salaryAdvanceRelease: salaryAdvanceReleaseTotal,
         regularLoanCollection: summary?.rcptRegularLoan ?? 0,

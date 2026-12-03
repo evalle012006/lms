@@ -458,7 +458,7 @@ const SummaryPanel = ({
             ? (Number(cashbookRow.salaryAdvanceRelease) || 0) + (Number(cashbookRow.staffCbuWithdrawal) || 0)
             : Number(d.payStaffLoanRelease) || 0,
 
-        payMngtExpenses: cashbookRow ? Number(cashbookRow.managementCostExpenses) || 0 : Number(d.payMngtExpenses) || 0,
+        payMngtExpenses: roundMoney(d.payMngtExpenses),
         payCbhbDisbursed: cashbookRow ? Number(cashbookRow.cbhbDisbursement) || 0 : Number(d.payCbhbDisbursed) || 0,
         payMcbuUnclaimedOut: d.payMcbuUnclaimedOut,
         payRebates: d.payRebates,
