@@ -3,7 +3,7 @@
 BEGIN;
 
 -- ============================================================
--- 020 - DCS Summary and Daily Collection Sheet Corrections
+-- 021 - DCS Summary and Daily Collection Sheet Corrections
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION public.fn_get_dcs_summary(_branch_id text, _lo_id text, _selected_date date)
