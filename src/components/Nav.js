@@ -810,18 +810,6 @@ const MenuItems = [
         roles: ["admin", "support"]
     },
     {
-        label: "Fix Patterns",
-        url: "/support/fix-patterns",
-        icon: {
-            active: (props) => <BarChart3 {...props} />,
-            notActive: (props) => <BarChart3 {...props} />,
-        },
-        active: false,
-        hasSub: false,
-        hidden: false,
-        roles: ["admin", "support"]
-    },
-    {
         label: "Settings",
         url: "#settings",
         icon: {

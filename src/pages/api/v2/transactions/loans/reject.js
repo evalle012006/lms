@@ -104,7 +104,17 @@ async function updateLoan(req, res) {
                       groupId: { _eq: loan.groupId }
                     });
                 logger.debug({page: `Rejecting Loan: ${loanId}`, message: 'Previous Loan', data: prevLoan});
-                if (prevLoan && prevLoan?.length > 0) {
+                // A previous loan closed by an Offset (history.remarks offset-*) must stay closed. Rejecting
+                // the pending reloan only releases the pending loan; reopening the offset loan as 'completed'
+                // leaves a closed cashCollections row + offset client pointing at a live loan, which the
+                // Branch Cash Collections page then counts as an active client.
+                const prevClosedByOffset = !!prevLoan && prevLoan.length > 0
+                    && prevLoan[0].status === 'closed'
+                    && String(prevLoan[0].history?.remarks?.value ?? '').startsWith('offset');
+                if (prevClosedByOffset) {
+                    rejectTrace = { prevLoanId: prevLoan[0]._id, prevLoanKeptClosed: true, reason: 'previous loan closed by offset' };
+                }
+                if (prevLoan && prevLoan?.length > 0 && !prevClosedByOffset) {
                     prevLoan = prevLoan[0];
                     rejectTrace = {
                         storedLoan: storedLoan ? { status: storedLoan.status, loanCycle: storedLoan.loanCycle, prevLoanId: storedLoan.prevLoanId ?? null } : null,
