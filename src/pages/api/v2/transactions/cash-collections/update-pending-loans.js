@@ -71,6 +71,9 @@ export async function savePendingLoans(user_id, collections, loanId) {
           })
         );
       } else {
+        // A closed row (Offset) is owned by saveV2/updateLoan. Flipping its loan and cashCollections row
+        // to 'completed' here re-opens an offset loan whose client is already offset.
+        if (cc.status === 'closed') return;
         let ccLoanId = cc.loanId ? cc.loanId : cc._id;
         await graph.mutation(
           updateQl(loansType(), {
