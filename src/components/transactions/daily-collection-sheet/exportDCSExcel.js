@@ -43,6 +43,7 @@ function buildDCSSheet(workbook, { exportRows, totals, selectedDate, getBranchNa
         { width: 7  }, { width: 11 },                   // AB–AC  Renewal
         { width: 7  }, { width: 11 },                   // AD–AE  Offset
         { width: 7  },                                   // AF  Clients
+        { width: 12 },                                   // AG  MCBU Interest (info only)
     ];
 
     // Title rows
@@ -81,6 +82,7 @@ function buildDCSSheet(workbook, { exportRows, totals, selectedDate, getBranchNa
         ['U4:Z4', 'LESS RETURN & WITHDRAWALS'],
         ['AA4:AA6', 'NET COLLECTION'],
         ['AB4:AF4', 'Info on Full Payment'],
+        ['AG4:AG6', 'MCBU Interest (Info Only)'],
     ];
     h4.forEach(([range, val]) => {
         ws.mergeCells(range);
@@ -172,6 +174,7 @@ function buildDCSSheet(workbook, { exportRows, totals, selectedDate, getBranchNa
             ['AD', item.offsetNo,              'center'],
             ['AE', item.offsetAmount,          'right', currFmt],
             ['AF', item.fullPaymentClients,    'center'],
+            ['AG', item.mcbuInterest,          'right', currFmt],
         ];
         cols.forEach(([col, val, align, fmt]) => {
             const cell = r.getCell(col);
@@ -215,6 +218,7 @@ function buildDCSSheet(workbook, { exportRows, totals, selectedDate, getBranchNa
             ['AB', totals.renewalNo,         intFmt],  ['AC', totals.renewalAmount,      currFmt],
             ['AD', totals.offsetNo,          intFmt],  ['AE', totals.offsetAmount,       currFmt],
             ['AF', totals.fullPaymentClients,intFmt],
+            ['AG', totals.mcbuInterest,      currFmt],
         ];
         tCols.forEach(([col, val, fmt]) => {
             const c = tr.getCell(col);

@@ -337,6 +337,8 @@ async function saveWithProtection(req, res) {
                 mcbu: cc.mcbu,
                 mcbuCol: cc.mcbuCol,
                 mcbuWithdrawal: cc.mcbuWithdrawal,
+                mcbuInterest: cc.mcbuInterest,
+                prevLoanId: cc.prevLoanId,
                 mcbuReturnAmt: cc.mcbuReturnAmt,
                 csfCollection: cc.csfCollection,
                 paymentCollection: cc.paymentCollection,

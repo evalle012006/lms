@@ -144,6 +144,7 @@ function buildDCSSection({ exportRows, totals, branchLabel, dateLabel, dayLabel,
             <td class="center">${item.offsetNo || '—'}</td>
             <td>${fmt(item.offsetAmount)}</td>
             <td class="center">${item.fullPaymentClients || '—'}</td>
+            <td>${fmt(item.mcbuInterest)}</td>
         </tr>`;
     }).join('');
 
@@ -179,6 +180,7 @@ function buildDCSSection({ exportRows, totals, branchLabel, dateLabel, dayLabel,
         <td class="center">${t.renewalNo||'—'}</td><td>${fmt(t.renewalAmount)}</td>
         <td class="center">${t.offsetNo||'—'}</td><td>${fmt(t.offsetAmount)}</td>
         <td class="center">${t.fullPaymentClients||'—'}</td>
+        <td>${fmt(t.mcbuInterest)}</td>
     </tr>`;
 
     return `
@@ -214,6 +216,7 @@ function buildDCSSection({ exportRows, totals, branchLabel, dateLabel, dayLabel,
     <col class="c-sm"/><col class="c-md"/>
     <col class="c-sm"/><col class="c-md"/>
     <col class="c-sm"/>
+    <col class="c-md"/>
   </colgroup>
   <thead>
     <tr>
@@ -234,6 +237,7 @@ function buildDCSSection({ exportRows, totals, branchLabel, dateLabel, dayLabel,
       <th colspan="2">Renewal</th>
       <th colspan="2">Offset</th>
       <th rowspan="3">Clients</th>
+      <th rowspan="3">MCBU Int. (Info)</th>
     </tr>
     <tr>
       <th>Tgt</th><th>Act</th>

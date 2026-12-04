@@ -135,6 +135,7 @@ const parseRow = (item) => {
     mcbuReturnNo: parseInt(d.mcbuReturnNo || d.mcbu_return_no) || 0,
     mcbuReturnAmount:
       parseFloat(d.mcbuReturnAmount || d.mcbu_return_amount) || 0,
+    mcbuInterest: parseFloat(d.mcbuInterest || d.mcbu_interest) || 0,
     csfWithdrawal:
       parseFloat(item.csf_withdrawal || d.csfWithdrawal || d.csf_withdrawal) ||
       0,
@@ -200,6 +201,7 @@ const calculateTotals = (rows) => {
     mcbuWithdrawal: num("mcbuWithdrawal"),
     mcbuReturnNo: int("mcbuReturnNo"),
     mcbuReturnAmount: num("mcbuReturnAmount"),
+    mcbuInterest: num("mcbuInterest"),
     csfWithdrawal: num("csfWithdrawal"),
     csfReturnNo: int("csfReturnNo"),
     csfReturnAmount: num("csfReturnAmount"),
