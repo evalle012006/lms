@@ -385,7 +385,7 @@ const SupportTransactionEditorPage = () => {
                                                         <tbody>
                                                             {rows.map((r) => (
                                                                 <tr key={r._id} onClick={() => setRowId(r._id)} className="border-t border-gray-100 cursor-pointer hover:bg-primary-4/30 tabular-nums">
-                                                                    <td className="p-2.5 whitespace-nowrap font-medium text-gray-900">{moment(r.dateAdded ?? r.inserted_date).format('MMM D, YYYY')}{r.draft === true && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">DRAFT</span>}</td>
+                                                                    <td className="p-2.5 whitespace-nowrap font-medium text-gray-900">{moment(r.dateAdded ?? r.inserted_date).format('MMM D, YYYY')}{r.draft === true && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">DRAFT</span>}{tab === 'cashCollections' && loan && r.loanId && r.loanId !== loan._id && <span className="ml-2 rounded bg-violet-100 px-1.5 py-0.5 text-[10px] text-violet-800" title="The payoff-day row: it now belongs to the reloan, and names this loan as its previous loan">RELOAN DAY</span>}</td>
                                                                     {tab === 'cashCollections' ? (<>
                                                                         <td className="p-2.5 text-right text-gray-900">{peso(r.paymentCollection)}</td>
                                                                         <td className="p-2.5 text-right text-gray-700">{peso(r.mcbuCol)}</td>
