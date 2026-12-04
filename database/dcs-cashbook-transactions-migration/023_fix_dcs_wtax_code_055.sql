@@ -35,11 +35,11 @@ DECLARE
     v_csf_ret numeric := 0;
 	v_rebates_transactions numeric := 0;
 
-	-- Fund Transfer (Giver & Receiver ) 
+	-- Fund Transfer (Giver & Receiver )
 	v_fund_transfer_receipts numeric := 0;
 	v_fund_transfer_payments numeric := 0;
 
-    -- GL totals 
+    -- GL totals
     v_staff_cbu numeric := 0;
     v_staff_principal numeric := 0;
     v_wtax numeric := 0;
@@ -89,7 +89,7 @@ BEGIN
     AND bc."dateAdded"::date = (_selected_date - INTERVAL '1 day')::date;
 
     -- ============================================================
-    -- 2. DASHBOARD DATA â€” from cashCollections directly
+    -- 2. DASHBOARD DATA ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â from cashCollections directly
     --    (matches fn_get_cash_collection_with_filter_v2 aggregation)
     -- ============================================================
     SELECT
@@ -180,19 +180,19 @@ BEGIN
     --    Adjust type_code strings below to match your actual DB values.
     --
     --    RECEIPTS (credit side):
-    --      STAFF_CBU        â†’ Staff Collection CBU / Cash Bond
-    --      STAFF_PRINCIPAL  â†’ Staff Principal Loan Collection
-    --      WTAX             â†’ W/Tax, EE&ER (Employee/Employer Contribution)
-    --      OTHER_RECEIPTS   â†’ Other Receipts (Receipts Tab)
-    --      CASH_IN_BANK     â†’ Bank Withdrawal (Credit = money coming IN from bank)
+    --      STAFF_CBU        ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Staff Collection CBU / Cash Bond
+    --      STAFF_PRINCIPAL  ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Staff Principal Loan Collection
+    --      WTAX             ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ W/Tax, EE&ER (Employee/Employer Contribution)
+    --      OTHER_RECEIPTS   ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Other Receipts (Receipts Tab)
+    --      CASH_IN_BANK     ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Bank Withdrawal (Credit = money coming IN from bank)
     --
     --    PAYMENTS (debit side):
-    --      STAFF_LOAN_RELEASE â†’ Staff Loan Release / Staff CBU Withdrawal
-    --      MNGT_EXPENSES      â†’ Management Expenses
-    --      CBHB_DISBURSED     â†’ CBHB Disbursement
-    --      REBATES            â†’ Rebates
-    --      OTHER_PAYMENTS     â†’ Other Payments Tab
-    --      CASH_IN_BANK       â†’ Bank Deposits (Debit = money going OUT to bank)
+    --      STAFF_LOAN_RELEASE ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Staff Loan Release / Staff CBU Withdrawal
+    --      MNGT_EXPENSES      ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Management Expenses
+    --      CBHB_DISBURSED     ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ CBHB Disbursement
+    --      REBATES            ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Rebates
+    --      OTHER_PAYMENTS     ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Other Payments Tab
+    --      CASH_IN_BANK       ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Bank Deposits (Debit = money going OUT to bank)
     -- ============================================================
 
     -- GL Receipts (credit transactions)
