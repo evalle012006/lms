@@ -264,7 +264,7 @@ export const SUMMARY_RECEIPTS = [
     { no: '1b', key: 'rcptCsf', label: 'CSF Collection', source: 'collection' },
     { no: 2,    key: 'rcptRegularLoan', label: 'Regular Loan Collection (Daily / 60 Days)', source: 'collection' },
     { no: '3a', key: 'rcptOtherLoan', label: 'Weekly Collection (24 Weeks)', source: 'collection' },
-    { no: '3b', key: 'rcptWeekly12', label: 'Weekly Coolection (12 Weeks)', source: 'collection' },
+    { no: '3b', key: 'rcptWeekly12', label: 'Weekly Collection (12 Weeks)', source: 'collection' },
     { no: 4,    key: 'rcptStaffCbu', label: 'Staff Collection CBU / CashBond', source: 'gl' },
     { no: 5,    key: 'rcptStaffPrincipal', label: 'Staff Principal Loan collection',          source: 'gl' },
     { no: 6,    key: 'rcptAdminFees', label: 'Admin Fees #',                             source: 'collection' },
