@@ -599,7 +599,7 @@ const MenuItems = [
                 active: false,
                 hasSub: false,
                 hidden: false,
-                roles: ["branch_manager"]
+                roles: ["branch_manager","finance","area_admin","regional_manager"]
             },
             {
               label: "Denomination",

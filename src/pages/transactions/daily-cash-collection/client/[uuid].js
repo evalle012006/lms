@@ -2885,6 +2885,23 @@ const CashCollectionDetailsPage = () => {
                                         if (temp.csf !== temp.prevData.csf && temp.csfCollection && temp.csfCollection > 0) {
                                             temp.csf = temp.csf - temp.csfCollection;
                                         }
+
+                                        // Prevent offset transactions with negative savings.
+                                        const offsetMcbuBalance = safeNumber(temp.mcbu);
+                                        const offsetCsfBalance = safeNumber(temp.csf);
+
+                                        if (offsetMcbuBalance < 0 || offsetCsfBalance < 0) {
+                                            toast.error(
+                                                `Cannot proceed with offset. This client has negative savings. ` +
+                                                `MCBU: ${formatPricePhp(offsetMcbuBalance)} | ` +
+                                                `CSF: ${formatPricePhp(offsetCsfBalance)}`
+                                            );
+
+                                            setShowRemarksModal(false);
+                                            setCloseLoan(undefined);
+
+                                            return cc;
+                                        }
         
                                         temp.mcbuCol = 0;
                                         temp.mcbuColStr = '-';
