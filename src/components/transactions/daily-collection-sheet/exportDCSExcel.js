@@ -36,34 +36,34 @@ function buildDCSSheet(workbook, { exportRows, totals, selectedDate, getBranchNa
         { width: 7  }, { width: 11 },                   // P–Q  CBHB
         { width: 11 },                                   // R  Add Hospi
         { width: 11 },                                   // S  Other Income
-        { width: 12 },                                   // T  Total
+        { width: 12 },                                   // T  MCBU Interest (info only)
+        { width: 12 },                                   // U  Total
         { width: 11 }, { width: 7  }, { width: 11 },   // U–W  MCBU WD/Ret
         { width: 11 }, { width: 7  }, { width: 11 },   // X–Z  CSF WD/Ret
         { width: 12 },                                   // AA  NET
         { width: 7  }, { width: 11 },                   // AB–AC  Renewal
         { width: 7  }, { width: 11 },                   // AD–AE  Offset
         { width: 7  },                                   // AF  Clients
-        { width: 12 },                                   // AG  MCBU Interest (info only)
     ];
 
     // Title rows
-    ws.mergeCells('A1:AF1');
+    ws.mergeCells('A1:AG1');
     ws.getCell('A1').value     = 'AmberCash PH Micro Lending Corp.';
     ws.getCell('A1').font      = { bold: true, size: 14 };
     ws.getCell('A1').alignment = { horizontal: 'center' };
     ws.getRow(1).height = 20;
 
-    ws.mergeCells('A2:AF2');
+    ws.mergeCells('A2:AG2');
     ws.getCell('A2').value     = 'DAILY COLLECTION SHEET';
     ws.getCell('A2').font      = { bold: true, size: 12 };
     ws.getCell('A2').alignment = { horizontal: 'center' };
 
     ws.getCell('A3').value  = 'Name of Branch:';
     ws.getCell('B3').value  = getBranchName();
-    ws.getCell('U3').value  = 'DATE:';
-    ws.getCell('V3').value  = moment(selectedDate).format('MMMM D, YYYY');
-    ws.getCell('Y3').value  = 'DAY:';
-    ws.getCell('Z3').value  = moment(selectedDate).format('dddd');
+    ws.getCell('V3').value  = 'DATE:';
+    ws.getCell('W3').value  = moment(selectedDate).format('MMMM D, YYYY');
+    ws.getCell('Z3').value  = 'DAY:';
+    ws.getCell('AA3').value  = moment(selectedDate).format('dddd');
 
     // Header row 4
     const h4 = [
@@ -78,11 +78,11 @@ function buildDCSSheet(workbook, { exportRows, totals, selectedDate, getBranchNa
         ['P4:Q4', 'C.B.H.B'],
         ['R4:R6', "Addt'l Hosp."],
         ['S4:S6', 'Other Income (Passbook/Picture)'],
-        ['T4:T6', 'TOTAL COLLECTION'],
-        ['U4:Z4', 'LESS RETURN & WITHDRAWALS'],
-        ['AA4:AA6', 'NET COLLECTION'],
-        ['AB4:AF4', 'Info on Full Payment'],
-        ['AG4:AG6', 'MCBU Interest (Info Only)'],
+        ['U4:U6', 'TOTAL COLLECTION'],
+        ['V4:AA4', 'LESS RETURN & WITHDRAWALS'],
+        ['AB4:AB6', 'NET COLLECTION'],
+        ['AC4:AG4', 'Info on Full Payment'],
+        ['T4:T6', 'MCBU Interest (Info Only)'],
     ];
     h4.forEach(([range, val]) => {
         ws.mergeCells(range);
@@ -95,13 +95,13 @@ function buildDCSSheet(workbook, { exportRows, totals, selectedDate, getBranchNa
     const h5 = [
         ['G5:I5', 'Regular Loan (60 Days)'],
         ['J5:L5', 'Other Loan (Weekly)'],
-        ['U5:U6', 'MCBU Withdrawals'],
-        ['V5:W5', 'MCBU Return'],
-        ['X5:X6', 'CSF Withdrawals'],
-        ['Y5:Z5', 'CSF Return'],
-        ['AB5:AC5', 'Renewal (Regular)'],
-        ['AD5:AE5', 'Offset (Regular)'],
-        ['AF5:AF6', 'No. of Client'],
+        ['V5:V6', 'MCBU Withdrawals'],
+        ['W5:X5', 'MCBU Return'],
+        ['Y5:Y6', 'CSF Withdrawals'],
+        ['Z5:AA5', 'CSF Return'],
+        ['AC5:AD5', 'Renewal (Regular)'],
+        ['AE5:AF5', 'Offset (Regular)'],
+        ['AG5:AG6', 'No. of Client'],
     ];
     h5.forEach(([range, val]) => {
         ws.mergeCells(range);
@@ -117,10 +117,10 @@ function buildDCSSheet(workbook, { exportRows, totals, selectedDate, getBranchNa
         ['J6','Target'], ['K6','Adv. Pay'], ['L6','Actual'],
         ['M6','No.'],    ['N6','Amt.'],
         ['P6','No.'],    ['Q6','₱200'],
-        ['V6','No.'],    ['W6','Amt.'],
-        ['Y6','No.'],    ['Z6','Amt.'],
-        ['AB6','No.'],   ['AC6','Amt.'],
-        ['AD6','No.'],   ['AE6','Amt.'],
+        ['W6','No.'],    ['X6','Amt.'],
+        ['Z6','No.'],    ['AA6','Amt.'],
+        ['AC6','No.'],   ['AD6','Amt.'],
+        ['AE6','No.'],   ['AF6','Amt.'],
     ];
     r6.forEach(([cell, val]) => {
         const c = ws.getCell(cell);
@@ -161,20 +161,20 @@ function buildDCSSheet(workbook, { exportRows, totals, selectedDate, getBranchNa
             ['Q', item.cbhbAmount,             'right', currFmt],
             ['R', item.addHospitalization,     'right', currFmt],
             ['S', item.otherIncome,            'right', currFmt],
-            ['T', compTotal,                   'right', currFmt],
-            ['U', item.mcbuWithdrawal,         'right', currFmt],
-            ['V', item.mcbuReturnNo,           'center'],
-            ['W', item.mcbuReturnAmount,       'right', currFmt],
-            ['X', item.csfWithdrawal,          'right', currFmt],
-            ['Y', item.csfReturnNo,            'center'],
-            ['Z', item.csfReturnAmount,        'right', currFmt],
-            ['AA', compNet,                    'right', currFmt],
-            ['AB', item.renewalNo,             'center'],
-            ['AC', item.renewalAmount,         'right', currFmt],
-            ['AD', item.offsetNo,              'center'],
-            ['AE', item.offsetAmount,          'right', currFmt],
-            ['AF', item.fullPaymentClients,    'center'],
-            ['AG', item.mcbuInterest,          'right', currFmt],
+            ['U', compTotal,                   'right', currFmt],
+            ['V', item.mcbuWithdrawal,         'right', currFmt],
+            ['W', item.mcbuReturnNo,           'center'],
+            ['X', item.mcbuReturnAmount,       'right', currFmt],
+            ['Y', item.csfWithdrawal,          'right', currFmt],
+            ['Z', item.csfReturnNo,            'center'],
+            ['AA', item.csfReturnAmount,        'right', currFmt],
+            ['AB', compNet,                    'right', currFmt],
+            ['AC', item.renewalNo,             'center'],
+            ['AD', item.renewalAmount,         'right', currFmt],
+            ['AE', item.offsetNo,              'center'],
+            ['AF', item.offsetAmount,          'right', currFmt],
+            ['AG', item.fullPaymentClients,    'center'],
+            ['T', item.mcbuInterest,          'right', currFmt],
         ];
         cols.forEach(([col, val, align, fmt]) => {
             const cell = r.getCell(col);
@@ -211,14 +211,14 @@ function buildDCSSheet(workbook, { exportRows, totals, selectedDate, getBranchNa
             ['O', totals.lrfCollection,      currFmt],
             ['P', totals.cbhbNo,             intFmt],  ['Q', totals.cbhbAmount,          currFmt],
             ['R', totals.addHospitalization, currFmt], ['S', totals.otherIncome,         currFmt],
-            ['T', tCompTotal,                currFmt],
-            ['U', totals.mcbuWithdrawal,     currFmt], ['V', totals.mcbuReturnNo,        intFmt],  ['W', totals.mcbuReturnAmount,    currFmt],
-            ['X', totals.csfWithdrawal,      currFmt], ['Y', totals.csfReturnNo,         intFmt],  ['Z', totals.csfReturnAmount,     currFmt],
-            ['AA', tCompNet,                 currFmt],
-            ['AB', totals.renewalNo,         intFmt],  ['AC', totals.renewalAmount,      currFmt],
-            ['AD', totals.offsetNo,          intFmt],  ['AE', totals.offsetAmount,       currFmt],
-            ['AF', totals.fullPaymentClients,intFmt],
-            ['AG', totals.mcbuInterest,      currFmt],
+            ['U', tCompTotal,                currFmt],
+            ['V', totals.mcbuWithdrawal,     currFmt], ['W', totals.mcbuReturnNo,        intFmt],  ['X', totals.mcbuReturnAmount,    currFmt],
+            ['Y', totals.csfWithdrawal,      currFmt], ['Z', totals.csfReturnNo,         intFmt],  ['AA', totals.csfReturnAmount,     currFmt],
+            ['AB', tCompNet,                 currFmt],
+            ['AC', totals.renewalNo,         intFmt],  ['AD', totals.renewalAmount,      currFmt],
+            ['AE', totals.offsetNo,          intFmt],  ['AF', totals.offsetAmount,       currFmt],
+            ['AG', totals.fullPaymentClients,intFmt],
+            ['T', totals.mcbuInterest,      currFmt],
         ];
         tCols.forEach(([col, val, fmt]) => {
             const c = tr.getCell(col);

@@ -185,6 +185,9 @@ const LoTotalRow = ({ loName, rows, fmt }) => {
             {/* Other Income */}
             {moneyCell('otherIncome')}
 
+            {/* MCBU Interest (info only, not part of NET) */}
+            {moneyCell('mcbuInterest')}
+
             {/* TOTAL Collection */}
             <td className="border border-amber-400 bg-amber-200 px-1.5 py-1.5 text-right font-extrabold text-amber-900">
                 {fmt(collection.totalCollection)}
@@ -196,9 +199,6 @@ const LoTotalRow = ({ loName, rows, fmt }) => {
             {/* MCBU Return */}
             {countCell('mcbuReturnNo')}
             {moneyCell('mcbuReturnAmount')}
-
-            {/* MCBU Interest (info only, not part of NET) */}
-            {moneyCell('mcbuInterest')}
 
             {/* CSF Withdrawal */}
             {moneyCell('csfWithdrawal')}
@@ -341,6 +341,7 @@ const DCSTable = ({ data, branchData, totals, isAdminAllBranches, selectedDate }
                                 <th className={th()} colSpan={2}>CBHB</th>
                                 <th className={th()} rowSpan={3}>Additional Hospitalization</th>
                                 <th className={th()} rowSpan={3}>Other Income (Passbook, Picture)</th>
+                                <th className={th()} rowSpan={3}>MCBU Interest</th>
                                 <th
                                     className={th('!bg-amber-200 !text-amber-900 font-bold min-w-[95px]')}
                                     rowSpan={3}
@@ -349,7 +350,6 @@ const DCSTable = ({ data, branchData, totals, isAdminAllBranches, selectedDate }
                                 </th>
                                 <th className={th()} rowSpan={3}>MCBU Withdraw</th>
                                 <th className={th()} colSpan={2}>MCBU Return</th>
-                                <th className={th()} rowSpan={3}>MCBU Interest</th>
                                 <th className={th()} rowSpan={3}>CSF Withdraw</th>
                                 <th className={th()} colSpan={2}>CSF Return</th>
                                 <th className={th('font-bold text-teal-700')} rowSpan={3}>NET Collection</th>
@@ -453,6 +453,7 @@ const DCSTable = ({ data, branchData, totals, isAdminAllBranches, selectedDate }
                             {/* Other */}
                             <th className={th()} rowSpan={3}>Other Income (Passbook, Picture)</th>
                             {/* Total */}
+                            <th className={th()} rowSpan={3}>MCBU Interest</th>
                             <th
                                 className={th('!bg-amber-200 !text-amber-900 font-bold min-w-[95px]')}
                                 rowSpan={3}
@@ -462,7 +463,6 @@ const DCSTable = ({ data, branchData, totals, isAdminAllBranches, selectedDate }
                             {/* Less Returns */}
                             <th className={th()} rowSpan={3}>MCBU Withdraw</th>
                             <th className={th()} colSpan={2}>MCBU Return</th>
-                            <th className={th()} rowSpan={3}>MCBU Interest</th>
                             <th className={th()} rowSpan={3}>CSF Withdraw</th>
                             <th className={th()} colSpan={2}>CSF Return</th>
                             {/* NET */}
@@ -605,6 +605,7 @@ const DCSTable = ({ data, branchData, totals, isAdminAllBranches, selectedDate }
                                 <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.addHospitalization)}</td>
                                 {/* Other Income */}
                                 <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.otherIncome)}</td>
+                                <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.mcbuInterest)}</td>
                                 {/* TOTAL Collection - Highlighted */}
                                 <td className="border border-amber-300 bg-amber-50 px-1.5 py-1 text-right font-bold text-amber-900">{fmt(calculateCollection(item).totalCollection)}</td>
                                 {/* MCBU WD */}
@@ -612,7 +613,6 @@ const DCSTable = ({ data, branchData, totals, isAdminAllBranches, selectedDate }
                                 {/* MCBU Return */}
                                 <td className="border border-gray-200 px-1.5 py-1 text-center">{item.mcbuReturnNo}</td>
                                 <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.mcbuReturnAmount)}</td>
-                                <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.mcbuInterest)}</td>
                                 {/* CSF WD */}
                                 <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.csfWithdrawal)}</td>
                                 {/* CSF Return */}
@@ -685,6 +685,7 @@ const DCSTable = ({ data, branchData, totals, isAdminAllBranches, selectedDate }
                                 <td className="border px-1.5 py-1.5 text-right">{fmt(totals.addHospitalization)}</td>
                                 {/* Other Inc */}
                                 <td className="border px-1.5 py-1.5 text-right">{fmt(totals.otherIncome)}</td>
+                                <td className="border px-1.5 py-1.5 text-right">{fmt(totals.mcbuInterest)}</td>
                                 {/* TOTAL Collection - Grand Total */}
                                 <td className="border border-amber-400 bg-amber-200 px-1.5 py-1.5 text-right font-extrabold text-amber-900">{fmt(
                                     data.reduce(
@@ -698,7 +699,6 @@ const DCSTable = ({ data, branchData, totals, isAdminAllBranches, selectedDate }
                                 {/* MCBU Ret */}
                                 <td className="border px-1.5 py-1.5 text-center">{totals.mcbuReturnNo}</td>
                                 <td className="border px-1.5 py-1.5 text-right">{fmt(totals.mcbuReturnAmount)}</td>
-                                <td className="border px-1.5 py-1.5 text-right">{fmt(totals.mcbuInterest)}</td>
                                 {/* CSF WD */}
                                 <td className="border px-1.5 py-1.5 text-right">{fmt(totals.csfWithdrawal)}</td>
                                 {/* CSF Ret */}
@@ -757,11 +757,11 @@ const BranchCells = ({ item, fmt }) => (
         <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.cbhbAmount)}</td>
         <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.addHospitalization)}</td>
         <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.otherIncome)}</td>
+        <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.mcbuInterest)}</td>
         <td className="border border-amber-300 bg-amber-50 px-1.5 py-1 text-right font-bold text-amber-900">{fmt(calculateCollection(item).totalCollection)}</td>
         <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.mcbuWithdrawal)}</td>
         <td className="border border-gray-200 px-1.5 py-1 text-center">{item.mcbuReturnNo}</td>
         <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.mcbuReturnAmount)}</td>
-        <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.mcbuInterest)}</td>
         <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.csfWithdrawal)}</td>
         <td className="border border-gray-200 px-1.5 py-1 text-center">{item.csfReturnNo}</td>
         <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.csfReturnAmount)}</td>
