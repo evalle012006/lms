@@ -11,7 +11,7 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, insertQl, updateQl } from '@/lib/graph/graph.util';
 import { requireSupportUser, fail } from '@/lib/support-edit-service';
 import { getSupportBranchScope } from '@/lib/support-edit-config';
-import { parseReport, CONCERN_TYPES } from '@/lib/support-case-parser';
+import { parseReports, normBranchCode, CONCERN_TYPES } from '@/lib/support-case-parser';
 
 const graph = new GraphProvider();
 const CASE_FIELDS = '_id report_text reported_by branch_code branch_name lo_name group_name slot_no client_name case_date concern_type status note client_id loan_id created_by created_by_name created_at closed_at';
@@ -33,15 +33,15 @@ async function read(req, res) {
     if (!user) return;
     const q = req.query;
 
-    if (q.parse !== undefined) return res.status(200).json({ success: true, parsed: parseReport(String(q.parse).slice(0, 5000)) });
+    if (q.parse !== undefined) return res.status(200).json({ success: true, report: parseReports(String(q.parse).slice(0, 8000)) });
 
     if (q.find) {
         const scope = getSupportBranchScope(user);
-        const code = String(q.branchCode ?? '').trim();
+        const code = normBranchCode(q.branchCode);
         if (!code) return fail(res, 'Enter the branch code (for example B023).');
-        const num = code.replace(/\D/g, '');
-        const branches = await graph.query(queryQl(BRANCH_TYPE, { where: { code: { _ilike: `%${esc(num)}` } }, limit: 5 })).then((r) => r.data?.branches ?? []);
-        const branch = branches.find((b) => String(b.code).replace(/\D/g, '').replace(/^0+/, '') === num.replace(/^0+/, '')) ?? branches[0];
+        const num = code.replace(/\D/g, '').replace(/^0+/, '');
+        const branches = await graph.query(queryQl(BRANCH_TYPE, { where: { code: { _ilike: `%${esc(num)}` } }, limit: 10 })).then((r) => r.data?.branches ?? []);
+        const branch = branches.find((b) => String(b.code).replace(/\D/g, '').replace(/^0+/, '') === num);
         if (!branch || (scope && !scope.includes(branch._id))) return fail(res, `Branch ${code} was not found.`);
 
         const where = { branchId: { _eq: branch._id } };
@@ -94,10 +94,10 @@ async function write(req, res) {
     const seq = Math.floor(Math.random() * 9000) + 1000;
     const _id = `CASE-${moment().tz('Asia/Manila').format('YYYYMMDD')}-${seq}`;
     const row = {
-        _id, report_text: str(b.reportText, 5000), reported_by: str(b.reportedBy, 100), branch_code: str(b.branchCode, 20), branch_name: str(b.branchName, 100),
+        _id, report_text: str(b.reportText, 5000), reported_by: str(b.reportedBy, 100), branch_code: str(normBranchCode(b.branchCode), 20), branch_name: str(b.branchName, 100),
         lo_name: str(b.lo, 100), group_name: str(b.group, 100), slot_no: str(b.slot, 10), client_name: str(b.client, 150),
         case_date: /^\d{4}-\d{2}-\d{2}$/.test(b.date ?? '') ? b.date : null, concern_type: concern,
-        status: ['csf-in', 'mcbu', 'csf-adjust', 'revert-offset'].includes(concern) ? 'open' : 'not-handled',
+        status: ['csf-in', 'mcbu', 'csf-adjust', 'revert-offset', 'mcbu-interest'].includes(concern) ? 'open' : 'not-handled',
         client_id: str(b.clientId, 100), loan_id: str(b.loanId, 100),
         created_by: user._id, created_by_name: userName, created_at: moment().toISOString(),
     };

@@ -466,18 +466,6 @@ const MenuItems = [
                 roles: ["cashier", "loan_officer"]
             },
             {
-                label: "Daily Collection Sheet",
-                url: "/transactions/daily-collection-sheet",
-                icon: {
-                    active: (props) => <FileSpreadsheet {...props} />,
-                    notActive: (props) => <FileSpreadsheet {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
-                roles: ["loan_officer"]
-            },
-            {
               label: "Denomination",
               url: '/transactions/denomination',
               icon: {
@@ -588,18 +576,6 @@ const MenuItems = [
                 hasSub: false,
                 hidden: false,
                 roles: ["branch_manager"]
-            },
-            {
-                label: "Daily Collection Sheet",
-                url: "/transactions/daily-collection-sheet",
-                icon: {
-                    active: (props) => <FileSpreadsheet {...props} />,
-                    notActive: (props) => <FileSpreadsheet {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
-                roles: ["branch_manager","finance","area_admin","regional_manager"]
             },
             {
               label: "Denomination",
@@ -733,7 +709,7 @@ const MenuItems = [
                 active: false,
                 hasSub: false,
                 hidden: false,
-                roles: ["loan_officer"]
+                roles: ["loan_officer", "branch_manager", "finance", "area_admin", "regional_manager", "deputy_director", "admin", "support"]
             },
             {
                 label: "Transaction by Remarks",
