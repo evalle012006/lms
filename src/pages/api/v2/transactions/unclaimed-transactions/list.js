@@ -515,6 +515,14 @@ async function getUnclaimedOffsetTransactions(
     currentSystemDate
 ) {
     const where = {
+        status: {
+            _eq: 'closed'
+        },
+
+        draft: {
+            _eq: false
+        },
+
         remarks: {
             _contains: {
                 value: 'offset-unclaimed'
@@ -582,6 +590,17 @@ async function getUnclaimedOffsetTransactions(
             const transaction = existingTxMap.get(cc._id);
 
             if (transaction?.status === 'claimed') {
+                return null;
+            }
+
+            const amounts = calculateOffsetAmounts(cc);
+
+            // Only positive, valid savings returns are claimable.
+            if (
+                amounts.unclaimedAmountCents <= 0 ||
+                amounts.mcbuCents < 0 ||
+                amounts.csfCents < 0
+            ) {
                 return null;
             }
 

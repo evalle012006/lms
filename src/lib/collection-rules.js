@@ -11,6 +11,27 @@ const remarkValue = (cc) => (typeof cc?.remarks === 'string' ? cc.remarks : cc?.
 
 export const isOffsetRemark = (cc) => remarkValue(cc).startsWith('offset-');
 
+export const NEGATIVE_OFFSET_SAVINGS_MESSAGE =
+    'Offset is not allowed because the client has a negative MCBU or CSF balance. Please correct the savings balance first.';
+
+export const hasNegativeSavings = (record) => {
+    return (
+        toNum(record?.mcbu) < 0 ||
+        toNum(record?.csf) < 0
+    );
+};
+
+export const isOffsetTransaction = (record) => {
+    return remarkValue(record).trim().toLowerCase().startsWith('offset');
+};
+
+export const hasInvalidOffsetSavings = (record, savings = record) => {
+    return (
+        isOffsetTransaction(record) &&
+        hasNegativeSavings(savings)
+    );
+};
+
 // remarks that legitimately skip CSF / exact-multiple payment rules
 export const isMispayOrExemptRemark = (cc) => {
     const r = remarkValue(cc);
@@ -48,6 +69,7 @@ export const isMaturedPdOffsetRow = (cc) => !!(cc && (cc.maturedPD || cc.matured
 export const maturedPdNetPosition = (cc) => toNum(cc.mcbuReturnAmt) - toNum(cc.paymentCollection);
 
 export const CODES = {
+    OFFSET_NEGATIVE_SAVINGS: 'OFFSET_NEGATIVE_SAVINGS',
     OFFSET_MATURED_PD_PAYMENT: 'OFFSET_MATURED_PD_PAYMENT',
     OFFSET_REASON_REQUIRED: 'OFFSET_REASON_REQUIRED',
     LEADER_CSF_REQUIRED: 'LEADER_CSF_REQUIRED',
@@ -76,8 +98,28 @@ export const findHardRuleViolations = (rows, { csfEnabled = false, dayName, skip
         if (!cc || cc.status === 'totals') return;
         // page only: rows already saved as closed (loaded from DB) are history, not new input.
         // The server must NOT set this: new offsets arrive with status 'closed' in the payload.
-        if (skipPersistedClosed && cc.status === 'closed') return;
-        const base = { clientId: cc.clientId, name: cc.fullName || cc.name };
+        if (
+            skipPersistedClosed &&
+            cc.status === 'closed' &&
+            cc.persistedClosed === true
+        ) return;
+
+        const base = {
+            clientId: cc.clientId,
+            name: cc.fullName || cc.name
+        };
+
+        // Newly selected offsets must not have negative savings.
+        if (
+            hasInvalidOffsetSavings(cc) ||
+            (cc.prevData && hasInvalidOffsetSavings(cc, cc.prevData))
+        ) {
+            out.push({
+                ...base,
+                code: CODES.OFFSET_NEGATIVE_SAVINGS,
+                message: NEGATIVE_OFFSET_SAVINGS_MESSAGE
+            });
+        }
 
         // Rule 1: offset needs a reason (checked for every offset row, draft or not)
         if (isOffsetRemark(cc) && !String(cc.closeRemarks ?? cc.closeAccountRemarks ?? '').trim()) {
@@ -96,34 +138,6 @@ export const findHardRuleViolations = (rows, { csfEnabled = false, dayName, skip
             } else if (Math.abs(toNum(cc.paymentCollection) - balance) > 0.009) {
                 out.push({ ...base, code: CODES.OFFSET_MATURED_PD_PAYMENT,
                     message: `Offset - Matured PD payment must be the loan balance (${balance}), paid by MCBU.` });
-            }
-        }
-
-        // Rule 9b: regular Offset on a matured PD loan is only valid when MCBU exceeds the balance: MCBU pays the balance
-        // (payment = balance) and the full MCBU is returned, so the row nets negative.
-        if (cc.maturedPDPrevTransaction && isOffsetRemark(cc) && remarkValue(cc) !== OFFSET_MATURED_PD && toNum(cc.prevData?.loanBalance) > 0) {
-            const balance = toNum(cc.prevData.loanBalance);
-            const mcbu = toNum(cc.history?.mcbu ?? cc.prevData?.mcbu);
-            if (!(mcbu > balance)) {
-                out.push({ ...base, code: CODES.OFFSET_MATURED_PD_PAYMENT,
-                    message: 'Invalid remarks. Please use For Close/Offset - Matured PD Client remarks.' });
-            } else if (Math.abs(toNum(cc.paymentCollection) - balance) > 0.009) {
-                out.push({ ...base, code: CODES.OFFSET_MATURED_PD_PAYMENT,
-                    message: `Offset on a matured PD loan must record the loan balance (${balance}) as payment, paid by MCBU.` });
-            }
-        }
-
-        // Rule 9b: regular Offset on a matured PD loan is only valid when MCBU exceeds the balance: MCBU pays the balance
-        // (payment = balance) and the full MCBU is returned, so the row nets negative.
-        if (cc.maturedPDPrevTransaction && isOffsetRemark(cc) && remarkValue(cc) !== OFFSET_MATURED_PD && toNum(cc.prevData?.loanBalance) > 0) {
-            const balance = toNum(cc.prevData.loanBalance);
-            const mcbu = toNum(cc.history?.mcbu ?? cc.prevData?.mcbu);
-            if (!(mcbu > balance)) {
-                out.push({ ...base, code: CODES.OFFSET_MATURED_PD_PAYMENT,
-                    message: 'Invalid remarks. Please use For Close/Offset - Matured PD Client remarks.' });
-            } else if (Math.abs(toNum(cc.paymentCollection) - balance) > 0.009) {
-                out.push({ ...base, code: CODES.OFFSET_MATURED_PD_PAYMENT,
-                    message: `Offset on a matured PD loan must record the loan balance (${balance}) as payment, paid by MCBU.` });
             }
         }
 
