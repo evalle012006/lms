@@ -666,6 +666,12 @@ const DailyCollectionSheet = () => {
                           ? Number(cashbookCollectionTotals.admissionNo) || 0
                           : Number(mappedSummary.rcptAdminFeesNo) || 0,
 
+                      // Info only: shown in the Cashbook Other Receipts cell, NOT added to receipts totals
+                      mcbuInterest:
+                        cashbookCollectionTotals !== null
+                          ? Number(cashbookCollectionTotals.mcbuInterest) || 0
+                          : 0,
+
                       rcptMcbu:
                         cashbookCollectionTotals !== null
                           ? cashbookCollectionTotals.mcbuActual
