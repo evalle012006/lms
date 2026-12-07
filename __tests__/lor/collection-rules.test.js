@@ -1,4 +1,4 @@
-import { findHardRuleViolations, CODES } from '@/lib/collection-rules';
+import { findHardRuleViolations, CODES, hasNegativeSavings, hasInvalidOffsetSavings, isOffsetTransaction, } from '@/lib/collection-rules';
 
 const row = (o) => ({ status: 'active', loanBalance: 1000, activeLoan: 100, paymentCollection: 0, csfCollection: 0, transferStr: '-', ...o });
 
@@ -79,5 +79,100 @@ describe('Rules 7 and 8: entry-time rules on Save Draft (pages only)', () => {
         const codes = findHardRuleViolations([row({ csfCollection: 7, paymentCollection: 0 }), row({ clientId: 'c2', paymentCollection: 100 })], { csfEnabled: false }).map(v => v.code);
         expect(codes).not.toContain(CODES.CSF_NOT_MULTIPLE_OF_5);
         expect(codes).not.toContain(CODES.REMARK_REQUIRED_FOR_ZERO_PAYMENT);
+    });
+});
+
+describe('Negative savings offset validation', () => {
+    test.each([
+        [-100, 500, true],
+        [500, -100, true],
+        [-100, -100, true],
+        [500, 500, false],
+        [0, 0, false],
+        ['-100', '500', true],
+        ['500', '-100', true],
+        [0, -0.01, true],
+    ])(
+        'MCBU %s and CSF %s returns %s',
+        (mcbu, csf, expected) => {
+            expect(
+                hasNegativeSavings({ mcbu, csf })
+            ).toBe(expected);
+        }
+    );
+
+    test.each([
+        'offset',
+        'offset-unclaimed',
+        'offset-matured-pd',
+    ])('blocks %s with negative savings', (remarks) => {
+        expect(
+            hasInvalidOffsetSavings({
+                remarks: { value: remarks },
+                mcbu: -100,
+                csf: 500,
+            })
+        ).toBe(true);
+    });
+
+    test('allows offset with non-negative savings', () => {
+        expect(
+            hasInvalidOffsetSavings({
+                remarks: { value: 'offset-unclaimed' },
+                mcbu: 500,
+                csf: 100,
+            })
+        ).toBe(false);
+    });
+
+    test('does not block unrelated remarks', () => {
+        expect(
+            hasInvalidOffsetSavings({
+                remarks: { value: 'advance payment' },
+                mcbu: -100,
+                csf: 500,
+            })
+        ).toBe(false);
+    });
+
+    test('recognizes string and object remarks', () => {
+        expect(
+            isOffsetTransaction({
+                remarks: 'offset-unclaimed',
+            })
+        ).toBe(true);
+
+        expect(
+            isOffsetTransaction({
+                remarks: { value: 'offset-unclaimed' },
+            })
+        ).toBe(true);
+    });
+
+    test('database savings cannot be bypassed by positive payload balances', () => {
+        const payload = {
+            remarks: { value: 'offset-unclaimed' },
+            mcbu: 500,
+            csf: 500,
+        };
+
+        const databaseLoan = {
+            mcbu: -100,
+            csf: 500,
+        };
+
+        expect(
+            hasInvalidOffsetSavings(payload, databaseLoan)
+        ).toBe(true);
+    });
+
+    test('allows a matured PD offset with valid savings', () => {
+        expect(
+            hasInvalidOffsetSavings({
+                remarks: { value: 'offset-matured-pd' },
+                mcbu: 500,
+                csf: 0,
+            })
+        ).toBe(false);
     });
 });

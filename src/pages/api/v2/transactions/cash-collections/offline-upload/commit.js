@@ -29,6 +29,7 @@ import { LOR_DAILY_REMARKS, LOR_WEEKLY_REMARKS, NON_MISPAY_REMARKS } from '@/lib
 import { resolveMispayment } from '@/lib/mispayment-utils';
 import { canUseOfflineUpload, canAccessGroupForUpload } from '@/lib/offline-upload/permissions';
 import { UPLOAD_BLOCKED_REMARKS } from '@/lib/offline-upload/lor-row-engine';
+import { hasInvalidOffsetSavings, NEGATIVE_OFFSET_SAVINGS_MESSAGE } from '@/lib/collection-rules';
 import logger from '@/logger';
 
 const TIMEZONE = 'Asia/Manila';
@@ -328,8 +329,13 @@ function validateRow({ row, loan, group, remarksList }) {
     if (loan.status !== 'active') return 'Loan is not active. Process this row online.';
     if (loan.occurence && loan.occurence !== group.occurence) return 'Loan occurrence does not match the group.';
     if (loan.maturedPD) return 'Matured past due loan. Process this row online.';
+    if (
+        hasInvalidOffsetSavings(row, loan) ||
+        hasInvalidOffsetSavings(row)
+    ) {
+        return NEGATIVE_OFFSET_SAVINGS_MESSAGE;
+    }
 
-    // numbers
     for (const f of NUMERIC_FIELDS) {
         if (row[f] === undefined || row[f] === null || row[f] === '' || row[f] === '-') continue;
         const n = Number(row[f]);
