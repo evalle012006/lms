@@ -9,6 +9,12 @@
 
 import { ENTITIES, normalizeValue, toNum, remarkValue, remarkOptions } from './support-edit-config';
 import { checkLorRowRules, checkLorLoanRules } from './lor-row-rules';
+import {
+    hasNegativeSavings,
+    hasInvalidOffsetSavings,
+    isOffsetTransaction,
+    NEGATIVE_OFFSET_SAVINGS_MESSAGE
+} from './collection-rules';
 
 const TOL = 0.01;
 const eq  = (a, b) => Math.abs(Number(a) - Number(b)) <= TOL;
@@ -126,6 +132,77 @@ export function validateEdit({ entity, before = {}, changes = [], ctx = {} }) {
     if (entity === 'cashCollections') {
         const pay = n('paymentCollection');
         const loan = ctx.loan;
+
+        // Prevent new or modified offsets with negative savings,
+        // while allowing corrections to existing historical records.
+        const affectsOffset = touched(
+            'remarks',
+            'status',
+            'draft',
+            'mcbu',
+            'csf',
+            'mcbuCol',
+            'csfCollection',
+            'mcbuWithdrawal',
+            'csfWithdrawal',
+            'paymentCollection',
+            'loanBalance',
+            'mcbuReturnAmt',
+            'csfReturnAmt',
+            'csfIn',
+            'mcbuInterest'
+        );
+
+        const savingsCorrectionOnly =
+            isOffsetTransaction(before) &&
+            hasNegativeSavings(before) &&
+            !hasNegativeSavings(after) &&
+            changes.every(c =>
+                ['mcbu', 'csf'].includes(c.field)
+            );
+
+        if (
+            affectsOffset &&
+            isOffsetTransaction(after) &&
+            !savingsCorrectionOnly
+        ) {
+            if (!loan) {
+                err(
+                    'remarks',
+                    'Cannot validate offset savings because the associated loan was not found.'
+                );
+            } else if (
+                hasInvalidOffsetSavings(after, loan) ||
+                hasInvalidOffsetSavings(after)
+            ) {
+                err('remarks', NEGATIVE_OFFSET_SAVINGS_MESSAGE);
+            }
+        }
+
+        // Prevent creating or modifying an unclaimed offset
+        // when there is no positive amount to claim.
+        if (
+            remarkValue(after.remarks) === 'offset-unclaimed' &&
+            touched(
+                'remarks',
+                'paymentCollection',
+                'mcbuReturnAmt',
+                'csfReturnAmt'
+            )
+        ) {
+            const unclaimedAmount =
+                Math.round(
+                    (n('mcbuReturnAmt') - n('paymentCollection')) * 100
+                ) / 100;
+
+            if (unclaimedAmount <= 0) {
+                err(
+                    'remarks',
+                    'Offset - Unclaimed Amount requires a positive unclaimed balance.'
+                );
+            }
+        }
+
         // The row does not carry its own installment, so fall back to the loan's per-installment amount (loan.activeLoan).
         const target = toNum(before.targetCollection) || toNum(loan?.activeLoan);
         if (has(after.amountRelease) && n('loanBalance') > n('amountRelease') + TOL) err('loanBalance', `Loan balance (${fmt(n('loanBalance'))}) cannot exceed the amount release (${fmt(n('amountRelease'))}).`);

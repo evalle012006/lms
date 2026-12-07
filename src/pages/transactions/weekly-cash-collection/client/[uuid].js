@@ -35,6 +35,7 @@ import AddUpdateMcbuWithdrawalDrawer from '@/components/transactions/mcbu-withdr
 import mcbuInterestService from '@/services/mcbu-interest-service';
 import McbuInterestBreakdownModal from '@/components/transactions/McbuInterestBreakdownModal';
 import CashCollectionDetailsExcelExport from '@/components/transactions/CashCollectionDetailsExcelExport';
+import { isOffsetValidationError } from '@/lib/transaction-utils';
 import { 
     saveCashCollectionWithRetry, 
     dateWatcher, 
@@ -2411,12 +2412,22 @@ const CashCollectionDetailsPage = () => {
                             }, 1500);
                             
                         } catch (error) {
-                            // Mark transaction as failed
                             transactionStateManager.failTransaction(transactionId, error);
-                            
                             setLoading(false);
-                            
-                            // Handle specific error types
+                            if (isOffsetValidationError(error)) {
+                                saveProgress.hideProgress();
+
+                                toast.error(
+                                    error.message ||
+                                    'Invalid offset transaction. Please verify the savings balance.',
+                                    {
+                                        autoClose: 7000
+                                    }
+                                );
+
+                                return;
+                            }
+
                             if (error.code === ERROR_CODES.DATE_MISMATCH) {
                                 setPageStale(true);
                                 saveProgress.setError('The date has changed. Please refresh the page and try again.');
@@ -2427,8 +2438,7 @@ const CashCollectionDetailsPage = () => {
                             } else {
                                 saveProgress.setError(`Failed to save: ${error.message}`);
                             }
-                            
-                            // Hide the error modal after 5 seconds
+
                             setTimeout(() => {
                                 saveProgress.hideProgress();
                             }, 5000);
@@ -3020,12 +3030,6 @@ const CashCollectionDetailsPage = () => {
                                         temp.error = true;
                                         toast.error("Invalid remarks. Please use For Close/Offset - Matured PD Client remarks.");
                                     } else {
-                                        setCloseAccountRemarks('');
-                                        setOffsetUseMCBU(false);
-                                        setShowRemarksModal(true);
-                                        temp.error = false;
-                                        setEditMode(true);
-        
                                         if (temp.history && (temp.history?.remarks?.value?.startsWith('offset') || temp.history?.remarks?.value?.startsWith('reloaner'))) {
                                             temp.mcbu = temp.prevData.mcbu;
                                             temp.csf = temp.prevData.csf;
@@ -3050,19 +3054,51 @@ const CashCollectionDetailsPage = () => {
                                                 `CSF: ${formatPricePhp(offsetCsfBalance)}`
                                             );
 
-                                            setShowRemarksModal(false);
-                                            setCloseLoan(undefined);
+                                                setShowRemarksModal(false);
+                                                setCloseLoan(undefined);
 
-                                            return cc;
-                                        }
-        
-                                        temp.mcbuCol = 0;
-                                        temp.mcbuColStr = '-';
-                                        temp.csfCollection = 0;
-                                        temp.csfCollectionStr = '-';
+                                                return cc;
+                                            }
+
+                                            setCloseAccountRemarks('');
+                                            setOffsetUseMCBU(false);
+                                            setShowRemarksModal(true);
+                                            temp.error = false;
+                                            setEditMode(true);
+
+                                            temp.mcbuCol = 0;
+                                            temp.mcbuColStr = '-';
+                                            temp.csfCollection = 0;
+                                            temp.csfCollectionStr = '-';
                                         
                                         let history = {...temp.history};
                                         let prevData = {...temp.prevData};
+
+                                        // Offset - Unclaimed Amount requires a positive savings surplus.
+                                        if (temp.remarks?.value === 'offset-unclaimed') {
+                                            const availableSavings =
+                                                offsetMcbuBalance + offsetCsfBalance;
+
+                                            const outstandingBalance =
+                                                safeNumber(temp.prevData?.loanBalance ?? temp.loanBalance);
+
+                                            const unclaimedAmount =
+                                                Math.round(
+                                                    (availableSavings - outstandingBalance) * 100
+                                                ) / 100;
+
+                                            if (unclaimedAmount <= 0) {
+                                                toast.error(
+                                                    'Cannot proceed with Offset - Unclaimed Amount. ' +
+                                                    'The combined MCBU and CSF must be greater than the outstanding loan balance.'
+                                                );
+
+                                                setShowRemarksModal(false);
+                                                setCloseLoan(undefined);
+
+                                                return cc;
+                                            }
+                                        }
                                         
                                         if (temp?.maturedPD || temp?.maturedPDPrevTransaction) {
                                             // Matured PD offset: payment = loan balance, set automatically; MCBU (+ CSF) is returned
