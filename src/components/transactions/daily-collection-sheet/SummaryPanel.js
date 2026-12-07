@@ -446,6 +446,11 @@ const SummaryPanel = ({
         rcptOtherIncomeCsf: d.rcptOtherIncomeCsf,
         rcptOtherReceiptsPicture: otherIncomePicture,
         rcptOtherReceiptsGl: Number(d.rcptOtherReceiptsGl || 0) + otherReceiptsCollections,
+        // Display only: MCBU Interest is shown here but is NOT added to Total Receipts / closing balance.
+        rcptOtherReceiptsGl:
+            Number(d.rcptOtherReceiptsGl || 0) +
+            otherReceiptsCollections +
+            (dcsTotals ? Number(dcsTotals.mcbuInterest) || 0 : 0),
         rcptFundTransferIn: Number(d.rcptFundTransferIn) || 0,
         rcptBankWithdrawal: Number(d.rcptBankWithdrawal || 0) + otherIncomeBankWithdrawal,
         payLoanRelease: d.payLoanRelease,

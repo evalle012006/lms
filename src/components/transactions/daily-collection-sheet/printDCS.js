@@ -131,6 +131,7 @@ function buildDCSSection({ exportRows, totals, branchLabel, dateLabel, dayLabel,
             <td>${fmt(item.cbhbAmount)}</td>
             <td>${fmt(item.addHospitalization)}</td>
             <td>${fmt(item.otherIncome)}</td>
+            <td>${fmt(item.mcbuInterest)}</td>
             <td class="bold">${fmt(compTotal)}</td>
             <td>${fmt(item.mcbuWithdrawal)}</td>
             <td class="center">${item.mcbuReturnNo || '—'}</td>
@@ -170,6 +171,7 @@ function buildDCSSection({ exportRows, totals, branchLabel, dateLabel, dayLabel,
         <td class="center">${t.cbhbNo||'—'}</td><td>${fmt(t.cbhbAmount)}</td>
         <td>${fmt(t.addHospitalization)}</td>
         <td>${fmt(t.otherIncome)}</td>
+        <td>${fmt(t.mcbuInterest)}</td>
         <td class="bold">${fmt(tCompTotal)}</td>
         <td>${fmt(t.mcbuWithdrawal)}</td>
         <td class="center">${t.mcbuReturnNo||'—'}</td><td>${fmt(t.mcbuReturnAmount)}</td>
@@ -205,6 +207,7 @@ function buildDCSSection({ exportRows, totals, branchLabel, dateLabel, dayLabel,
     <col class="c-sm"/><col class="c-md"/>
     <col class="c-md"/>
     <col class="c-md"/>
+    <col class="c-md"/>
     <col class="c-lg"/>
     <col class="c-md"/>
     <col class="c-sm"/><col class="c-md"/>
@@ -228,6 +231,7 @@ function buildDCSSection({ exportRows, totals, branchLabel, dateLabel, dayLabel,
       <th colspan="2">C.B.H.B</th>
       <th rowspan="3">Add Hospi</th>
       <th rowspan="3">Other Inc.</th>
+      <th rowspan="3">MCBU Int. (Info)</th>
       <th rowspan="3" class="total-col">TOTAL</th>
       <th colspan="6">LESS RETURNS &amp; WD</th>
       <th rowspan="3" class="net-col">NET</th>

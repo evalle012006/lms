@@ -3,6 +3,8 @@ import { apiHandler } from "@/services/api-handler";
 import { GraphProvider } from "@/lib/graph/graph.provider";
 
 import {createGraphType, insertQl, queryQl, updateQl, deleteQl, } from "@/lib/graph/graph.util";
+import { isDcsSupervisor, isDcsFinance } from "@/lib/dcs-access";
+import { isBranchInSupervisorScope } from "@/lib/dcs-scope-server";
 
 const graph = new GraphProvider();
 const OTHER_RECEIPTS_TYPE = createGraphType(
@@ -63,7 +65,7 @@ const isValidDate = (value) =>
 const isValidMonth = (value) =>
     /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value || ""));
 
-async function verifyUser(userId, branchId) {
+async function verifyUser(userId, branchId, { viewOnly = false } = {}) {
     if (!userId) {
         return {
             allowed: false,
@@ -97,14 +99,12 @@ async function verifyUser(userId, branchId) {
 
     const roleRep = Number(user.role?.rep);
 
-    const isAdmin = roleRep === 1;
+    // Finance may VIEW every branch's Other Receipts, never create / update / delete
+    const isAdmin = roleRep === 1 || (viewOnly && isDcsFinance(user));
     const isBranchManager = roleRep === 3;
 
-    const isAreaManager =
-        roleRep === 2 &&
-        String(user.role?.shortCode || "")
-            .trim()
-            .toLowerCase() === "area_admin";
+    // AM / RM / OD (see lib/dcs-access)
+    const isAreaManager = !isAdmin && isDcsSupervisor(user);
 
     if (!isAdmin && !isBranchManager && !isAreaManager) {
         return {
@@ -124,6 +124,15 @@ async function verifyUser(userId, branchId) {
             status: 403,
             message:
                 "You can only manage transactions for your assigned branch.",
+        };
+    }
+
+    if (isAreaManager && !(await isBranchInSupervisorScope(user._id, branchId))) {
+        return {
+            allowed: false,
+            status: 403,
+            message:
+                "You can only manage transactions for branches within your assigned area, region or division.",
         };
     }
 
@@ -211,7 +220,8 @@ async function getOtherReceiptsTransactions(req, res) {
     try {
         const permission = await verifyUser(
             userId,
-            branch_id
+            branch_id,
+            { viewOnly: true }
         );
 
         if (!permission.allowed) {

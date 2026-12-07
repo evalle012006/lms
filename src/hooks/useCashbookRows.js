@@ -64,6 +64,8 @@ const emptyRow = (day) => ({
   receiptFundTransfer: 0,
   otherIncome: 0,
   otherReceipts: 0,
+  // Info only (not part of receipts totals): MCBU Interest shown with Other Receipts
+  mcbuInterest: 0,
   bankWithdrawal: 0,
 
   /* PAYMENTS / CREDIT */
@@ -687,6 +689,7 @@ export default function useCashbookRows({
           staffLoanInterestTotal,
 
         otherReceipts: otherReceiptsTotal,
+        mcbuInterest: Number(summary?.mcbuInterest) || 0,
         rebatesLoan: summary?.payRebates ?? 0,
 
         bankWithdrawal:

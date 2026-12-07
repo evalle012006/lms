@@ -3,6 +3,7 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl } from '@/lib/graph/graph.util';
 import { apiHandler } from '@/services/api-handler';
 import { gql } from 'apollo-boost';
+import { isDcsSupervisor, isDcsFinance, canEditDcsBeginningBalanceRole, isBranchInDcsScope } from '@/lib/dcs-access';
 
 const graph = new GraphProvider();
 
@@ -11,6 +12,8 @@ const USER_TYPE = createGraphType(
     `
         _id
         areaId
+        regionId
+        divisionId
         designatedBranchId
         role
     `
@@ -21,6 +24,8 @@ const BRANCH_TYPE = createGraphType(
     `
         _id
         areaId
+        regionId
+        divisionId
     `
 )('branches');
 
@@ -151,35 +156,19 @@ const checkBranchAccess = async (user, branchId, requireEdit = false) => {
     }
 
     const roleRep = Number(user.role?.rep);
-
     const isAdmin = roleRep === 1;
 
-    const isAreaManager =
-        roleRep === 2 &&
-        String(user.role?.shortCode || '')
-            .trim()
-            .toLowerCase() === 'area_admin';
-
-    const isBranchManager = roleRep === 3;
-    const isLoanOfficer = roleRep === 4;
-
-    if (isAdmin) {
-        return true;
-    }
-
-    if (requireEdit && !isBranchManager) {
+    // Editing the Beginning Balance: AM, RM, OD, Admin and Support only. BM and LO can view, never edit.
+    if (requireEdit && !canEditDcsBeginningBalanceRole(user)) {
         return false;
     }
 
-    if (isBranchManager || isLoanOfficer) {
-        return Boolean(user.designatedBranchId) && String(user.designatedBranchId) === String(branchId);
+    // Finance: view any branch (edit was already refused above)
+    if (isAdmin || isDcsFinance(user)) {
+        return true;
     }
 
-    if (isAreaManager) {
-        if (!user.areaId) {
-            return false;
-        }
-
+    if (isDcsSupervisor(user)) {
         const response = await graph.query(
             queryQl(BRANCH_TYPE, {
                 where: {
@@ -191,7 +180,14 @@ const checkBranchAccess = async (user, branchId, requireEdit = false) => {
 
         const branch = response.data?.branches?.[0];
 
-        return Boolean(branch) && String(branch.areaId) === String(user.areaId);
+        return Boolean(branch) && isBranchInDcsScope(user, branch);
+    }
+
+    const isBranchManager = roleRep === 3;
+    const isLoanOfficer = roleRep === 4;
+
+    if (isBranchManager || isLoanOfficer) {
+        return Boolean(user.designatedBranchId) && String(user.designatedBranchId) === String(branchId);
     }
 
     return false;

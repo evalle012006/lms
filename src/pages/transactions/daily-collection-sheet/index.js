@@ -1,5 +1,5 @@
 //src/pages/transactions/daily-collection-sheet/index.js
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import moment from "moment";
 import { toast } from "react-toastify";
@@ -21,6 +21,14 @@ import { fetchWrapper } from "@/lib/fetch-wrapper";
 import { getApiBaseUrl, mapSummaryData } from "@/lib/constants";
 import { DropdownIndicator, borderStyles } from "@/styles/select";
 import { setBranchList } from "@/redux/actions/branchActions";
+import {
+  isDcsSupervisor,
+  isDcsFinance,
+  canSelectDcsBranch,
+  canEditDcsBeginningBalanceRole,
+  isBranchInDcsScope,
+} from "@/lib/dcs-access";
+import { getNonWorkingReason } from "@/lib/date-utils";
 
 import DCSTable from "@/components/transactions/daily-collection-sheet/DCSTable";
 import SummaryPanel from "@/components/transactions/daily-collection-sheet/SummaryPanel";
@@ -135,6 +143,7 @@ const parseRow = (item) => {
     mcbuReturnNo: parseInt(d.mcbuReturnNo || d.mcbu_return_no) || 0,
     mcbuReturnAmount:
       parseFloat(d.mcbuReturnAmount || d.mcbu_return_amount) || 0,
+    mcbuInterest: parseFloat(d.mcbuInterest || d.mcbu_interest) || 0,
     csfWithdrawal:
       parseFloat(item.csf_withdrawal || d.csfWithdrawal || d.csf_withdrawal) ||
       0,
@@ -200,6 +209,7 @@ const calculateTotals = (rows) => {
     mcbuWithdrawal: num("mcbuWithdrawal"),
     mcbuReturnNo: int("mcbuReturnNo"),
     mcbuReturnAmount: num("mcbuReturnAmount"),
+    mcbuInterest: num("mcbuInterest"),
     csfWithdrawal: num("csfWithdrawal"),
     csfReturnNo: int("csfReturnNo"),
     csfReturnAmount: num("csfReturnAmount"),
@@ -221,6 +231,26 @@ const DailyCollectionSheet = () => {
   const currentUser = useSelector((state) => state.user.data);
   const currentBranch = useSelector((state) => state.branch.data);
   const branchList = useSelector((state) => state.branch.list);
+  const holidayList = useSelector((state) => state.holidays?.list);
+
+  // AM / RM / OD only see branches inside their own area / region / division.
+  const selectableBranches = React.useMemo(
+    () =>
+      (branchList || []).filter(
+        (b) => !currentUser || isBranchInDcsScope(currentUser, b)
+      ),
+    [branchList, currentUser]
+  );
+
+  const transactionSettings = useSelector((state) => state.transactionsSettings?.data);
+  const passbookFee = Number(transactionSettings?.otherPassbookFee ?? NaN);
+  const pictureFee = Number(transactionSettings?.otherPictureFee ?? NaN);
+
+  const feesReady =
+    Number.isFinite(passbookFee) &&
+    Number.isFinite(pictureFee) &&
+    passbookFee >= 0 &&
+    pictureFee >= 0;
 
   const transactionSettings = useSelector((state) => state.transactionsSettings?.data);
   const passbookFee = Number(transactionSettings?.otherPassbookFee ?? NaN);
@@ -243,6 +273,9 @@ const DailyCollectionSheet = () => {
   const [selectedDate, setSelectedDate] = useState(
     moment().format("YYYY-MM-DD")
   );
+  // Until the user picks a date themselves, default to the latest working day
+  // (today, or the last business day when today is a weekend / holiday).
+  const dateTouchedRef = useRef(false);
   const [selectedLo, setSelectedLo] = useState(null);
   const [loanOfficers, setLoanOfficers] = useState([]);
   const [selectedBranch, setSelectedBranch] = useState(null);
@@ -258,15 +291,13 @@ const DailyCollectionSheet = () => {
   const roleRep = Number(currentUser?.role?.rep);
   const isAdmin = roleRep === 1;
 
+  // "Supervisor" = AM / RM / OD (own area / region / division) or Finance (all branches, view only): they pick a branch.
   const isAreaManager =
-    roleRep === 2 &&
-    String(currentUser?.role?.shortCode || "")
-      .trim()
-      .toLowerCase() === "area_admin";
+    !isAdmin && (isDcsSupervisor(currentUser) || isDcsFinance(currentUser));
 
   const isLoanOfficer = roleRep === 4;
   const isBranchManager = roleRep === 3;
-  const canSelectBranch = isAdmin || isAreaManager;
+  const canSelectBranch = isAdmin || canSelectDcsBranch(currentUser);
   const isAdminAllBranches = isAdmin && !selectedBranch;
 
   const transactionBranchId =
@@ -300,6 +331,25 @@ const DailyCollectionSheet = () => {
       ) || null
     );
   }, [sharedCashbookRows, selectedDate]);
+
+  // ── Default date: latest working day ─────────────────────────────────────
+  // Holidays load asynchronously (Layout), so this re-runs when they arrive.
+  useEffect(() => {
+    if (dateTouchedRef.current) return;
+
+    const holidays = holidayList || [];
+    const day = moment();
+    for (let i = 0; i < 31 && getNonWorkingReason(day.format("YYYY-MM-DD"), holidays); i++) {
+      day.subtract(1, "day");
+    }
+
+    const resolved = day.format("YYYY-MM-DD");
+    setSelectedDate((prev) => {
+      if (prev === resolved) return prev;
+      setCashbookData({});
+      return resolved;
+    });
+  }, [holidayList]);
 
   // ── Branch list ──────────────────────────────────────────────────────────
   const getListBranch = useCallback(async () => {
@@ -626,6 +676,12 @@ const DailyCollectionSheet = () => {
                           ? Number(cashbookCollectionTotals.admissionNo) || 0
                           : Number(mappedSummary.rcptAdminFeesNo) || 0,
 
+                      // Info only: shown in the Cashbook Other Receipts cell, NOT added to receipts totals
+                      mcbuInterest:
+                        cashbookCollectionTotals !== null
+                          ? Number(cashbookCollectionTotals.mcbuInterest) || 0
+                          : 0,
+
                       rcptMcbu:
                         cashbookCollectionTotals !== null
                           ? cashbookCollectionTotals.mcbuActual
@@ -916,6 +972,7 @@ const DailyCollectionSheet = () => {
   };
 
   const handleDateChange = (e) => {
+    dateTouchedRef.current = true;
     setCashbookData({});
     setSelectedDate(e.target.value);
   };
@@ -1043,7 +1100,7 @@ const DailyCollectionSheet = () => {
                   <div className="w-52">
                     <Select
                       options={
-                        branchList?.map((b) => ({
+                        selectableBranches.map((b) => ({
                           ...b,
                           value: b._id,
                           label: b.name,
@@ -1229,7 +1286,7 @@ const DailyCollectionSheet = () => {
                             : sharedCashbookBeginningBalance
                         }
 
-                        canEditBeginningBalance={(isAdmin || isBranchManager) && Boolean(transactionBranchId) && !selectedLo}
+                        canEditBeginningBalance={canEditDcsBeginningBalanceRole(currentUser) && Boolean(transactionBranchId) && !selectedLo}
                         onBeginningBalanceSaved={() => {
                           if (!transactionBranchId) return;
 

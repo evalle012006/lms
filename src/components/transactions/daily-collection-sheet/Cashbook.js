@@ -137,7 +137,7 @@ const Cashbook = ({
 
         <td>{money(sumField(sourceRows, "receiptFundTransfer"))}</td>
         <td>{money(sumField(sourceRows, "otherIncome"))}</td>
-        <td>{money(sumField(sourceRows, "otherReceipts"))}</td>
+        <td>{money(sumField(sourceRows, "otherReceipts") + sumField(sourceRows, "mcbuInterest"))}</td>
         <td>{money(sumField(sourceRows, "bankWithdrawal"))}</td>
 
         <td className="cb-important">{money(totalReceipts)}</td>
@@ -863,6 +863,7 @@ const Cashbook = ({
                     <td className="cb-special">{money(row.otherIncome)}</td>
 
                     <td className="cb-special">{money(row.otherReceipts)}</td>
+                    <td className="cb-special">{money(Number(row.otherReceipts || 0) + Number(row.mcbuInterest || 0))}</td>
 
                     <td className="cb-bank">{money(row.bankWithdrawal)}</td>
 
