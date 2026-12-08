@@ -60,3 +60,30 @@ describe('parseReports', () => {
         expect(r.items[0]).toMatchObject({ concern: 'missing-record', group: 'pink', slot: '14', client: 'Minoza george' });
     });
 });
+
+describe('parseReports - 2026-12-08 samples', () => {
+    test('beginning balance with tick marks is a not-handled branch-money case', () => {
+        const r = parseReports(`B0265 Malitbog Branch\nDecember 8, 2026\n\nLms concern: Beginning Balance is 0 po dapat.\n\nBeginning balance:0✓\n                           (12574)×\n\nThank you.\n\nMARCELINO V Seropia\nActing Branch Manager`);
+        expect(r.branchCode).toBe('B265'); expect(r.concern).toBe('branch-money'); expect(r.items[0].concern).toBe('branch-money'); expect(r.reportedBy).toBe('MARCELINO V Seropia');
+    });
+    test('Moncada: second client has no LO line', () => {
+        const r = parseReports(`B169 Moncada\nDecember 7, 2026\n\nLms concern: Discrepancy of 91 pesos sa MCBU Balance.229144✅ 229235❌\n\nL05\nGroup: Eagle\nSlot: 3\nConcern: MCBU: 715❌  MCBU 724✅\n\n\nGroup:Eagle\nSlot: 4\nMCBU 3615❌ MCBU 3515✅\n\nThank you.\n\nBENJO DE GUZMAN\nActing Area Manager`);
+        expect(r.items).toHaveLength(2);
+        expect(r.items[0]).toMatchObject({ lo: 'LO5', group: 'Eagle', slot: '3', concern: 'mcbu' }); expect(r.items[0].targets.mcbu).toMatchObject({ wrong: 715, right: 724 });
+        expect(r.items[1]).toMatchObject({ lo: 'LO5', slot: '4' }); expect(r.items[1].targets.mcbu).toMatchObject({ wrong: 3615, right: 3515 });
+    });
+    test('Labuan: interest ran for an offset client is NOT a revert-offset', () => {
+        const r = parseReports(`B025 Labuan Branch\nDecember 8, 2026\n\nLms concern: nag run Po Ang MCBU interest offset client\n\nL08\nGroup Name: Chevrolet\nSlot #: 6\n\nThank you.`);
+        expect(r.items[0]).toMatchObject({ lo: 'LO8', group: 'Chevrolet', slot: '6', concern: 'mcbu-interest' });
+    });
+    test('Cabadbaran: dated adjustment, value on the next line with a different tick', () => {
+        const r = parseReports(`B096 CABADBARAN\nDecember 8, 2026\n\nLms concern: MCBU ADJUSTMENT DATED 12-07-26\n\nLo2\nGROUP: NEPTUNE\nSL#:1\nNAME: JULIET SANGCO\nMCBU:1000❌\n            1100✔\n\nThank you.`);
+        expect(r.date).toBe('2026-12-07'); expect(r.items[0]).toMatchObject({ lo: 'LO2', group: 'NEPTUNE', slot: '1', client: 'JULIET SANGCO' }); expect(r.items[0].targets.mcbu).toMatchObject({ wrong: 1000, right: 1100 });
+    });
+    test('missing name and undisplayed loan release are missing-record', () => {
+        const a = parseReports(`B0115 Barili Branch\nDecember 7, 2026\nLMS Concern: na wla po yung pangalan ng client\n\nLo1\nGroup name: Red\nName: padillo, canine Carlo\nSl#: 8\n\nThank you!`);
+        expect(a.branchCode).toBe('B115'); expect(a.items[0]).toMatchObject({ concern: 'missing-record', lo: 'LO1', group: 'Red', slot: '8', client: 'padillo, canine Carlo' });
+        const b = parseReports(`B0187 Tinambac\nDecember 7, 2026\nLMS Concern: undisplayed loan release\n\nLO1\nGroup name: Mocha\nSlot #:1\nName: Leus San Andres\n\nThank you!`);
+        expect(b.items[0]).toMatchObject({ concern: 'missing-record', group: 'Mocha', client: 'Leus San Andres' });
+    });
+});
