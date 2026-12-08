@@ -10,6 +10,7 @@ import { setCashCollectionGroup } from '@/redux/actions/cashCollectionActions';
 import { setGroup, setGroupList } from '@/redux/actions/groupActions';
 import DetailsHeader from '@/components/groups/DetailsHeader';
 import moment from 'moment';
+import { applyDelinquentRemark } from '@/lib/remark-rules';
 import { findHardRuleViolations, hardRuleMessages, maturedPdOffsetBalance, maturedPdOffsetMcbu, isMaturedPdOffsetRow, maturedPdNetPosition } from '@/lib/collection-rules';
 import { containsAnyLetters, formatPricePhp, hasValidGroupLeader, isValidCoMaker, normalizeCoMaker, displayCoMaker, safeNumber, UppercaseFirstLetter, isCoMakerSlotValid } from '@/lib/utils';
 import { ArrowPathIcon, ClockIcon, CurrencyDollarIcon, ExclamationTriangleIcon, ReceiptPercentIcon } from '@heroicons/react/24/outline';
@@ -2975,108 +2976,11 @@ const CashCollectionDetailsPage = () => {
                                 temp.csfCollectionStr = '-';
                                 temp = removeCsfIn(temp);
                             } else if (remarks.value?.startsWith('delinquent') || remarks.value?.startsWith('excused-')) {
-                                // add no of mispayments / maximum of payments per cycle // change to #of mispay
-                                temp.error = false;
-                                temp.mcbuError = false;
-        
-                                if (remarks.value?.startsWith('delinquent')) {
-                                    if (temp.mcbu >= temp.loanBalance) {
-                                        toast.error("Invalid remarks. MCBU is greater than the loan balance. Please contact admin for assistance.");
-                                        temp.error = true;
-                                    } else {
-                                        temp.delinquent = true;
-                                    }
-                                }
-        
-                                if (remarks.value?.startsWith('excused-')) {
-                                    temp.excused = true;
-                                }
-    
-                                if (remarks?.value === "delinquent-offset") {
-                                    if (temp.paymentCollection > 0 && temp.paymentCollection == temp.activeLoan) {
-                                        // temp.loanBalance -= temp.paymentCollection;
-                                        // temp.loanBalanceStr = formatPricePhp(temp.loanBalance);
-                                        // temp.noOfPayments += 1;
-                                        // temp.noOfPaymentStr = temp.noOfPayments + ' / ' + temp.loanTerms;
-                                        temp = removeCsfIn(temp);
-                                    } else {
-                                        temp.error = true;
-                                        toast.error("Invalid remarks. Delinquent for Offset must be equal to the target collection.");
-                                    }
-                                }
-    
-                                if (remarks.value === 'delinquent-mcbu') {
-                                    if (temp.mcbu >= temp.loanBalance) {
-                                        toast.error("Invalid remarks. MCBU is greater than the loan balance. Please contact admin for assistance.");
-                                        temp.error = true;
-                                    } else {
-                                        temp.dcmc = true;
-                                        if (temp.paymentCollection > 0) {
-                                            temp.loanBalance = temp.loanBalance + temp.paymentCollection;
-                                            temp.loanBalanceStr = formatPricePhp(temp.loanBalance);
-                                        }
-                                        temp.mispayment = true;
-                                        temp.mispaymentStr = 'Yes';
-                                        temp.activeLoan = 0;
-                                        temp.targetCollection = 0;
-                                        temp.targetCollectionStr = '-';
-                                        if (temp.mcbuCol > 0) {
-                                            temp.mcbu = temp.mcbu > 0 ? temp.mcbu - temp.mcbuCol : 0;
-                                            temp.mcbuStr = formatPricePhp(temp.mcbu);
-                                            temp.mcbuCol = 0;
-                                            temp.mcbuColStr = '-';
-                                            temp.noOfPayments = temp.noOfPayments - 1;
-                                            temp.noOfPaymentStr = temp.noOfPayments + ' / ' + temp.loanTerms;
-                                        }
-                                        temp.paymentCollection = 0;
-                                        temp.paymentCollectionStr = '-';
-                                        toast.warning("Please don't forget to add the collection in MCBU Collection field.");   
-                                        temp.allowMcbuCollection = true;
-                                        temp = removeCsfIn(temp);
-                                    }
-                                } else {
-                                    if (remarks.value == 'delinquent-offset') {
-                                        temp.mispayment = false;
-                                        temp.mispaymentStr = 'No';
-                                    } else {
-                                        {
-                                            // Delinquent and Excused both clear the Actual Collection (back to blank), restoring balance and payment count
-                                            if (remarks.value == 'delinquent' || remarks.value?.startsWith('excused-')) {
-                                                if (temp.paymentCollection > 0) {
-                                                    temp.loanBalance += temp.paymentCollection;
-                                                    temp.loanBalanceStr = formatPricePhp(temp.loanBalance);
-                                                    temp.noOfPayments = temp.prevData?.noOfPayments;
-                                                    temp.noOfPaymentStr = temp.noOfPayments + "/" + temp.loanTerms;
-                                                }
-                                                temp.paymentCollection = 0;
-                                                temp.paymentCollectionStr = '-';
-                                            }
-                                            temp.targetCollection = 0;
-                                            temp.activeLoan = 0;
-                                            temp.targetCollectionStr = '-';
-                                            temp.mispayment = true;
-                                            temp.mispaymentStr = 'Yes';
-                                        }
-                                    }
-            
-                                    if (!temp.error) {
-                                        if (temp.mcbuCol && temp.mcbuCol > 0) {
-                                            temp.mcbu = temp.mcbu - temp.mcbuCol;
-                                            temp.mcbuStr = temp.mcbu > 0 ? formatPricePhp(temp.mcbu) : '-';
-                                        }
-
-                                        if (safeNumber(temp.csfCollection) > 0) {
-                                            temp.csf = temp.csf - temp.csfCollection;
-                                            temp.csfStr = temp.csf > 0 ? formatPricePhp(temp.csf) : '-';
-                                        }
-        
-                                        temp.mcbuCol = 0;
-                                        temp.mcbuColStr = '-';
-                                        temp.csfCollection = 0;
-                                        temp.csfCollectionStr = '-';
-                                        temp = removeCsfIn(temp);
-                                    }
-                                }
+                                // Delinquent / Excused rules live in @/lib/remark-rules
+                                const delinquentResult = applyDelinquentRemark(temp, remarks.value, { isDaily: true, removeCsfIn });
+                                temp = delinquentResult.row;
+                                delinquentResult.errors.forEach((msg) => toast.error(msg));
+                                delinquentResult.warnings.forEach((msg) => toast.warning(msg));
                             } else if (remarks.value === "past due collection") {
                                 if (temp.pastDue > 0 && temp.paymentCollection > temp.activeLoan && !temp?.maturedPD && (parseFloat(temp.paymentCollection) > temp.activeLoan && parseFloat(temp.paymentCollection) % parseFloat(temp.activeLoan) === 0)) {
                                     const pastDueCol = temp.paymentCollection - temp.activeLoan;

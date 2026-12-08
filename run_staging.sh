@@ -84,7 +84,7 @@ log "Container status:"
 docker compose ps
 echo ""
 log "Port Status (LMS on 3001, Nginx on 3000):"
-sudo lsof -i :3000,3001 || warn "Could not verify ports. Check logs."
+ss -ltn 2>/dev/null | grep -E ":(3000|3001)\b" || warn "Could not verify ports. Check logs."
 
 # ── Final Message ────────────────────────────────────────────
 echo ""

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 
 const TABS = [
+    { href: '/support/cases', label: 'Reported cases' },
     { href: '/support/transaction-editor', label: 'Transaction editor' },
     { href: '/support/bulk-check', label: 'Bulk check' },
     { href: '/support/fix-patterns', label: 'Fix patterns' },

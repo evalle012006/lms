@@ -5,10 +5,10 @@ import { fetchWrapper } from '@/lib/fetch-wrapper';
 import { getApiBaseUrl } from '@/lib/constants';
 import { Btn } from '@/components/support/ui';
 
-export default function RevertTransaction({ record, onReverted }) {
+export default function RevertTransaction({ record, onReverted, caseId }) {
     const [open, setOpen] = useState(false);
     const [reason, setReason] = useState('');
-    const [ticketRef, setTicketRef] = useState('');
+    const [ticketRef, setTicketRef] = useState(caseId || '');
     const [busy, setBusy] = useState(false);
     const [msg, setMsg] = useState(null);
     const [needsConfirm, setNeedsConfirm] = useState(null);

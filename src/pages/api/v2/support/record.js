@@ -40,7 +40,12 @@ async function record(req, res) {
         const range = {};
         if (isDay(req.query.from)) range._gte = req.query.from;
         if (isDay(req.query.to)) range._lte = req.query.to;
-        const where = { [LOAN_KEY[entity]]: { _eq: String(loanId) }, ...(Object.keys(range).length ? { [dateCol]: range } : {}) };
+        // On a reloan the previous loan's payoff-day row is re-pointed to the NEW loan (loanId = new, prevLoanId = old; see
+        // update-pending-loans.js). A closed loan's list therefore also needs the rows that name it as prevLoanId.
+        const ownRows = entity === 'cashCollections'
+            ? { _or: [{ loanId: { _eq: String(loanId) } }, { prevLoanId: { _eq: String(loanId) } }] }
+            : { [LOAN_KEY[entity]]: { _eq: String(loanId) } };
+        const where = { ...ownRows, ...(Object.keys(range).length ? { [dateCol]: range } : {}) };
         // newest first; the page asks for a handful and loads more on request (default / max 200)
         const want = Math.min(Math.max(parseInt(req.query.limit, 10) || 200, 1), 200);
         const found = await graph.query(queryQl(type, {
