@@ -503,10 +503,15 @@ const SummaryPanel = ({
         amounts.payFundTransferOut -
         (Number(d.payFundTransferOut) || 0);
 
+    const otherPaymentsDifference =
+        amounts.payOtherPayments -
+        (Number(d.payOtherPayments) || 0);
+
     const totalPaymentDifference =
         mcbuReturnDifference +
         csfReturnDifference +
-        fundTransferOutDifference;
+        fundTransferOutDifference +
+        otherPaymentsDifference;
 
     // ── UPDATED TOTALS ───────────────────────────────────
 

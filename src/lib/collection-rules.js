@@ -1,6 +1,7 @@
 // Shared hard business rules for Loan Officer Register (LOR) saves.
 // Used by the daily/weekly client pages (also on Save Draft) and by saveV2 (server enforcement).
 // Pure functions only: no React, no DB.
+import { calculateOffsetAmounts } from './unclaimed-calculations';
 
 const toNum = (v) => {
     const n = parseFloat(v);
@@ -70,6 +71,7 @@ export const maturedPdNetPosition = (cc) => toNum(cc.mcbuReturnAmt) - toNum(cc.p
 
 export const CODES = {
     OFFSET_NEGATIVE_SAVINGS: 'OFFSET_NEGATIVE_SAVINGS',
+    OFFSET_INVALID_UNCLAIMED: 'OFFSET_INVALID_UNCLAIMED',
     OFFSET_MATURED_PD_PAYMENT: 'OFFSET_MATURED_PD_PAYMENT',
     OFFSET_REASON_REQUIRED: 'OFFSET_REASON_REQUIRED',
     LEADER_CSF_REQUIRED: 'LEADER_CSF_REQUIRED',
@@ -119,6 +121,20 @@ export const findHardRuleViolations = (rows, { csfEnabled = false, dayName, skip
                 code: CODES.OFFSET_NEGATIVE_SAVINGS,
                 message: NEGATIVE_OFFSET_SAVINGS_MESSAGE
             });
+        }
+
+        // Offset / Unclaimed must have a positive remaining amount.
+        if (remarkValue(cc) === 'offset-unclaimed') {
+            const amounts = calculateOffsetAmounts(cc);
+
+            if (amounts.unclaimedAmountCents <= 0) {
+                out.push({
+                    ...base,
+                    code: CODES.OFFSET_INVALID_UNCLAIMED,
+                    message:
+                        'Offset / Unclaimed is not allowed because the remaining savings amount must be greater than zero.'
+                });
+            }
         }
 
         // Rule 1: offset needs a reason (checked for every offset row, draft or not)
