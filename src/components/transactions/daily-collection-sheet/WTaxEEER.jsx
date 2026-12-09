@@ -122,7 +122,7 @@ const WTaxEEER = ({ branchId, selectedDate, otherIncomeRefreshKey = 0 }) => {
 
                 if (
                     category !== 'management expenses' ||
-                    code !== '055'
+                    !/^055([^0-9]|$)/.test(String(code ?? '').trim())
                 ) {
                     return;
                 }

@@ -1,9 +1,11 @@
 BEGIN;
 
 -- ============================================================
--- 023 - DCS W/Tax Code 055 Recognition
--- Separate accounting correction from PR #546.
--- Accounting classification pending approval.
+-- 025 - DCS W/Tax Code 055 Recognition
+-- Separate W/Tax correction from PR #546.
+-- W/Tax, EE and ER are classified as receipts only.
+-- Matching transactions are excluded from Management Expenses.
+-- Apply after migration 021 and subsequent DCS migrations.
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION public.fn_get_dcs_summary(_branch_id text, _lo_id text, _selected_date date)
@@ -49,6 +51,7 @@ DECLARE
     v_staff_loan_release numeric := 0;
     v_mngt_expenses numeric := 0;
 	v_mngt_expenses_transactions numeric := 0;
+    v_wtax_code_re CONSTANT text := '^055([^0-9]|$)';
 
 	-- CBHB disbursements from saved transaction vouchers
 	v_cbhb_disbursed numeric := 0;
@@ -89,8 +92,7 @@ BEGIN
     AND bc."dateAdded"::date = (_selected_date - INTERVAL '1 day')::date;
 
     -- ============================================================
-    -- 2. DASHBOARD DATA ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â from cashCollections directly
-    --    (matches fn_get_cash_collection_with_filter_v2 aggregation)
+    -- 2. DASHBOARD DATA - from cashCollections directly
     -- ============================================================
     SELECT
         COALESCE(SUM(cc."mcbuCol"), 0),
@@ -365,7 +367,7 @@ BEGIN
     WHERE dt.branch_id = _branch_id
       AND dt.transaction_date::date = _selected_date
       AND LOWER(TRIM(dti.category)) = 'management expenses'
-      AND TRIM(dti.code) ~ '^055([^0-9]|$)'
+      AND TRIM(dti.code) ~ v_wtax_code_re
       AND LOWER(TRIM(dti.account_title)) IN (
           'employers contribution (er)',
           'employers contribution (ee)',
@@ -410,7 +412,7 @@ BEGIN
 
     -- Exclude W/Tax, EE & ER items already handled separately
     AND NOT (
-        TRIM(dti.code) = '055'
+        TRIM(dti.code) ~ v_wtax_code_re
         AND LOWER(TRIM(dti.account_title)) IN (
             'employers contribution (er)',
             'employers contribution (ee)',
