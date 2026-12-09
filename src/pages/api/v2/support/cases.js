@@ -11,7 +11,7 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, insertQl, updateQl } from '@/lib/graph/graph.util';
 import { requireSupportUser, fail } from '@/lib/support-edit-service';
 import { getSupportBranchScope } from '@/lib/support-edit-config';
-import { parseReports, normBranchCode, CONCERN_TYPES } from '@/lib/support-case-parser';
+import { parseBatch, normBranchCode, CONCERN_TYPES } from '@/lib/support-case-parser';
 
 const graph = new GraphProvider();
 const CASE_FIELDS = '_id report_text reported_by branch_code branch_name lo_name group_name slot_no client_name case_date concern_type status note client_id loan_id created_by created_by_name created_at closed_at';
@@ -20,6 +20,7 @@ const EDIT_TYPE = createGraphType('support_edits', '_id edited_at user_name enti
 const BRANCH_TYPE = createGraphType('branches', '_id name code')('branches');
 const LO_TYPE = createGraphType('users', '_id firstName lastName loNo')('los');
 const GROUP_TYPE = createGraphType('groups', '_id name loanOfficerId loanOfficerName')('groups');
+const GROUP_ROW_TYPE = createGraphType('cashCollections', '_id loanId clientId groupId fullName groupName slotNo dateAdded csfIn csfCollection csf status draft')('rows');
 const LOAN_TYPE = createGraphType('loans', '_id clientId fullName loanCycle status mcbu csf loanBalance groupId groupName slotNo branchId branchName loId')('loans');
 
 const STATUSES = ['open', 'done', 'not-handled'];
@@ -34,7 +35,7 @@ async function read(req, res) {
     if (!user) return;
     const q = req.query;
 
-    if (q.parse !== undefined) return res.status(200).json({ success: true, report: parseReports(String(q.parse).slice(0, 8000)) });
+    if (q.parse !== undefined) return res.status(200).json({ success: true, report: parseBatch(String(q.parse).slice(0, 8000)) });
 
     if (q.find) {
         const scope = getSupportBranchScope(user);
@@ -59,6 +60,31 @@ async function read(req, res) {
         if (!q.slot && !q.client && !q.group && !q.lo) return fail(res, 'Add at least a slot, client name, group or LO.');
         const loans = await graph.query(queryQl(LOAN_TYPE, { where: { ...where, status: { _in: ['active', 'completed'] } }, order_by: [{ dateGranted: 'desc' }], limit: 15 })).then((r) => r.data?.loans ?? []);
         return res.status(200).json({ success: true, branch, loName, loans });
+    }
+
+    // "who caused the extra CSF In?": every row of the group on that day that carries CSF In, with the total
+    if (q.groupcheck) {
+        const scope = getSupportBranchScope(user);
+        const code = normBranchCode(q.branchCode); const day = String(q.date ?? '');
+        if (!code || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return fail(res, 'Branch code and date are needed to check the group.');
+        const num = code.replace(/\D/g, '').replace(/^0+/, '');
+        const branches = await graph.query(queryQl(BRANCH_TYPE, { where: { code: { _ilike: `%${esc(num)}` } }, limit: 10 })).then((r) => r.data?.branches ?? []);
+        const branch = branches.find((b) => String(b.code).replace(/\D/g, '').replace(/^0+/, '') === num);
+        if (!branch || (scope && !scope.includes(branch._id))) return fail(res, `Branch ${code} was not found.`);
+        const gWhere = { branchId: { _eq: branch._id } };
+        if (q.group) gWhere.name = { _ilike: `%${esc(q.group)}%` };
+        if (q.lo) {
+            const los = await graph.query(queryQl(LO_TYPE, { where: { designatedBranchId: { _eq: branch._id }, loNo: { _eq: Number(String(q.lo).replace(/\D/g, '')) } }, limit: 1 })).then((r) => r.data?.los ?? []);
+            if (!los.length) return fail(res, `${q.lo} was not found in ${branch.name}.`);
+            gWhere.loanOfficerId = { _eq: los[0]._id };
+        }
+        if (!q.group && !q.lo) return fail(res, 'Add the group (or the loan officer).');
+        const groups = await graph.query(queryQl(GROUP_TYPE, { where: gWhere, limit: 5 })).then((r) => r.data?.groups ?? []);
+        if (!groups.length) return fail(res, 'No group matched that branch / loan officer / group name.');
+        if (groups.length > 1) return fail(res, `More than one group matched (${groups.map((g) => g.name).join(', ')}). Type the full group name.`);
+        const rows = await graph.query(queryQl(GROUP_ROW_TYPE, { where: { groupId: { _eq: groups[0]._id }, dateAdded: { _gte: day, _lte: day } }, order_by: [{ slotNo: 'asc' }], limit: 100 })).then((r) => r.data?.rows ?? []);
+        const withCsfIn = rows.filter((r) => Number(r.csfIn) > 0);
+        return res.status(200).json({ success: true, group: groups[0], rows: withCsfIn, totalCsfIn: withCsfIn.reduce((a, r) => a + Number(r.csfIn), 0), rowsOnDay: rows.length });
     }
 
     if (q.id) {
