@@ -1,4 +1,5 @@
 -- 024: Renewal (Full Payment) columns now count weekly groups too (was daily only). Signature unchanged; no Hasura metadata change.
+-- Also splits the `data` jsonb_build_object in two (joined with ||): 019 passed 102 arguments, over PostgreSQL's 100-argument function limit (error 54023).
 -- Return signature is unchanged, so CREATE OR REPLACE is safe (no DROP, no Hasura metadata change).
 -- MCBU Interest is informational: NOT included in total_collection / net_collection.
 
@@ -436,7 +437,8 @@ BEGIN
             'offsetAmount', COALESCE(cd.offset_amount, 0),
             'fullPaymentClients', COALESCE(cd.full_payment_clients, 0),
             'activeClients', COALESCE(cd.active_clients, 0),
-            'activeBorrowers', COALESCE(cd.active_borrowers, 0),
+            'activeBorrowers', COALESCE(cd.active_borrowers, 0)
+        ) || jsonb_build_object(
             'totalLoanBalance', COALESCE(cd.total_loan_balance, 0),
             'mcbuBalance', COALESCE(cd.mcbu_balance, 0),
             'csfBalance', COALESCE(cd.csf_balance, 0),

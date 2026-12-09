@@ -5,6 +5,7 @@ import { calculateOffsetAmounts } from "@/lib/unclaimed-calculations";
 import { createGraphType, insertQl, queryQl, } from "@/lib/graph/graph.util";
 import { UNCLAIMED_AMOUNT_TRANSACTIONS_FIELDS, } from "@/lib/graph.fields";
 import { findUserById } from "@/lib/graph.functions";
+import { isDcsSupervisor, isBranchInDcsScope } from "@/lib/dcs-access";
 import { generateUUID } from "@/lib/utils";
 import { getSystemDate } from "@/lib/date-utils";
 import logger from "@/logger";
@@ -150,8 +151,10 @@ async function createUnclaimedTransaction(req, res) {
         const isAdmin = roleRep === 1;
         const isBranchManager = roleRep === 3;
 
-        // Initially allow Admin and Branch Manager only.
-        if (!isAdmin && !isBranchManager) {
+        // Admin, Branch Manager and supervisors (Area Admin / Regional Manager / Deputy Director).
+        const isSupervisor = isDcsSupervisor(currentUser);
+
+        if (!isAdmin && !isBranchManager && !isSupervisor) {
             return res.status(403).json({
                 success: false,
                 message:
@@ -261,6 +264,15 @@ async function createUnclaimedTransaction(req, res) {
             return res.status(404).json({
                 success: false,
                 message: "Branch not found.",
+            });
+        }
+
+        // Supervisors may only register for branches in their own area / region / division.
+        if (isSupervisor && !isBranchInDcsScope(currentUser, branch)) {
+            return res.status(403).json({
+                success: false,
+                message:
+                    "You can only register transactions for branches within your area of responsibility.",
             });
         }
 
