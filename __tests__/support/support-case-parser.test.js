@@ -87,3 +87,32 @@ describe('parseReports - 2026-12-08 samples', () => {
         expect(b.items[0]).toMatchObject({ concern: 'missing-record', group: 'Mocha', client: 'Leus San Andres' });
     });
 });
+
+test('Taguig: wrong CSF with ❎ / ✅ on separate lines', () => {
+    const r = parseReports(`B013 Taguig I\nGood evening po Sir\nDecember 9,2026\n\n\nLMS CONCERN: Mali po yong CSF.\n\nCSF: 80❎\n          820✅\n\n\n\nL05\nGroup: Carbon\nSl#12\nName: Pesquira mary ann\n\nThank you.\n\nJohn Bon Lincoln Saludez\nActing Branch Manager\nB013 Taguig l`);
+    expect(r.date).toBe('2026-12-09'); expect(r.reportedBy).toBe('John Bon Lincoln Saludez');
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0]).toMatchObject({ lo: 'LO5', group: 'Carbon', slot: '12', client: 'Pesquira mary ann', concern: 'csf-adjust' });
+    expect(r.items[0].targets.csf).toMatchObject({ wrong: 80, right: 820 });
+});
+
+import { parseBatch } from '@/lib/support-case-parser';
+describe('parseBatch - several reports pasted together (2026-12-09)', () => {
+    const t = `B014 Taguig II \nGood afternoon ma'am/sir\nDecember 9,2026\n\nLMS CONCERN: pa remove po ng LFR, CBHB, AD HOSP. gawa ng cancel release po\n\nL05\nGroup: sulfur\nSl#25\nName: alberca, divina\n180,210,100❎ \n\nLms concern : ayaw pong mapalitan ng matured past due\n\nLo6\nGroup: Italy\nSl#1\nName: Magboo, Marites \nMatured past due ✅\nPast due❎ \n\nThank you \n\nMary Ann Baliao \nBranch Manager\n\n\nB012 upper calarian Branch \nGood afternoon ma'am/sir\nDecember 9,2026\n\nLMS CONCERN: Mali po Ang Admission fee,LFR,Cbhb,addhos \n\nL012\nGroup-crane\n Addmis-100✅\nLRF:360✅\nCbhb:420✅\nAdhos:150✅\n\nThank you\n\nNadzma asid  \nBranch Manager\n\nB025 Labuan branch \nGood afternoon ma'am/sir\nDecember 9,2026\n\nLMS CONCERN: di Po ma withdraw Ang group leader release Po Ngayon. tapos Mali Po Ang csf collection (385✅)(350❌).\n\nLO8\nGroup Name: Peugeot \nSlot #: 1\n\nThank you \n\nJunmar Castillo \nActing Branch Manager\n\n\nB012 Upper Calarian Branch \nGood afternoon ma'am/sir\nDecember 9,2026\n\nLMS CONCERN: sobra Ang Csf in \n\nLo4\nGroup-Artemis \nCsf in-50\n\nThank you \n\nNadzma asid \nBranch Manager`;
+    test('splits into 5 items with their own branch and concern', () => {
+        const r = parseBatch(t);
+        expect(r.items.map((i) => [i.branchCode, i.lo, i.group, i.slot, i.concern])).toEqual([
+            ['B014', 'LO5', 'sulfur', '25', 'loan-fees'],
+            ['B014', 'LO6', 'Italy', '1', 'remarks'],
+            ['B012', 'LO12', 'crane', '', 'loan-fees'],
+            ['B025', 'LO8', 'Peugeot', '1', 'csf-adjust'],
+            ['B012', 'LO4', 'Artemis', '', 'csf-in'],
+        ]);
+        expect(r.items[3].targets.csfCollection).toMatchObject({ wrong: 350, right: 385 }); expect(r.items[3].note).toMatch(/withdraw/);
+        expect(r.items[4].extra).toBe(50); expect(r.items[0].client).toBe('alberca, divina'); expect(r.items[0].reportedBy).toBe('Mary Ann Baliao');
+    });
+    test('a repeated signature line does not start a new report', () => {
+        const r = parseBatch(`B013 Taguig I\nDecember 9,2026\nLMS CONCERN: Mali po yong CSF.\nL05\nGroup: Carbon\nSl#12\nName: Pesquira mary ann\nThank you.\nJohn B\nActing Branch Manager\nB013 Taguig l`);
+        expect(r.items).toHaveLength(1);
+    });
+});
