@@ -540,6 +540,7 @@ export default function useCashbookRows({
         // 038 - Placement Funds
         // 050 - Interest of Staff CBU & Cashbond
         // 051 - Interest on Client MCBU
+        // 083 - Loan Loss Provision
         // =========================================================
         if (
             category === "other payments" &&
@@ -553,6 +554,7 @@ export default function useCashbookRows({
                 "038",
                 "050",
                 "051",
+                "083",
             ].includes(code)
         ) {
             otherPaymentsTotal += amount;

@@ -11,7 +11,15 @@ import { setGroup, setGroupList } from '@/redux/actions/groupActions';
 import DetailsHeader from '@/components/groups/DetailsHeader';
 import moment from 'moment';
 import { applyDelinquentRemark } from '@/lib/remark-rules';
-import { findHardRuleViolations, hardRuleMessages, maturedPdOffsetBalance, maturedPdOffsetMcbu, isMaturedPdOffsetRow, maturedPdNetPosition } from '@/lib/collection-rules';
+import {
+    findHardRuleViolations,
+    hardRuleMessages,
+    maturedPdOffsetBalance,
+    maturedPdOffsetMcbu,
+    isMaturedPdOffsetRow,
+    maturedPdNetPosition,
+    hasNegativeSavings
+} from '@/lib/collection-rules';
 import { hasActionablePreSaveRow } from '@/lib/lor-edit-mode';
 import { containsAnyLetters, formatPricePhp, hasValidGroupLeader, isValidCoMaker, normalizeCoMaker, displayCoMaker, safeNumber, UppercaseFirstLetter, isCoMakerSlotValid } from '@/lib/utils';
 import { ArrowPathIcon, ArrowUturnLeftIcon, ClockIcon, CurrencyDollarIcon, ExclamationTriangleIcon, ReceiptPercentIcon, StopCircleIcon } from '@heroicons/react/24/outline';
@@ -36,6 +44,7 @@ import mcbuInterestService from '@/services/mcbu-interest-service';
 import McbuInterestBreakdownModal from '@/components/transactions/McbuInterestBreakdownModal';
 import CashCollectionDetailsExcelExport from '@/components/transactions/CashCollectionDetailsExcelExport';
 import { isOffsetValidationError } from '@/lib/transaction-utils';
+import { calculateOffsetAmountsFromBalances } from '@/lib/unclaimed-calculations';
 import { 
     saveCashCollectionWithRetry, 
     dateWatcher, 
@@ -3047,58 +3056,67 @@ const CashCollectionDetailsPage = () => {
                                         const offsetMcbuBalance = safeNumber(temp.mcbu);
                                         const offsetCsfBalance = safeNumber(temp.csf);
 
-                                        if (offsetMcbuBalance < 0 || offsetCsfBalance < 0) {
+                                        if (hasNegativeSavings(temp)) {
                                             toast.error(
                                                 `Cannot proceed with offset. This client has negative savings. ` +
                                                 `MCBU: ${formatPricePhp(offsetMcbuBalance)} | ` +
                                                 `CSF: ${formatPricePhp(offsetCsfBalance)}`
                                             );
 
-                                                setShowRemarksModal(false);
-                                                setCloseLoan(undefined);
-
-                                                return cc;
-                                            }
-
-                                            setCloseAccountRemarks('');
-                                            setOffsetUseMCBU(false);
-                                            setShowRemarksModal(true);
-                                            temp.error = false;
-                                            setEditMode(true);
-
-                                            temp.mcbuCol = 0;
-                                            temp.mcbuColStr = '-';
-                                            temp.csfCollection = 0;
-                                            temp.csfCollectionStr = '-';
-                                        
-                                        let history = {...temp.history};
-                                        let prevData = {...temp.prevData};
+                                            return cc;
+                                        }
 
                                         // Offset - Unclaimed Amount requires a positive savings surplus.
-                                        if (temp.remarks?.value === 'offset-unclaimed') {
-                                            const availableSavings =
-                                                offsetMcbuBalance + offsetCsfBalance;
+                                        // Validate before changing modal or edit state.
+                                        if (remarks.value === 'offset-unclaimed') {
+                                            const projectedPayment =
+                                                temp?.maturedPD || temp?.maturedPDPrevTransaction
+                                                    ? maturedPdOffsetBalance(temp)
+                                                    : safeNumber(temp.paymentCollection);
 
-                                            const outstandingBalance =
-                                                safeNumber(temp.prevData?.loanBalance ?? temp.loanBalance);
+                                            const amounts = calculateOffsetAmountsFromBalances({
+                                                mcbu: offsetMcbuBalance,
+                                                csf: offsetCsfBalance,
+                                                paymentCollection: projectedPayment,
+                                            });
 
-                                            const unclaimedAmount =
-                                                Math.round(
-                                                    (availableSavings - outstandingBalance) * 100
-                                                ) / 100;
+                                            const outstandingBalance = safeNumber(
+                                                temp.prevData?.loanBalance ?? temp.loanBalance
+                                            );
 
-                                            if (unclaimedAmount <= 0) {
+                                            const balanceAmounts = calculateOffsetAmountsFromBalances({
+                                                mcbu: offsetMcbuBalance,
+                                                csf: offsetCsfBalance,
+                                                paymentCollection: outstandingBalance,
+                                            });
+
+                                            if (
+                                                amounts.unclaimedAmountCents <= 0 ||
+                                                balanceAmounts.unclaimedAmountCents <= 0
+                                            ) {
                                                 toast.error(
                                                     'Cannot proceed with Offset - Unclaimed Amount. ' +
-                                                    'The combined MCBU and CSF must be greater than the outstanding loan balance.'
+                                                    'The remaining savings amount must be greater than zero.'
                                                 );
-
-                                                setShowRemarksModal(false);
-                                                setCloseLoan(undefined);
 
                                                 return cc;
                                             }
                                         }
+
+                                        // Open the remarks modal only after validation succeeds.
+                                        setCloseAccountRemarks('');
+                                        setOffsetUseMCBU(false);
+                                        setShowRemarksModal(true);
+                                        temp.error = false;
+                                        setEditMode(true);
+
+                                        temp.mcbuCol = 0;
+                                        temp.mcbuColStr = '-';
+                                        temp.csfCollection = 0;
+                                        temp.csfCollectionStr = '-';
+
+                                        let history = { ...temp.history };
+                                        let prevData = { ...temp.prevData };
                                         
                                         if (temp?.maturedPD || temp?.maturedPDPrevTransaction) {
                                             // Matured PD offset: payment = loan balance, set automatically; MCBU (+ CSF) is returned
