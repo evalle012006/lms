@@ -10,6 +10,7 @@ import { getApiBaseUrl } from '@/lib/constants';
 import { formatPricePhp } from '@/lib/utils';
 import ClaimTransactionModal from '@/components/transactions/ClaimTransactionModal';
 import DocumentViewerModal from '@/components/transactions/DocumentViewerModal';
+import { isDcsSupervisor } from '@/lib/dcs-access';
 import McbuCsfInModal from '@/components/transactions/McbuCsfInModal';
 
 /**
@@ -48,7 +49,7 @@ export default function UnclaimedTransactions() {
     const [claimedList, setClaimedList] = useState([]);
     const [showClaimModal, setShowClaimModal] = useState(false);
     const [showMcbuCsfInModal, setShowMcbuCsfInModal] = useState(false);
-    const canCreateMcbuCsfIn = [1, 3].includes(Number(currentUser?.role?.rep));
+    const canCreateMcbuCsfIn = [1, 3].includes(Number(currentUser?.role?.rep)) || isDcsSupervisor(currentUser);
     const [selectedTransaction, setSelectedTransaction] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [showDocumentViewer, setShowDocumentViewer] = useState(false);

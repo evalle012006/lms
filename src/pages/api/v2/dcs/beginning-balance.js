@@ -80,7 +80,7 @@ const calculateEffectiveBeginningBalance = async (branchId, selectedDate) => {
     });
 
     if (response.errors?.length) {
-        console.error('Effective Beginning Balance GraphQL errors:', response.errors);
+        console.error('Effective Beginning Balance GraphQL errors:', JSON.stringify(response.errors, null, 2));
 
         throw new Error('Failed to retrieve the effective Beginning Balance.');
     }
