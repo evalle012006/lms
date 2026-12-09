@@ -30,6 +30,7 @@ import { resolveMispayment } from '@/lib/mispayment-utils';
 import { canUseOfflineUpload, canAccessGroupForUpload } from '@/lib/offline-upload/permissions';
 import { UPLOAD_BLOCKED_REMARKS } from '@/lib/offline-upload/lor-row-engine';
 import { hasInvalidOffsetSavings, NEGATIVE_OFFSET_SAVINGS_MESSAGE } from '@/lib/collection-rules';
+import { calculateOffsetAmounts } from '@/lib/unclaimed-calculations';
 import logger from '@/logger';
 
 const TIMEZONE = 'Asia/Manila';
@@ -367,6 +368,17 @@ function validateRow({ row, loan, group, remarksList }) {
     }
 
     const isOffset = !!remarksValue && remarksValue.startsWith('offset');
+    if (remarksValue === 'offset-unclaimed') {
+        const amounts = calculateOffsetAmounts(row);
+
+        if (
+            !Number.isFinite(amounts.unclaimedAmount) ||
+            amounts.unclaimedAmount <= 0
+        ) {
+            return 'Offset - Unclaimed Amount requires a positive unclaimed balance.';
+        }
+    }
+
     if (isOffset) {
         if (typeof row.closeRemarks !== 'string' || row.closeRemarks.trim().length < 3) return 'Offset needs close-account remarks.';
         const expectedReturn = safeNumber(loan.mcbu) + safeNumber(loan.csf);

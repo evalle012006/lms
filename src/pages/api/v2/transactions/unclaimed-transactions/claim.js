@@ -524,7 +524,22 @@ async function claimOffsetTransaction(
     const collectionResult = checkGraphResult(
         await graph.query(
             queryQl(CASH_COLLECTION_TYPE, {
-                where: {_id: {_eq: cashCollectionId}, remarks: {_contains: {value: 'offset-unclaimed'}}},
+                where: {
+                    _id: {
+                        _eq: cashCollectionId
+                    },
+                    status: {
+                        _eq: 'closed'
+                    },
+                    draft: {
+                        _eq: false
+                    },
+                    remarks: {
+                        _contains: {
+                            value: 'offset-unclaimed'
+                        }
+                    }
+                },
                 limit: 1
             })
         )
@@ -562,11 +577,25 @@ async function claimOffsetTransaction(
         );
     }
 
-    const { unclaimedAmount } = calculateOffsetAmounts(collection);
+    const amounts = calculateOffsetAmounts(collection);
+    const { unclaimedAmount } = amounts;
 
-    if (unclaimedAmount <= 0) {
+    // Prevent claiming invalid MCBU or CSF returns.
+    if (
+        amounts.mcbuCents < 0 ||
+        amounts.csfCents < 0
+    ) {
         return failure(
-            'Unclaimed amount must be greater than zero.'
+            'Cannot claim this transaction because it has a negative MCBU or CSF return. Please correct the transaction remarks to Regular Offset.',
+            409
+        );
+    }
+
+    // Unclaimed transactions must have a positive remaining amount.
+    if (amounts.unclaimedAmountCents <= 0) {
+        return failure(
+            'Cannot claim this transaction because the remaining unclaimed amount is zero or negative. Please correct the transaction remarks to Regular Offset.',
+            409
         );
     }
 

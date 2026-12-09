@@ -1,3 +1,4 @@
+//src/lib/unclaimed-calculations.js
 const toCents = (value) => {
     const amount = Number(value ?? 0);
 
@@ -11,7 +12,8 @@ export function calculateOffsetAmounts(collection = {}) {
     const csfCents = toCents(collection.csfReturnAmt);
     const paymentCollectionCents = toCents(collection.paymentCollection);
     const mcbuCents = totalReturnCents - csfCents;
-    const unclaimedAmountCents = totalReturnCents - paymentCollectionCents;
+    const unclaimedAmountCents =
+        totalReturnCents - paymentCollectionCents;
 
     return {
         mcbu: mcbuCents / 100,
@@ -26,4 +28,19 @@ export function calculateOffsetAmounts(collection = {}) {
         paymentCollectionCents,
         unclaimedAmountCents,
     };
+}
+
+export function calculateOffsetAmountsFromBalances({
+    mcbu = 0,
+    csf = 0,
+    paymentCollection = 0,
+} = {}) {
+    const mcbuCents = toCents(mcbu);
+    const csfCents = toCents(csf);
+
+    return calculateOffsetAmounts({
+        mcbuReturnAmt: (mcbuCents + csfCents) / 100,
+        csfReturnAmt: csfCents / 100,
+        paymentCollection,
+    });
 }

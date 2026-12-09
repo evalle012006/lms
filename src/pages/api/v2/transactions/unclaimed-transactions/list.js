@@ -593,17 +593,6 @@ async function getUnclaimedOffsetTransactions(
                 return null;
             }
 
-            const amounts = calculateOffsetAmounts(cc);
-
-            // Only positive, valid savings returns are claimable.
-            if (
-                amounts.unclaimedAmountCents <= 0 ||
-                amounts.mcbuCents < 0 ||
-                amounts.csfCents < 0
-            ) {
-                return null;
-            }
-
             return formatOffsetTransaction(
                 cc,
                 transaction

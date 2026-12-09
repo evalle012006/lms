@@ -1,3 +1,4 @@
+//src/pages/api/v2/transactions/cash-collections/save.js
 import { CASH_COLLECTIONS_FIELDS, CLIENT_FIELDS, DENOMINATION_FIELDS, GROUP_FIELDS, LOAN_FIELDS } from '@/lib/graph.fields';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, insertQl, queryQl, updateQl } from '@/lib/graph/graph.util';
@@ -7,6 +8,8 @@ import { apiHandler } from '@/services/api-handler';
 import { savePendingLoans } from './update-pending-loans';
 import { findGroups, findUserById, findBranches } from '@/lib/graph.functions';
 import { isNotificationEnabled, notifyLoanOffset } from '@/lib/notification-service';
+import { isOffsetTransaction, hasInvalidOffsetSavings, NEGATIVE_OFFSET_SAVINGS_MESSAGE } from '@/lib/collection-rules';
+import { calculateOffsetAmounts } from '@/lib/unclaimed-calculations';
 
 const graph = new GraphProvider();
 const COLLECTION_TYPE = createGraphType('cashCollections', '_id')
@@ -65,6 +68,129 @@ async function createOffsetNotification(collection, loan, user_id) {
     }
 }
 
+async function validateOffsetSavingsBeforeSave(rows) {
+    const candidates = (rows || []).filter(row =>
+        row &&
+        row.status !== 'totals' &&
+        isOffsetTransaction(row)
+    );
+
+    if (candidates.length === 0) {
+        return [];
+    }
+
+    const loanIds = [
+        ...new Set(
+            candidates
+                .map(row => row.loanId)
+                .filter(Boolean)
+        )
+    ];
+
+    const loans = loanIds.length > 0
+        ? await graph.query(
+            queryQl(
+                createGraphType(
+                    'loans',
+                    '_id mcbu csf status loanBalance'
+                )('offset_savings_loans'),
+                {
+                    where: {
+                        _id: {
+                            _in: loanIds
+                        }
+                    }
+                }
+            )
+        ).then(result => {
+            if (
+                result.errors?.length ||
+                !Array.isArray(
+                    result.data?.offset_savings_loans
+                )
+            ) {
+                throw new Error(
+                    'Unable to verify offset savings balances.'
+                );
+            }
+
+            return result.data.offset_savings_loans;
+        })
+        : [];
+
+    const loanById = new Map(
+        loans.map(loan => [loan._id, loan])
+    );
+
+    const violations = [];
+
+    for (const row of candidates) {
+        const loan = loanById.get(row.loanId);
+
+        const name =
+            row.fullName ||
+            row.name ||
+            'Client';
+
+        if (!loan) {
+            violations.push({
+                code: 'OFFSET_LOAN_NOT_FOUND',
+                loanId: row.loanId,
+                clientId: row.clientId,
+                name,
+                message:
+                    `${name}: Unable to verify the client loan. Please refresh the page.`
+            });
+
+            continue;
+        }
+
+        if (
+            hasInvalidOffsetSavings(row, loan) ||
+            hasInvalidOffsetSavings(row) ||
+            (
+                row.prevData &&
+                hasInvalidOffsetSavings(row, row.prevData)
+            )
+        ) {
+            violations.push({
+                code: 'OFFSET_NEGATIVE_SAVINGS',
+                loanId: row.loanId,
+                clientId: row.clientId,
+                name,
+                message:
+                    `${name}: ${NEGATIVE_OFFSET_SAVINGS_MESSAGE}`
+            });
+
+            continue;
+        }
+
+        const remark = typeof row.remarks === 'string'
+            ? row.remarks
+            : row.remarks?.value;
+
+        if (remark === 'offset-unclaimed') {
+            const amounts = calculateOffsetAmounts(row);
+
+            if (
+                !Number.isFinite(amounts.unclaimedAmount) ||
+                amounts.unclaimedAmount <= 0
+            ) {
+                violations.push({
+                    code: 'OFFSET_UNCLAIMED_NO_SURPLUS',
+                    loanId: row.loanId,
+                    clientId: row.clientId,
+                    name,
+                    message:
+                        `${name}: Offset - Unclaimed Amount requires a positive unclaimed balance.`
+                });
+            }
+        }
+    }
+
+    return violations;
+}
+
 async function save(req, res) {
     const user_id = req?.auth?.sub;
     let response = {};
@@ -73,6 +199,38 @@ async function save(req, res) {
     const currentDate = data.currentDate;
     const currentTime = data.currentTime;
     data.collection = JSON.parse(data.collection);
+
+    try {
+        const offsetViolations =
+            await validateOffsetSavingsBeforeSave(
+                data.collection
+            );
+
+        if (offsetViolations.length > 0) {
+            return res.status(400).json({
+                success: false,
+                error: true,
+                message: offsetViolations
+                    .map(item => item.message)
+                    .join('\n'),
+                violations: offsetViolations
+            });
+        }
+    } catch (error) {
+        logger.error({
+            user_id,
+            page: 'Cash Collection Offset Validation',
+            message: error.message,
+            stack: error.stack
+        });
+
+        return res.status(500).json({
+            success: false,
+            error: true,
+            message:
+                'Unable to verify offset savings balances. Please try again.'
+        });
+    }
     const overallTotalNetCollection = data.overallTotalNetCollection || 0;
     const isNotificationEnabledFlag = await isNotificationEnabled();
 
@@ -82,7 +240,7 @@ async function save(req, res) {
         let existCC = [];
         let newCC = [];
         // let prevCommpleted = [];
-        
+
         logger.debug({user_id, page: `Saving Cash Collection - Group ID: ${data.collection[0]?.groupId}`});
         const promiseData = data.collection.map(async cc => {
             if (cc.status !== "totals") {
@@ -90,7 +248,7 @@ async function save(req, res) {
                 let collection = JSON.parse(JSON.stringify(cc))
                 delete collection.reverted;
 
-                // get loan snapshot 
+                // get loan snapshot
                 let [loan] = await graph.query(queryQl(LOAN_TYPE('loans'), { where: { _id: { _eq: collection.loanId } } })).then(res => res.data.loans);
                 const loan_history = {
                     loan_id: loan._id,
@@ -141,7 +299,7 @@ async function save(req, res) {
                     if (collection.occurence == 'daily') {
                         collection.noOfPayments = 60;
                         // if (collection.mcbu % 600 !== 0 && collection.remarks?.value == 'reloaner-cont'
-                        //     && !collection.mcbuWithdrawalFlag && collection.mcbuWithdrawal == 0 
+                        //     && !collection.mcbuWithdrawalFlag && collection.mcbuWithdrawal == 0
                         //     && collection.fullPaymentDate == currentDate) {
                         //     const remainder = collection.mcbu % 600;
                         //     collection.mcbu += (600 - remainder);
@@ -154,8 +312,8 @@ async function save(req, res) {
                         collection.noOfPayments = 24;
                     }
                 }
-                
-                // possible issue with completed and null loan and reloan fullpayment date 
+
+                // possible issue with completed and null loan and reloan fullpayment date
                 if (collection.status === 'completed' || (collection.status == 'pending' && collection.loanCycle > 1) || collection.status === 'closed') {
                     collection.fullPaymentDate = (collection.fullPaymentDate || collection.fullPaymentDate == "") ? collection.fullPaymentDate : currentDate;
                 }
@@ -191,7 +349,7 @@ async function save(req, res) {
                     await fixCashCollectionReference(collection);
                     newCC.push(collection);
                 }
-                
+
                 if (collection.status !== "tomorrow" && collection.status !== "pending" && !collection.draft) {
                     await updateLoan(user_id, mutationQl, collection, currentDate)
                     await updateClient(user_id, mutationQl, collection);
@@ -270,7 +428,7 @@ function cleanUpCollection(c) {
     const fields = CASH_COLLECTIONS_FIELDS.split('\n').map(f => f.trim()).filter(f => !!f);
 
     const allow_fields = Object.keys(c).filter(c => fields.includes(c));
-    
+
     // console.log(allow_fields);
     const cc = allow_fields.reduce((g, f) => ({
         ... g,
@@ -343,7 +501,7 @@ async function updateLoan(user_id, mutationQL, collection, currentDate) {
             loan.maturedPD = true;
             loan.maturedPDDate = currentDate;
         }
-        
+
         loan.amountRelease = collection.amountRelease;
         loan.noOfPayments = collection.noOfPayments !== '-' ? collection.noOfPayments : 0;
         loan.status = collection.status;
@@ -390,7 +548,7 @@ async function updateLoan(user_id, mutationQL, collection, currentDate) {
         if (collection.hasOwnProperty('mcbuInterest')) {
             loan.mcbuInterest = loan.mcbuInterest ? loan.mcbuInterest + collection.mcbuInterest : collection.mcbuInterest !== '-' ? collection.mcbuInterest : 0;
         }
-        
+
         if (collection.remarks && collection.remarks.value === "past due") {
             loan.noPastDue = loan.noPastDue ? loan.noPastDue + 1 : 1;
         } else {
@@ -411,7 +569,7 @@ async function updateLoan(user_id, mutationQL, collection, currentDate) {
         delete loan.loanOfficer;
         delete loan.loanReleaseStr;
         delete loan.reverted;
-        
+
         if (collection.mispayment) {
             loan.mispayment = loan.mispayment + 1;
         }
@@ -428,12 +586,12 @@ async function updateLoan(user_id, mutationQL, collection, currentDate) {
             if (collection.status === 'tomorrow') {
                 loan.status = 'active';
             }
-            
+
             loan.activeLoan = 0;
-            if (!loan.fullPaymentDate) {    
+            if (!loan.fullPaymentDate) {
                 loan.fullPaymentDate = collection.fullPaymentDate;
             }
-            
+
             loan.amountRelease = 0;
             // pastDue is always cleared (incl. Offset - Matured PD); only the past-due counter is kept for that remark
             loan.pastDue = 0;
@@ -476,12 +634,12 @@ async function updateLoanMcbuWithdrawal(user_id, mutationQL, collection) {
     if (loan.length > 0) {
         loan = loan[0];
         delete loan.groupStatus;
-        
+
         delete loan.groupCashCollections;
         delete loan.loanOfficer;
         delete loan.loanReleaseStr;
         delete loan.reverted;
-        
+
         loan.mcbu = collection.mcbu;
         loan.mcbuWithdrawal = collection.mcbuWithdrawal;
 
@@ -561,7 +719,7 @@ async function updateClient(user_id, mutationQl, loan) {
                 }
             })
         )
-        
+
         if (loan.remarks && loan.remarks.value?.startsWith('offset')) {
             // await updateLoanClose(mutationQl, loan, currentDate);
             await updateGroup(user_id, mutationQl, loan);
@@ -583,7 +741,7 @@ async function updateLoanClose(user_id, mutationQl, loanData, currentDate) {
         loan.closedDate = currentDate;
         loan.dateModified = currentDate;
         loan.fullPaymentDate = currentDate;
-        
+
         delete loan._id;
         logger.debug({page: `Saving Cash Collection - Updating Loan Close`, data: loan});
 
