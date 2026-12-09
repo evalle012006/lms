@@ -28,6 +28,10 @@ const formatTransactionCodes = (codes) => {
   return uniqueCodes.join(" / ");
 };
 
+// Other Payments codes that have their own Cashbook column; every other
+// Other Payments code (e.g. 078 Burial Assistance) counts as Other Payment.
+const DEDICATED_PAYMENT_CODES = ["012", "023", "024", "025", "026", "036", "045"];
+
 const emptyRow = (day) => ({
   day,
 
@@ -543,17 +547,7 @@ export default function useCashbookRows({
         // =========================================================
         if (
             category === "other payments" &&
-            [
-                "010",
-                "013",
-                "014",
-                "015",
-                "034",
-                "037",
-                "038",
-                "050",
-                "051",
-            ].includes(code)
+            !DEDICATED_PAYMENT_CODES.includes(code)
         ) {
             otherPaymentsTotal += amount;
         }
@@ -575,7 +569,7 @@ export default function useCashbookRows({
         // =========================================================
         if (
             category === "other payments" &&
-                (code === "023" || code === "024")
+                (code === "023" || code === "024" || code === "025")
         )   {
             cbhbDisbursementTotal += amount;
         }
