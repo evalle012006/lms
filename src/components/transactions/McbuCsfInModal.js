@@ -6,6 +6,7 @@ import moment from 'moment';
 
 import { fetchWrapper } from '@/lib/fetch-wrapper';
 import { getApiBaseUrl } from '@/lib/constants';
+import { isDcsSupervisor, isBranchInDcsScope } from '@/lib/dcs-access';
 
 const inputClass =
     'w-full px-3 py-2 border border-gray-300 rounded-md text-sm ' +
@@ -32,6 +33,11 @@ export default function McbuCsfInModal({
 }) {
     const isBranchManager =
         Number(currentUser?.role?.rep) === 3;
+
+    // Supervisors (AM / RM / OD) only see branches in their own area / region / division.
+    const branchOptions = isDcsSupervisor(currentUser)
+        ? branchList.filter(branch => isBranchInDcsScope(currentUser, branch))
+        : branchList;
 
     const today = moment(currentDate || undefined)
         .format('YYYY-MM-DD');
@@ -234,6 +240,7 @@ export default function McbuCsfInModal({
 
             try {
                 const params = new URLSearchParams({
+                    mode: 'view_by_group',
                     branchId: form.branchId,
                     loId: form.loId,
                     groupId: form.groupId
@@ -255,7 +262,16 @@ export default function McbuCsfInModal({
                     );
                 }
 
-                setClients(rows);
+                // mirror the server check: client must belong to the selected branch and LO
+                const eligible = rows.filter(c =>
+                    c.branchId === form.branchId &&
+                    c.loId === form.loId
+                );
+
+                setClients(eligible.map(c => ({
+                    ...c,
+                    slotNo: c.slotNo ?? c.loans?.[0]?.slotNo ?? null
+                })));
 
             } catch (err) {
                 if (!cancelled) {
@@ -359,11 +375,27 @@ export default function McbuCsfInModal({
         const search = clientSearch.trim().toLowerCase();
 
         return (
-            client._id === form.clientId ||
             getClientName(client).toLowerCase().includes(search) ||
             String(client.slotNo ?? '').includes(search)
         );
     });
+
+    const handleClientSearch = (value) => {
+        setClientSearch(value);
+
+        const term = value.trim().toLowerCase();
+        const selected = clients.find(c => c._id === form.clientId);
+
+        // drop a stale selection that no longer matches the search
+        if (
+            selected &&
+            term &&
+            !getClientName(selected).toLowerCase().includes(term) &&
+            !String(selected.slotNo ?? '').includes(term)
+        ) {
+            setForm(prev => ({ ...prev, clientId: '' }));
+        }
+    };
 
     // =====================================================
     // AUTOMATIC TOTAL
@@ -585,7 +617,7 @@ export default function McbuCsfInModal({
                                                 Select Branch
                                             </option>
 
-                                            {branchList.map(branch => (
+                                            {branchOptions.map(branch => (
                                                 <option
                                                     key={branch._id}
                                                     value={branch._id}
@@ -692,7 +724,7 @@ export default function McbuCsfInModal({
                                     disabled={!form.groupId}
                                     value={clientSearch}
                                     onChange={e =>
-                                        setClientSearch(e.target.value)
+                                        handleClientSearch(e.target.value)
                                     }
                                     className={`${inputClass} mb-2`}
                                 />
@@ -715,7 +747,9 @@ export default function McbuCsfInModal({
                                     <option value="">
                                         {loadingClients
                                             ? 'Loading clients...'
-                                            : 'Select Client'}
+                                            : clientSearch.trim()
+                                                ? `Select Client (${filteredClients.length} match${filteredClients.length === 1 ? '' : 'es'})`
+                                                : 'Select Client'}
                                     </option>
 
                                     {filteredClients.map(client => (
