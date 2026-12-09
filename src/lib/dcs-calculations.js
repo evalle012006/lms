@@ -66,6 +66,7 @@ const CASHBOOK_RECEIPT_FIELDS = [
   "receiptFundTransfer",
   "otherIncome",
   "otherReceipts",
+  "mcbuInterest",
   "bankWithdrawal",
 ];
 

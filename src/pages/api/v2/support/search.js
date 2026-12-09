@@ -18,9 +18,11 @@ async function search(req, res) {
     const q = String(req.query.q ?? '').trim();
     if (q.length < 3) return res.status(200).json({ success: false, message: 'Type at least 3 characters.' });
 
-    const like = `%${q.replace(/[%_]/g, '')}%`;
+    // words in any order ("Corona Joselyn" finds "Corona, Joselyn"); an id is looked up directly. Fewer OR branches also keep the trigram indexes (migration 020) usable.
+    const tokens = q.split(/[\s,]+/).map((t) => t.replace(/[%_]/g, '')).filter((t) => t.length > 1).slice(0, 5);
+    const nameWhere = { _and: tokens.map((t) => ({ fullName: { _ilike: `%${t}%` } })) };
     const clients = await graph.query(queryQl(CLIENT_TYPE, {
-        where: { _or: [{ _id: { _eq: q } }, { fullName: { _ilike: like } }, { firstName: { _ilike: like } }, { lastName: { _ilike: like } }] },
+        where: /^[\w-]{16,}$/.test(q) ? { _or: [{ _id: { _eq: q } }, nameWhere] } : nameWhere,
         order_by: [{ fullName: 'asc' }], limit: 20,
     })).then((r) => r.data?.clients ?? []);
 

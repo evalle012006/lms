@@ -862,7 +862,6 @@ const Cashbook = ({
 
                     <td className="cb-special">{money(row.otherIncome)}</td>
 
-                    <td className="cb-special">{money(row.otherReceipts)}</td>
                     <td className="cb-special">{money(Number(row.otherReceipts || 0) + Number(row.mcbuInterest || 0))}</td>
 
                     <td className="cb-bank">{money(row.bankWithdrawal)}</td>

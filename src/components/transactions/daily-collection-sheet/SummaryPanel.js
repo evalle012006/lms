@@ -427,6 +427,8 @@ const SummaryPanel = ({
             </div>
         );
 
+    const mcbuInterestReceipt = dcsTotals ? Number(dcsTotals.mcbuInterest) || 0 : 0;
+
     const amounts = {
         rcptMcbu: dcsTotals ? Number(dcsTotals.mcbuActual) || 0 : d.rcptMcbu,
         rcptCsf: dcsTotals ? Number(dcsTotals.csfCollection) || 0 : Number(d.rcptCsf) || 0,
@@ -445,12 +447,11 @@ const SummaryPanel = ({
         rcptOtherIncome: Number(d.rcptOtherIncome || 0) + otherIncomeReceipts + staffLoanInterest,
         rcptOtherIncomeCsf: d.rcptOtherIncomeCsf,
         rcptOtherReceiptsPicture: otherIncomePicture,
-        rcptOtherReceiptsGl: Number(d.rcptOtherReceiptsGl || 0) + otherReceiptsCollections,
-        // Display only: MCBU Interest is shown here but is NOT added to Total Receipts / closing balance.
+        // MCBU Interest is part of Other Receipts and is included in Total Receipts / closing balance (screen only).
         rcptOtherReceiptsGl:
             Number(d.rcptOtherReceiptsGl || 0) +
             otherReceiptsCollections +
-            (dcsTotals ? Number(dcsTotals.mcbuInterest) || 0 : 0),
+            mcbuInterestReceipt,
         rcptFundTransferIn: Number(d.rcptFundTransferIn) || 0,
         rcptBankWithdrawal: Number(d.rcptBankWithdrawal || 0) + otherIncomeBankWithdrawal,
         payLoanRelease: d.payLoanRelease,
@@ -520,6 +521,7 @@ const SummaryPanel = ({
             staffLoanCollection +
             staffLoanInterest +
             otherReceiptsCollections +
+            mcbuInterestReceipt +
             (amounts.rcptOtherIncomePassbook - Number(d.rcptOtherIncomePassbook || 0)) +
             (otherIncomePicture - Number(d.rcptOtherReceiptsPicture || 0))
     );

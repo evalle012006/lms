@@ -28,14 +28,14 @@ const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
 export function detectConcern(text) {
     const t = String(text ?? '').toLowerCase();
-    if (/revert\s*offset|offset/.test(t)) return 'revert-offset';
     if (/(not|can'?t|cannot|unable|hindi).{0,20}lock|denomination|\bno lock/.test(t)) return 'lock';
     if (/beginning\s*balance|management\s*expense|\bee\s*\/?\s*er\b|wtax|\bdcs\b/.test(t)) return 'branch-money';
-    if (/mcbu\s*interest/.test(t)) return 'mcbu-interest';
-    if (/loan\s*release|nawala.{0,25}(account|client)|account.{0,20}nawala/.test(t)) return 'missing-record';
+    if (/mcbu\s*interest/.test(t)) return 'mcbu-interest'; // before "offset": "MCBU interest ran for an offset client" is an interest problem
+    if (/revert\s*offset|offset/.test(t)) return 'revert-offset';
     if (/csf\s*(adjust|adj)|adjust.{0,15}csf/.test(t)) return 'csf-adjust';
     if (/csf\s*in|csf\s*turn(ed)?\s*off/.test(t)) return 'csf-in';
     if (/mcbu/.test(t)) return 'mcbu';
+    if (/loan\s*release|(na\s*wla|nawala|undisplayed|not display|missing|hindi\s*(po\s*)?(nakikita|lumalabas)).{0,40}(account|client|pangalan|name|loan|release)|(account|pangalan).{0,20}nawala/.test(t)) return 'missing-record';
     if (/loan\s*balance/.test(t)) return 'loan-balance';
     return 'other';
 }
@@ -66,6 +66,7 @@ export function normBranchCode(s) {
     return d ? 'B' + d.padStart(3, '0') : '';
 }
 
+const RIGHT = '✅✔✓☑'; const WRONG = '❌✗×✘'; const MARK = `[${RIGHT}${WRONG}]`;
 const NUM = '(\\d[\\d,]*(?:\\.\\d+)?)';
 const labelOf = (line) => (/loan\s*bal/i.test(line) ? 'loanBalance' : /mcbu\s*interest/i.test(line) ? 'mcbuInterest' : /mcbu/i.test(line) ? 'mcbu' : null);
 const KEYWORDS = /^(good|thank|lms|manual|mcbu|loan|csf|name|group|slot|sl\b|lo\s?\d|l\d)/i;
@@ -75,10 +76,10 @@ function readValues(lines, startLabel) {
     const out = {}; let label = startLabel;
     for (const line of lines) {
         label = labelOf(line) ?? label;
-        for (const m of line.matchAll(new RegExp(NUM + '\\s*([✅❌])', 'g'))) {
+        for (const m of line.matchAll(new RegExp(NUM + '\\s*(' + MARK + ')', 'g'))) {
             if (!label) continue;
             const v = Number(m[1].replace(/,/g, ''));
-            (out[label] ||= {})[m[2] === '✅' ? 'right' : 'wrong'] = v;
+            (out[label] ||= {})[RIGHT.includes(m[2]) ? 'right' : 'wrong'] = v;
         }
     }
     return out;
@@ -96,6 +97,8 @@ export function parseReports(text) {
     const months = 'january|february|march|april|may|june|july|august|september|october|november|december';
     const md = raw.match(new RegExp('\\b(' + months + ')\\s+(\\d{1,2}),?\\s+(\\d{4})', 'i'));
     if (md && !head.date) head.date = `${md[3]}-${String(months.split('|').indexOf(md[1].toLowerCase()) + 1).padStart(2, '0')}-${md[2].padStart(2, '0')}`;
+    const dated = raw.match(/dated\s+(\d{1,2})[-\/](\d{1,2})[-\/](\d{2,4})/i); // "MCBU ADJUSTMENT DATED 12-07-26" = the day of the problem (month-day-year)
+    if (dated) head.date = `${dated[3].length === 2 ? '20' + dated[3] : dated[3]}-${dated[1].padStart(2, '0')}-${dated[2].padStart(2, '0')}`;
     const sig = raw.match(/\n\s*([A-Za-z][A-Za-z .'-]{2,40})\s*\n\s*(?:acting\s+)?(?:branch manager|area manager|aam|bm|am)\b/i);
     const reportedBy = sig ? sig[1].trim() : '';
 
@@ -109,17 +112,17 @@ export function parseReports(text) {
         const gM = line.match(/^(?:group(?:\s*name)?\s*[:\-]?\s*)(.+)$/i) || line.match(/^(.+?)\s+group$/i);
         if (gM && !/^(mcbu|loan)/i.test(line)) { group = gM[1].trim(); cur = null; continue; }
         const sM = line.match(/^(?:slot|sl|#)\s*(?:#|no\.?)?\s*[:#-]?\s*(\d{1,3})\b[\s:.-]*(.*)$/i);
-        if (sM) { startItem(); cur.slot = sM[1]; const rest = sM[2].trim(); if (rest && !labelOf(rest) && !/[✅❌]/.test(rest)) cur.client = rest; else if (rest) cur.lines.push(rest); continue; }
+        if (sM) { startItem(); cur.slot = sM[1]; const rest = sM[2].trim(); if (rest && !labelOf(rest) && !/[✅❌✔✓☑✗×✘]/.test(rest)) cur.client = rest; else if (rest) cur.lines.push(rest); continue; }
         const nM = line.match(/^(?:name(?:\s*client)?|client)\s*[:\-]\s*(.+)$/i);
         if (nM) { if (cur && !cur.client) cur.client = nM[1].trim(); else pendingClient = nM[1].trim(); continue; }
         if (cur) {
             // bare line = group name before the slot, or the client's name after it
-            const bare = !labelOf(line) && !KEYWORDS.test(line) && !/[\d✅❌]/.test(line) && /^[A-Za-z][A-Za-z ,.'-]{2,50}$/.test(line);
+            const bare = !labelOf(line) && !KEYWORDS.test(line) && !/[\d✅❌✔✓☑✗×✘]/.test(line) && /^[A-Za-z][A-Za-z ,.'-]{2,50}$/.test(line);
             if (cur.client && bare) { group = line; cur = null; continue; } // a new group name after a finished client
-            if (!cur.client && !labelOf(line) && !KEYWORDS.test(line) && !/[\d✅❌]/.test(line) && /^[A-Za-z][A-Za-z ,.'-]{2,50}$/.test(line)) { cur.client = line; continue; }
+            if (!cur.client && !labelOf(line) && !KEYWORDS.test(line) && !/[\d✅❌✔✓☑✗×✘]/.test(line) && /^[A-Za-z][A-Za-z ,.'-]{2,50}$/.test(line)) { cur.client = line; continue; }
             cur.lines.push(line); continue;
         }
-        if (!items.length && !/^(b\s?\d)/i.test(line) && !labelOf(line) && !/[\d✅❌]/.test(line) && !/concern/i.test(line) && !KEYWORDS.test(line) && /^[A-Za-z][A-Za-z ]{2,30}$/.test(line) && lo) { group = line; continue; }
+        if (!items.length && !/^(b\s?\d)/i.test(line) && !labelOf(line) && !/[\d✅❌✔✓☑✗×✘]/.test(line) && !/concern/i.test(line) && !KEYWORDS.test(line) && /^[A-Za-z][A-Za-z ]{2,30}$/.test(line) && lo) { group = line; continue; }
         if (!items.length) headerLines.push(line);
     }
     const fromHeader = readValues(headerLines, labelOf(raw.match(/concern[^\n]*/i)?.[0] ?? ''));

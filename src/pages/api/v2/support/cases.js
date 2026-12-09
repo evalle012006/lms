@@ -24,6 +24,7 @@ const LOAN_TYPE = createGraphType('loans', '_id clientId fullName loanCycle stat
 
 const STATUSES = ['open', 'done', 'not-handled'];
 const esc = (s) => String(s ?? '').replace(/[%_]/g, '');
+const nameTokens = (n) => String(n ?? '').split(/[\s,]+/).map(esc).filter((t) => t.length > 1).slice(0, 5);
 const str = (v, n = 200) => (v == null || v === '' ? null : String(v).slice(0, n));
 
 export default apiHandler({ get: read, post: write });
@@ -46,7 +47,7 @@ async function read(req, res) {
 
         const where = { branchId: { _eq: branch._id } };
         if (q.slot) where.slotNo = { _eq: Number(q.slot) };
-        if (q.client) where.fullName = { _ilike: `%${esc(q.client).split(' ').join('%')}%` };
+        if (q.client) where._and = nameTokens(q.client).map((t) => ({ fullName: { _ilike: `%${t}%` } })); // order and commas do not matter: "Corona, Joselyn" = "Joselyn Corona"
         if (q.group) where.groupName = { _ilike: `%${esc(q.group)}%` };
         let loName = null;
         if (q.lo) {

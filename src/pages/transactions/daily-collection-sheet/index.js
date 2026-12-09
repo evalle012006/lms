@@ -252,16 +252,6 @@ const DailyCollectionSheet = () => {
     passbookFee >= 0 &&
     pictureFee >= 0;
 
-  const transactionSettings = useSelector((state) => state.transactionsSettings?.data);
-  const passbookFee = Number(transactionSettings?.otherPassbookFee ?? NaN);
-  const pictureFee = Number(transactionSettings?.otherPictureFee ?? NaN);
-
-  const feesReady =
-    Number.isFinite(passbookFee) &&
-    Number.isFinite(pictureFee) &&
-    passbookFee >= 0 &&
-    pictureFee >= 0;
-
   const currentUserId = currentUser?._id;
   const designatedBranchId = currentUser?.designatedBranchId;
   const currentBranchId = currentBranch?._id;
