@@ -20,6 +20,7 @@ import {
     maturedPdNetPosition,
     hasNegativeSavings
 } from '@/lib/collection-rules';
+import { mergeReloanRows } from '@/lib/reloan-rows';
 import { containsAnyLetters, formatPricePhp, hasValidGroupLeader, isValidCoMaker, normalizeCoMaker, displayCoMaker, safeNumber, UppercaseFirstLetter, isCoMakerSlotValid } from '@/lib/utils';
 import { ArrowPathIcon, ClockIcon, CurrencyDollarIcon, ExclamationTriangleIcon, ReceiptPercentIcon } from '@heroicons/react/24/outline';
 import { Info } from 'lucide-react';
@@ -1634,6 +1635,8 @@ const CashCollectionDetailsPage = () => {
                 }
             });
 
+            // reloaner with the new loan already listed: one row (the new loan), previous closed loan row dropped
+            cashCollection = mergeReloanRows(cashCollection);
             const hasGroupLeader = hasValidGroupLeader(cashCollection);
             setHasGroupLeader(hasGroupLeader);
             // totals

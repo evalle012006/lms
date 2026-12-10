@@ -230,7 +230,8 @@ export default function McbuCsfInModal({
             !isOpen ||
             !form.branchId ||
             !form.loId ||
-            !form.groupId
+            !form.groupId ||
+            !form.entryDate
         ) return;
 
         let cancelled = false;
@@ -240,7 +241,8 @@ export default function McbuCsfInModal({
 
             try {
                 const params = new URLSearchParams({
-                    mode: 'view_by_group',
+                    mode: 'view_offset_unclaimed_by_date',
+                    date: form.entryDate,
                     branchId: form.branchId,
                     loId: form.loId,
                     groupId: form.groupId
@@ -262,16 +264,7 @@ export default function McbuCsfInModal({
                     );
                 }
 
-                // mirror the server check: client must belong to the selected branch and LO
-                const eligible = rows.filter(c =>
-                    c.branchId === form.branchId &&
-                    c.loId === form.loId
-                );
-
-                setClients(eligible.map(c => ({
-                    ...c,
-                    slotNo: c.slotNo ?? c.loans?.[0]?.slotNo ?? null
-                })));
+                setClients(rows);
 
             } catch (err) {
                 if (!cancelled) {
@@ -294,7 +287,8 @@ export default function McbuCsfInModal({
         isOpen,
         form.branchId,
         form.loId,
-        form.groupId
+        form.groupId,
+        form.entryDate
     ]);
 
     // =====================================================
@@ -330,6 +324,20 @@ export default function McbuCsfInModal({
                 ...prev,
                 loId: value,
                 groupId: '',
+                clientId: ''
+            }));
+
+            return;
+        }
+
+        if (field === 'entryDate') {
+            // the client list depends on the offset date
+            setClients([]);
+            setClientSearch('');
+
+            setForm(prev => ({
+                ...prev,
+                entryDate: value,
                 clientId: ''
             }));
 
@@ -747,6 +755,8 @@ export default function McbuCsfInModal({
                                     <option value="">
                                         {loadingClients
                                             ? 'Loading clients...'
+                                            : clients.length === 0
+                                                ? 'No offset clients with unclaimed balance on this date'
                                             : clientSearch.trim()
                                                 ? `Select Client (${filteredClients.length} match${filteredClients.length === 1 ? '' : 'es'})`
                                                 : 'Select Client'}

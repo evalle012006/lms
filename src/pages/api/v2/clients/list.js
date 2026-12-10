@@ -23,6 +23,10 @@ loans (where: { status: { _eq: "active" } }, order_by: [{ insertedDateTime: desc
 }
 `;
 
+const OFFSET_COLLECTION_TYPE = createGraphType('cashCollections', `
+    _id clientId fullName slotNo dateAdded branchId groupId loId mcbuReturnAmt csfReturnAmt paymentCollection
+`)('cashCollections');
+
 const SPECIFIC_LOAN_FIELDS = `
     _id clientId branchId groupId loId loanCycle status slotNo coMaker coMakerId
 `;
@@ -46,13 +50,44 @@ export default apiHandler({
 
 async function list(req, res) {
 
-    const {mode = null, groupId = null, branchId = null, loId = null, status = null, branchCodes = null, currentDate = null} = req.query;
+    const {mode = null, groupId = null, branchId = null, loId = null, status = null, branchCodes = null, currentDate = null, date = null} = req.query;
 
     let statusCode = 200;
     let response = {};
     let clients;
 
-    if (mode === 'view_offset' && status === 'offset') {
+    if (mode === 'view_offset_unclaimed_by_date') {
+        // Clients who offset on `date` with an unclaimed (extra MCBU / CSF) balance.
+        // Offset clients have groupId / loId nulled, so read the offset cash collections instead.
+        if (!date || !branchId || !loId || !groupId) {
+            return res.status(400).json({ success: false, message: 'date, branchId, loId and groupId are required.' });
+        }
+
+        const collections = await graph.query(
+            queryQl(OFFSET_COLLECTION_TYPE, {
+                where: {
+                    dateAdded: { _eq: date },
+                    branchId: { _eq: branchId },
+                    groupId: { _eq: groupId },
+                    loId: { _eq: loId },
+                    draft: { _neq: true },
+                    remarks: { _contains: { value: 'offset-unclaimed' } },
+                },
+                order_by: [{ slotNo: 'asc' }]
+            })
+        ).then(r => r.data.cashCollections);
+
+        const seen = new Set();
+        clients = collections
+            .filter(cc => cc.clientId && !seen.has(cc.clientId) && seen.add(cc.clientId))
+            .map(cc => ({
+                _id: cc.clientId,
+                fullName: cc.fullName,
+                slotNo: cc.slotNo,
+                dateOfOffset: cc.dateAdded,
+            }));
+
+    } else if (mode === 'view_offset' && status === 'offset') {
         const where = {
             status: { _eq: status },
             branchId: { _eq: branchId ?? '' },
