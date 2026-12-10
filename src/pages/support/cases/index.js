@@ -45,30 +45,47 @@ export default function CasesPage() {
     const [items, setItems] = useState(null); // several clients in one report: [{ lo, group, slot, client, concern, targets, note, done }]
     const [itemIdx, setItemIdx] = useState(null);
     const [targets, setTargets] = useState(null);
+    const [groupRows, setGroupRows] = useState(null); // result of "check the whole group"
+    const [read, setRead] = useState(false); // the report was read and the boxes filled
 
     useEffect(() => { if (user && !canUseSupportEditor(user)) router.replace('/'); }, [user, router]);
     const loadRecent = async () => { try { const r = await fetchWrapper.get(api('cases') + '?list=open'); if (r.success) setRecent(r.cases); } catch (e) { /* list is optional */ } };
     useEffect(() => { loadRecent(); }, []);
     const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
 
-    async function readReport() {
-        setBusy(true); setError(null);
+    async function readReport(text = report) {
+        if (!String(text).trim()) return;
+        setBusy(true); setError(null); setRead(false);
         try {
-            const r = await fetchWrapper.get(api('cases') + '?parse=' + encodeURIComponent(report));
+            const r = await fetchWrapper.get(api('cases') + '?parse=' + encodeURIComponent(text));
             if (!r.success) return;
             const p = r.report;
-            const head = { branchCode: p.branchCode, date: p.date || today(), reportedBy: p.reportedBy, concern: p.concern };
             setItems(p.items.map((it) => ({ ...it, done: false })));
-            const first = p.items[0] ?? {};
-            setF((prev) => ({ ...prev, ...Object.fromEntries(Object.entries({ ...head, lo: first.lo, group: first.group, slot: first.slot, client: first.client, concern: first.concern || head.concern }).filter(([, v]) => v)) }));
-            setTargets(first.targets ?? null); setItemIdx(p.items.length ? 0 : null);
+            const first = p.items[0];
+            if (first) applyItem(first, p);
+            setItemIdx(p.items.length ? 0 : null); setRead(true); setGroupRows(null);
         } finally { setBusy(false); }
     }
     // several clients in one report: work on one at a time, the others stay in the list
-    function pickItem(i) {
-        const it = items[i];
-        setItemIdx(i); setTargets(it.targets ?? null); setError(null);
-        setF((prev) => ({ ...prev, lo: it.lo, group: it.group, slot: it.slot, client: it.client, concern: it.concern || prev.concern }));
+    // every item carries its own branch / date / reporter (several reports can be pasted together)
+    function applyItem(it, fallback = {}) {
+        setTargets(it.targets ?? null); setGroupRows(null);
+        setF((prev) => ({ ...prev, branchCode: it.branchCode || fallback.branchCode || prev.branchCode, date: it.date || fallback.date || today(), reportedBy: it.reportedBy || fallback.reportedBy || '',
+            lo: it.lo || '', group: it.group || '', slot: it.slot || '', client: it.client || '', concern: it.concern || prev.concern }));
+    }
+    function pickItem(i) { setItemIdx(i); setError(null); applyItem(items[i]); }
+    async function checkGroup() {
+        setBusy(true); setError(null); setGroupRows(null);
+        try {
+            const qs = new URLSearchParams({ groupcheck: '1', branchCode: normBranchCode(f.branchCode), lo: f.lo, group: f.group, date: f.date });
+            const r = await fetchWrapper.get(api('cases') + '?' + qs.toString());
+            if (!r.success) setError(r.message); else setGroupRows(r);
+        } finally { setBusy(false); }
+    }
+    // a row from the group check becomes the client to fix
+    function fixRow(row) {
+        setF((p) => ({ ...p, slot: String(row.slotNo ?? ''), client: row.fullName }));
+        choose({ _id: row.loanId, clientId: row.clientId, groupId: row.groupId, fullName: row.fullName, groupName: row.groupName, slotNo: row.slotNo }, { slot: String(row.slotNo ?? ''), client: row.fullName });
     }
 
     async function find() {
@@ -83,10 +100,10 @@ export default function CasesPage() {
     }
 
     // the case is opened when a client is chosen (so every edit has a reference)
-    async function choose(l) {
+    async function choose(l, over = {}) {
         setBusy(true); setError(null);
         try {
-            const r = await fetchWrapper.post(api('cases'), { ...f, branchCode: normBranchCode(f.branchCode), reportText: report, clientId: l.clientId, loanId: l._id, branchName: '' });
+            const r = await fetchWrapper.post(api('cases'), { ...f, ...over, branchCode: normBranchCode(f.branchCode), reportText: report, clientId: l.clientId, loanId: l._id, branchName: '' });
             if (!r.success) { setError(r.message || 'Could not open the case.'); return; }
             setCaseId(r.caseId); setLoan(l); setStep('fix');
         } finally { setBusy(false); }
@@ -106,7 +123,7 @@ export default function CasesPage() {
             const next = items.map((it, i) => (i === itemIdx && finished === true ? { ...it, done: true } : it));
             setItems(next);
             const nx = next.findIndex((it) => !it.done);
-            if (nx >= 0) { const it = next[nx]; setItemIdx(nx); setTargets(it.targets ?? null); setF((p) => ({ ...p, lo: it.lo, group: it.group, slot: it.slot, client: it.client, concern: it.concern || p.concern })); return; }
+            if (nx >= 0) { setItemIdx(nx); applyItem(next[nx]); return; }
         }
         setItems(null); setItemIdx(null); setTargets(null); setReport(''); setF(EMPTY());
     };
@@ -121,11 +138,19 @@ export default function CasesPage() {
                 {step === 'enter' && (
                     <div className="mt-4 space-y-4">
                         <div className="rounded-lg border border-gray-200 bg-white p-4">
-                            <label className="block text-sm font-medium text-gray-800">1. Paste the report here (optional)
-                                <textarea value={report} onChange={(e) => setReport(e.target.value)} rows={5} placeholder="B023 Lamitan&#10;LMS Concern: CSF IN shows 15 but should be 0&#10;LO11, Group: Magenta, SL# 5, Name: Juan Dela Cruz" className={inputCls} />
-                            </label>
-                            <Btn className="mt-2" variant="secondary" onClick={readReport} disabled={busy || !report.trim()}>Read the report</Btn>
-                            <p className="mt-1 text-xs text-gray-500">The page fills the boxes below. Check them, and correct anything that is wrong. Nothing is saved from the text alone.</p>
+                            <p className="text-sm font-semibold text-gray-900"><span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary-1 text-white text-xs">1</span>Paste the report</p>
+                            <textarea value={report} onChange={(e) => { setReport(e.target.value); setRead(false); }}
+                                onPaste={(e) => { const t = e.clipboardData?.getData('text'); if (t) setTimeout(() => readReport(t), 0); }}
+                                rows={7} placeholder={'Paste the full message from the branch here.\n\nExample:\nB023 Lamitan\nLMS Concern: CSF IN shows 15 but should be 0\nLO11 · Group: Magenta · SL# 5 · Name: Juan Dela Cruz'}
+                                className="mt-2 w-full border-2 border-dashed border-gray-300 rounded-lg px-3 py-2 text-gray-900 focus:border-primary-1 focus:outline-none" />
+                            <div className="mt-3 flex flex-wrap items-center gap-3">
+                                <button type="button" onClick={() => readReport()} disabled={busy || !report.trim()}
+                                    className="rounded-lg bg-primary-1 px-5 py-2.5 text-sm font-semibold text-white shadow hover:opacity-90 disabled:opacity-40">
+                                    {busy ? 'Reading…' : 'Read the report'}
+                                </button>
+                                {read ? <span className="text-sm text-green-700">✓ Read. The boxes below are filled in. Check them before continuing.</span>
+                                    : <span className="text-sm text-gray-500">Pasting fills the boxes below automatically. Or skip this and type the details yourself.</span>}
+                            </div>
                         </div>
                         {items && items.length > 1 && (
                             <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm">
@@ -133,7 +158,7 @@ export default function CasesPage() {
                                 <ul className="mt-2 space-y-1">
                                     {items.map((it, i) => (
                                         <li key={i} className="flex items-center justify-between gap-2">
-                                            <span className={it.done ? 'text-gray-400 line-through' : ''}>{it.lo} · {it.group || '—'} · Slot {it.slot || '—'} · {it.client || 'name not given'} · {CONCERN_TYPES[it.concern] ?? it.concern}{it.note ? ` — ${it.note}` : ''}</span>
+                                            <span className={it.done ? 'text-gray-400 line-through' : ''}>{it.branchCode} · {it.lo} · {it.group || '—'} · Slot {it.slot || '—'} · {it.client || 'name not given'} · {CONCERN_TYPES[it.concern] ?? it.concern}{it.note ? ` — ${it.note}` : ''}</span>
                                             {it.done ? <span className="text-green-700">Done</span> : <Btn variant={i === itemIdx ? 'primary' : 'secondary'} onClick={() => pickItem(i)}>{i === itemIdx ? 'Selected' : 'Select'}</Btn>}
                                         </li>
                                     ))}
@@ -141,8 +166,8 @@ export default function CasesPage() {
                             </div>
                         )}
                         <div className="rounded-lg border border-gray-200 bg-white p-4">
-                            <p className="text-sm font-medium text-gray-800">2. Check the details</p>
-                            <div className="mt-2 grid gap-3 md:grid-cols-3 text-sm">
+                            <p className="text-sm font-semibold text-gray-900"><span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary-1 text-white text-xs">2</span>Check the details</p>
+                            <div className="mt-3 text-sm" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
                                 <label>What is the problem?
                                     <select value={f.concern} onChange={set('concern')} className={inputCls}>
                                         {Object.entries(CONCERN_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -158,8 +183,27 @@ export default function CasesPage() {
                             </div>
                         </div>
                         {error && <p className="text-sm text-red-700">{error}</p>}
+                        {handled && ['csf-in', 'csf-adjust'].includes(f.concern) && !f.slot && !f.client && f.group && (
+                            <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm">
+                                <p className="text-gray-800">No client was named. To find who caused it, look at every client of <b>{f.group}</b> that has CSF In on {f.date}.{items?.[itemIdx]?.extra ? <> The report says the extra is <b>₱{items[itemIdx].extra}</b>.</> : null}</p>
+                                <Btn className="mt-2" onClick={checkGroup} disabled={busy || !f.branchCode.trim()}>{busy ? 'Checking…' : 'Check the whole group'}</Btn>
+                                {groupRows && (
+                                    <div className="mt-3">
+                                        <p className="text-gray-800">{groupRows.rows.length ? `${groupRows.rows.length} client(s) with CSF In, total ₱${peso(groupRows.totalCsfIn)} (${groupRows.rowsOnDay} rows saved on that day).` : `No row with CSF In was found on that day (${groupRows.rowsOnDay} rows saved).`}</p>
+                                        <ul className="mt-2 divide-y">
+                                            {groupRows.rows.map((r) => (
+                                                <li key={r._id} className="py-1.5 flex items-center justify-between gap-2">
+                                                    <span>Slot {r.slotNo} · <b>{r.fullName}</b> · CSF In ₱{peso(r.csfIn)} · CSF collected ₱{peso(r.csfCollection)}</span>
+                                                    <Btn variant="secondary" onClick={() => fixRow(r)} disabled={busy}>Fix this client</Btn>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+                            </div>
+                        )}
                         {handled ? (
-                            <Btn onClick={find} disabled={busy || !f.branchCode.trim()}>{busy ? 'Searching…' : 'Find the client'}</Btn>
+                            <button type="button" onClick={find} disabled={busy || !f.branchCode.trim()} className="rounded-lg bg-primary-1 px-5 py-2.5 text-sm font-semibold text-white shadow hover:opacity-90 disabled:opacity-40">{busy ? 'Searching…' : '3. Find the client'}</button>
                         ) : (
                             <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
                                 <p>{NOT_HANDLED_MESSAGE[f.concern] ?? NOT_HANDLED_MESSAGE.other}</p>
@@ -274,7 +318,7 @@ function FixPanel({ caseId, loan, concern, date, onDone, targets }) {
             {action && row && (
                 <>
                     <p className="mt-4 font-medium text-gray-800">{action.title}</p>
-                    <div className="mt-2 grid gap-3 md:grid-cols-2">
+                    <div className="mt-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
                         {action.fields.map(([k, label]) => (
                             <label key={k}>{label} <span className="text-gray-500">(now ₱{peso(row[k])})</span>
                                 <input type="number" step="0.01" value={vals[k] ?? ''} onChange={(e) => setVals((p) => ({ ...p, [k]: e.target.value }))} className={inputCls} />

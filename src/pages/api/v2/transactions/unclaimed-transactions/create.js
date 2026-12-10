@@ -307,14 +307,23 @@ async function createUnclaimedTransaction(req, res) {
         // VERIFY CLIENT
         // =================================================
 
+        // An offset client has groupId / loId cleared (kept in oldGroupId / oldLoId).
         const clientResult = checkGraphResult(
             await graph.query(
                 queryQl(CLIENT_TYPE, {
                     where: {
                         _id: { _eq: clientId },
                         branchId: { _eq: branchId },
-                        groupId: { _eq: groupId },
-                        loId: { _eq: loId },
+                        _or: [
+                            {
+                                groupId: { _eq: groupId },
+                                loId: { _eq: loId },
+                            },
+                            {
+                                oldGroupId: { _eq: groupId },
+                                oldLoId: { _eq: loId },
+                            },
+                        ],
                     },
                     limit: 1,
                 })
@@ -373,6 +382,7 @@ async function createUnclaimedTransaction(req, res) {
                         clientId: { _eq: clientId },
                         branchId: { _eq: branchId },
                         dateAdded: { _eq: entryDate },
+                        draft: { _neq: true },
                         remarks: {
                             _contains: {
                                 value: "offset-unclaimed",
@@ -384,6 +394,20 @@ async function createUnclaimedTransaction(req, res) {
         );
 
         const existingOffsets = offsetResult.data?.cashCollections || [];
+
+        // Manual MCBU / CSF In is only for clients who offset on the entry date
+        // with an unclaimed (extra MCBU / CSF) balance, in the selected group and LO.
+        const offsetOnDate = existingOffsets.some(collection =>
+            collection.groupId === groupId && collection.loId === loId
+        );
+
+        if (!offsetOnDate) {
+            return res.status(400).json({
+                success: false,
+                message:
+                    "The selected client has no offset transaction with an unclaimed balance on the entry date.",
+            });
+        }
         const toCents = value => Math.round(Number(value || 0) * 100);
         const duplicateOffset = existingOffsets.some(collection => {
             const {
