@@ -39,10 +39,92 @@ const USER_TYPE = createGraphType(
 const ALLOWED_TYPES = [
     "penalty",
     "excess_remittance",
-    "passbook",
+    "passbook_new_client",
+    "passbook_replacement",
     "bank_deposit",
     "bank_withdrawal",
 ];
+
+// Keep the database's existing `passbook` type constraint intact. Store the
+// selected passbook category in a private description prefix and translate it
+// back to a virtual transaction type at the API boundary.
+const PASSBOOK_CATEGORY_MARKER = /^\[\[DCS_PASSBOOK:(new_client|replacement)\]\]\s*/;
+const PASSBOOK_CATEGORY_BY_TYPE = {
+    passbook_new_client: "new_client",
+    passbook_replacement: "replacement",
+};
+
+function encodeTransactionForStorage(transactionType, description) {
+    const category = PASSBOOK_CATEGORY_BY_TYPE[transactionType];
+
+    if (!category) {
+        return { transaction_type: transactionType, description };
+    }
+
+    return {
+        transaction_type: "passbook",
+        description: `[[DCS_PASSBOOK:${category}]] ${description}`,
+    };
+}
+
+function decodeTransactionFromStorage(transaction) {
+    if (transaction?.transaction_type !== "passbook") return transaction;
+
+    const match = String(transaction.description || "").match(PASSBOOK_CATEGORY_MARKER);
+    if (!match) return transaction;
+
+    return {
+        ...transaction,
+        transaction_type: match[1] === "new_client"
+            ? "passbook_new_client"
+            : "passbook_replacement",
+        description: String(transaction.description || "").replace(PASSBOOK_CATEGORY_MARKER, ""),
+    };
+}
+
+const BANK_TRANSACTION_TYPES = ["bank_deposit", "bank_withdrawal"];
+
+async function validateDailyBankTransactionLimit({
+    branchId,
+    transactionDate,
+    transactionType,
+    excludeId,
+    existingTransaction,
+}) {
+    if (!BANK_TRANSACTION_TYPES.includes(transactionType)) {
+        return null;
+    }
+
+    const result = await graph.query(
+        queryQl(OTHER_INCOME_TYPE, {
+            where: {
+                branch_id: { _eq: String(branchId) },
+                transaction_date: { _eq: transactionDate },
+            },
+        })
+    );
+
+    if (result.errors?.length) {
+        throw new Error(result.errors[0].message);
+    }
+
+    const count = (result.data?.dcs_other_income_transactions || []).filter(
+        (transaction) =>
+            transaction.id !== excludeId &&
+            BANK_TRANSACTION_TYPES.includes(transaction.transaction_type)
+    ).length;
+
+    const retainsExistingSlot =
+        existingTransaction &&
+        existingTransaction.transaction_date === transactionDate &&
+        BANK_TRANSACTION_TYPES.includes(existingTransaction.transaction_type);
+
+    if (count >= 3 && !retainsExistingSlot) {
+        return "Only three Bank Deposit/Withdrawal transactions are allowed per date.";
+    }
+
+    return null;
+}
 
 export default apiHandler({
     get: getOtherIncomeTransactions,
@@ -177,8 +259,8 @@ async function getOtherIncomeTransactions(req, res) {
 
         return res.status(200).json({
             success: true,
-            transactions:
-                result.data?.dcs_other_income_transactions || [],
+            transactions: (result.data?.dcs_other_income_transactions || [])
+                .map(decodeTransactionFromStorage),
         });
     } catch (error) {
         console.error("Get Other Income Transactions error:", error);
@@ -305,15 +387,32 @@ async function createOtherIncomeTransaction(req, res) {
             });
         }
 
+        const bankLimitError = await validateDailyBankTransactionLimit({
+            branchId: branch_id,
+            transactionDate: transaction_date,
+            transactionType: transaction_type,
+        });
+
+        if (bankLimitError) {
+            return res.status(400).json({
+                error: true,
+                message: bankLimitError,
+            });
+        }
+
         // SAVE TO HASURA
+        const storedTransaction = encodeTransactionForStorage(
+            transaction_type,
+            String(description).trim()
+        );
+
         const result = await graph.mutation(
             insertQl(OTHER_INCOME_TYPE, {
                 objects: [
                     {
                         branch_id: String(branch_id),
                         transaction_date,
-                        transaction_type,
-                        description: String(description).trim(),
+                        ...storedTransaction,
                         amount: numericAmount,
                         created_by: String(userId),
                     },
@@ -335,7 +434,7 @@ async function createOtherIncomeTransaction(req, res) {
         return res.status(200).json({
             success: true,
             message: "Other income transaction saved successfully.",
-            transaction,
+            transaction: decodeTransactionFromStorage(transaction),
         });
     } catch (error) {
         console.error("Create Other Income Transaction error:", error);
@@ -511,6 +610,26 @@ async function updateOtherIncomeTransaction(req, res) {
             });
         }
 
+        const bankLimitError = await validateDailyBankTransactionLimit({
+            branchId: branch_id,
+            transactionDate: transaction_date,
+            transactionType: transaction_type,
+            excludeId: id,
+            existingTransaction,
+        });
+
+        if (bankLimitError) {
+            return res.status(400).json({
+                error: true,
+                message: bankLimitError,
+            });
+        }
+
+        const storedTransaction = encodeTransactionForStorage(
+            transaction_type,
+            String(description).trim()
+        );
+
         const result = await graph.mutation(
             updateQl(OTHER_INCOME_TYPE, {
                 where: {
@@ -519,8 +638,7 @@ async function updateOtherIncomeTransaction(req, res) {
                 },
                 set: {
                     transaction_date,
-                    transaction_type,
-                    description: String(description).trim(),
+                    ...storedTransaction,
                     amount: numericAmount,
                     updated_at: new Date().toISOString(),
                 },

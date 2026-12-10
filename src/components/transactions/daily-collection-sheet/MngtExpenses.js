@@ -534,11 +534,18 @@ const MngtExpenses = ({ branchId, selectedDate }) => {
     }, [transactions, selectedMonth]);
 
     const monthTotal = useMemo(() => {
-        return Object.values(expensesByDate).reduce(
-            (sum, day) => sum + Number(day.total || 0),
+        return weeks.reduce(
+            (monthSum, week) =>
+                monthSum +
+                week.reduce(
+                    (weekSum, row) =>
+                        weekSum +
+                        Number(expensesByDate[row.dateKey]?.total || 0),
+                    0
+                ),
             0
         );
-    }, [expensesByDate]);
+    }, [expensesByDate, weeks]);
 
     const monthName = selectedMonth
         ? new Date(
@@ -587,6 +594,18 @@ const MngtExpenses = ({ branchId, selectedDate }) => {
                 ),
             0
         );
+
+    const getMonthColumnTotal = (columnKey) =>
+        weeks.reduce(
+            (sum, week) => sum + getWeekColumnTotal(week, columnKey),
+            0
+        );
+
+    const getMonthMiscTotal = () =>
+        weeks.reduce((sum, week) => sum + getWeekMiscTotal(week), 0);
+
+    const getMonthTotalFromWeeks = () =>
+        weeks.reduce((sum, week) => sum + getWeekTotal(week), 0);
 
     return (
         <div className="w-full">
@@ -844,18 +863,31 @@ const MngtExpenses = ({ branchId, selectedDate }) => {
                         </tbody>
 
                         <tfoot>
-                            <tr className="font-bold">
+                            <tr className="font-bold italic text-red-600">
                                 <td
-                                    colSpan={
-                                        EXPENSE_COLUMNS.length + 4
-                                    }
-                                    className="border border-gray-400 bg-gray-100 px-3 py-3 text-right"
+                                    colSpan={2}
+                                    className="sticky left-0 z-10 border border-gray-400 bg-gray-100 px-2 py-2"
                                 >
-                                    MONTH TOTAL
+                                    Monthly total =
                                 </td>
 
-                                <td className="border border-gray-400 bg-gray-100 px-3 py-3 text-right text-red-600">
-                                    ₱ {money(monthTotal)}
+                                {EXPENSE_COLUMNS.map((column) => (
+                                    <td
+                                        key={column.key}
+                                        className="border border-gray-400 bg-gray-100 px-2 py-2 text-right"
+                                    >
+                                        {money(getMonthColumnTotal(column.key))}
+                                    </td>
+                                ))}
+
+                                <td className="border border-gray-400 bg-yellow-50" />
+
+                                <td className="border border-gray-400 bg-gray-100 px-2 py-2 text-right">
+                                    {money(getMonthMiscTotal())}
+                                </td>
+
+                                <td className="border border-gray-400 bg-gray-100 px-2 py-2 text-right font-bold">
+                                    {money(getMonthTotalFromWeeks())}
                                 </td>
                             </tr>
                         </tfoot>

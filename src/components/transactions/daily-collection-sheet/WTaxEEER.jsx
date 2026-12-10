@@ -75,9 +75,13 @@ const WTaxEEER = ({ branchId, selectedDate }) => {
         const result = {};
 
         transactions.forEach((transaction) => {
-            const date = transaction.transaction_date;
+            const rawDate = transaction.transaction_date;
+            const parsedDate = moment(rawDate);
 
-            if (!date) return;
+            if (!rawDate || !parsedDate.isValid()) return;
+
+            // API dates may include a time portion; table rows use YYYY-MM-DD.
+            const date = parsedDate.format('YYYY-MM-DD');
 
             // Only include transactions in the selected month.
             if (
@@ -102,7 +106,11 @@ const WTaxEEER = ({ branchId, selectedDate }) => {
                     .trim()
                     .toLowerCase();
 
-                const code = String(item.code || '').trim();
+                const rawCode = String(item.code || '').trim();
+                const codeMatch = rawCode.match(/^(\d{1,3})(?=\D|$)/);
+                const code = codeMatch
+                    ? codeMatch[1].padStart(3, '0')
+                    : rawCode;
 
                 const accountTitle = String(item.account_title || '')
                     .trim()

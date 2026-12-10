@@ -61,7 +61,7 @@ export default apiHandler({
 
 async function getTransactions(req, res) {
     const userId = req?.auth?.sub;
-    const { branch_id } = req.query;
+    const { branch_id, month } = req.query;
 
     if (!userId) {
         return res.status(401).json({
@@ -74,6 +74,13 @@ async function getTransactions(req, res) {
         return res.status(400).json({
             error: true,
             message: "branch_id is required.",
+        });
+    }
+
+    if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month))) {
+        return res.status(400).json({
+            error: true,
+            message: "Invalid month format. Use YYYY-MM.",
         });
     }
 
@@ -153,11 +160,25 @@ async function getTransactions(req, res) {
             });
         }
 
+        const where = {
+            branch_id: { _eq: branch_id },
+        };
+
+        if (month) {
+            const [year, monthNumber] = String(month).split("-").map(Number);
+            const startDate = `${month}-01`;
+            const nextMonth = new Date(Date.UTC(year, monthNumber, 1))
+                .toISOString()
+                .slice(0, 10);
+            where.transaction_date = {
+                _gte: startDate,
+                _lt: nextMonth,
+            };
+        }
+
         const result = await graph.query(
             queryQl(TRANSACTION_TYPE, {
-                where: {
-                    branch_id: { _eq: branch_id },
-                },
+                where,
                 order_by: [
                     { transaction_date: "desc" },
                     { created_at: "desc" },

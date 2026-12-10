@@ -122,6 +122,8 @@ const SummaryPanel = ({
                             break;
 
                         case "passbook":
+                        case "passbook_new_client":
+                        case "passbook_replacement":
                             passbookTotal += amount;
                             break;
 
