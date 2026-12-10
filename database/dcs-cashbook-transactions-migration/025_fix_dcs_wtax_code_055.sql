@@ -51,6 +51,7 @@ DECLARE
     v_staff_loan_release numeric := 0;
     v_mngt_expenses numeric := 0;
 	v_mngt_expenses_transactions numeric := 0;
+    -- Keep in sync with WTAX_CODE_SQL_PATTERN in src/lib/wtax-code.js (checked by __tests__/dcs/wtax-code.test.js).
     v_wtax_code_re CONSTANT text := '^055([^0-9]|$)';
 
 	-- CBHB disbursements from saved transaction vouchers
@@ -182,19 +183,19 @@ BEGIN
     --    Adjust type_code strings below to match your actual DB values.
     --
     --    RECEIPTS (credit side):
-    --      STAFF_CBU        ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Staff Collection CBU / Cash Bond
-    --      STAFF_PRINCIPAL  ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Staff Principal Loan Collection
-    --      WTAX             ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ W/Tax, EE&ER (Employee/Employer Contribution)
-    --      OTHER_RECEIPTS   ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Other Receipts (Receipts Tab)
-    --      CASH_IN_BANK     ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Bank Withdrawal (Credit = money coming IN from bank)
+    --      STAFF_CBU        -> -> Staff Collection CBU / Cash Bond
+    --      STAFF_PRINCIPAL  -> -> Staff Principal Loan Collection
+    --      WTAX             -> -> W/Tax, EE&ER (Employee/Employer Contribution)
+    --      OTHER_RECEIPTS   -> -> Other Receipts (Receipts Tab)
+    --      CASH_IN_BANK     -> -> Bank Withdrawal (Credit = money coming IN from bank)
     --
     --    PAYMENTS (debit side):
-    --      STAFF_LOAN_RELEASE ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Staff Loan Release / Staff CBU Withdrawal
-    --      MNGT_EXPENSES      ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Management Expenses
-    --      CBHB_DISBURSED     ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ CBHB Disbursement
-    --      REBATES            ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Rebates
-    --      OTHER_PAYMENTS     ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Other Payments Tab
-    --      CASH_IN_BANK       ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Bank Deposits (Debit = money going OUT to bank)
+    --      STAFF_LOAN_RELEASE -> -> Staff Loan Release / Staff CBU Withdrawal
+    --      MNGT_EXPENSES      -> -> Management Expenses
+    --      CBHB_DISBURSED     -> -> CBHB Disbursement
+    --      REBATES            -> -> Rebates
+    --      OTHER_PAYMENTS     -> -> Other Payments Tab
+    --      CASH_IN_BANK       -> -> Bank Deposits (Debit = money going OUT to bank)
     -- ============================================================
 
     -- GL Receipts (credit transactions)

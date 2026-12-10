@@ -3,6 +3,7 @@ import moment from 'moment';
 
 import { fetchWrapper } from '@/lib/fetch-wrapper';
 import { getApiBaseUrl } from '@/lib/constants';
+import { isWTaxCode055 } from '@/lib/wtax-code';
 
 const money = (value) => {
     const num = Number(value || 0);
@@ -101,12 +102,6 @@ const WTaxEEER = ({ branchId, selectedDate, otherIncomeRefreshKey = 0 }) => {
 
             items.forEach((item) => {
                 const category = normalize(item?.category);
-                const rawCode = String(item?.code || '').trim();
-                const codeMatch = rawCode.match(/^(\d{1,3})(?=\D|$)/);
-
-                const code = codeMatch
-                    ? codeMatch[1].padStart(3, '0')
-                    : rawCode;
 
                 const accountTitle = normalize(
                     item?.account_title ||
@@ -122,7 +117,7 @@ const WTaxEEER = ({ branchId, selectedDate, otherIncomeRefreshKey = 0 }) => {
 
                 if (
                     category !== 'management expenses' ||
-                    !/^055([^0-9]|$)/.test(String(code ?? '').trim())
+                    !isWTaxCode055(item?.code)
                 ) {
                     return;
                 }
