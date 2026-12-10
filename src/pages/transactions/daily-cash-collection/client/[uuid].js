@@ -56,6 +56,7 @@ import { normalizeNumberInput } from '@/lib/number-input';
 import { restoreRemarkFlags, withClientName } from '@/lib/remark-flags';
 import OfflineUploadControls from '@/components/transactions/offline-upload/OfflineUploadControls';
 import { rowsSignature } from '@/lib/offline-upload/lor-upload-template';
+import { buildDailyLorRows, isSharedLorEngine, lmsLorDeps } from '@/lib/lor-engine';
 
 // Snapshot of the user-editable fields. A row loaded from an already submitted collection whose snapshot is
 // unchanged at Submit was not edited, so it is not re-sent (the server only needs what changed).
@@ -376,6 +377,35 @@ const CashCollectionDetailsPage = () => {
         return promise;
     };
 
+    // Shared by the inline (legacy) row building below and the lor-engine path.
+    const finishLorLoad = (cashCollection) => {
+        dispatch(setCashCollectionGroup(cashCollection));
+        setPristineSig(rowsSignature(cashCollection));
+        // RESET
+        setTimeout(() => {
+            if (currentTime) {
+                const time24h = moment(currentTime, 'h:mm:ss A').format('HH:mm');
+                const timeArr = time24h.split(':');
+                const hour = parseInt(timeArr[0]);
+                if (hour < 8 && !isStaging) {
+                    setEditMode(false);
+                    setGroupSummaryIsClose(true);
+                }
+            }
+            setLoading(false);
+        }, 1000);
+    };
+
+    const applyLorEffects = (effects) => {
+        if ('editMode' in effects) setEditMode(effects.editMode);
+        if ('groupSummaryIsClose' in effects) setGroupSummaryIsClose(effects.groupSummaryIsClose);
+        if ('hasGroupLeader' in effects) setHasGroupLeader(effects.hasGroupLeader);
+        if ('hasDraft' in effects) setHasDraft(effects.hasDraft);
+        if ('draftsCollection' in effects) setDraftsCollection(effects.draftsCollection);
+        if ('prevDraft' in effects) setPrevDraft(effects.prevDraft);
+        if ('revertMode' in effects) setRevertMode(effects.revertMode);
+    };
+
     const loadCashCollections = async (date, seq) => {
         setLoading(true);
         const type = date ? 'filter' : 'current';
@@ -392,6 +422,13 @@ const CashCollectionDetailsPage = () => {
         setCsfEnabled(csfEnabledNow);
 
         if (response.success) {
+            if (isSharedLorEngine()) {
+                const built = buildDailyLorRows(response, { date, type, currentDate, csfEnabledNow, transactionSettings, loanState: loan }, lmsLorDeps);
+                applyLorEffects(built.effects);
+                finishLorLoad(built.rows);
+                return;
+            }
+
             let cashCollection = [];
 
             let dataCollection = response.data.collection;
@@ -1698,21 +1735,7 @@ const CashCollectionDetailsPage = () => {
                 setRevertMode(true);
             }
 
-            dispatch(setCashCollectionGroup(cashCollection));
-            setPristineSig(rowsSignature(cashCollection));
-            // RESET
-            setTimeout(() => {
-                if (currentTime) {
-                    const time24h = moment(currentTime, 'h:mm:ss A').format('HH:mm');
-                    const timeArr = time24h.split(':');
-                    const hour = parseInt(timeArr[0]);
-                    if (hour < 8 && !isStaging) {
-                        setEditMode(false);
-                        setGroupSummaryIsClose(true);
-                    }
-                }
-                setLoading(false);
-            }, 1000);
+            finishLorLoad(cashCollection);
         } else if (response.error){
             toast.error('Error retrieving cash collection list.');
             setTimeout(() => {
