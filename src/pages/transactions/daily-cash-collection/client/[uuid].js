@@ -56,7 +56,7 @@ import { normalizeNumberInput } from '@/lib/number-input';
 import { restoreRemarkFlags, withClientName } from '@/lib/remark-flags';
 import OfflineUploadControls from '@/components/transactions/offline-upload/OfflineUploadControls';
 import { rowsSignature } from '@/lib/offline-upload/lor-upload-template';
-import { buildDailyLorRows, buildDailySavePayload, createDailyTotals, isSharedLorEngine, lmsLorDeps, validateDailyLor } from '@/lib/lor-engine';
+import { buildDailyLorRows, buildDailySavePayload, createDailyEntry, createDailyTotals, isSharedLorEngine, lmsLorDeps, validateDailyLor } from '@/lib/lor-engine';
 
 // Snapshot of the user-editable fields. A row loaded from an already submitted collection whose snapshot is
 // unchanged at Submit was not edited, so it is not re-sent (the server only needs what changed).
@@ -404,6 +404,21 @@ const CashCollectionDetailsPage = () => {
         if ('draftsCollection' in effects) setDraftsCollection(effects.draftsCollection);
         if ('prevDraft' in effects) setPrevDraft(effects.prevDraft);
         if ('revertMode' in effects) setRevertMode(effects.revertMode);
+    };
+
+    // Applies what the lor-engine entry handler returns (see lor-engine/*-entry.js).
+    const applyLorEntryResult = (result) => {
+        result.messages.forEach(m => (toast[m.level] || toast.error)(m.text));
+        if (result.data) dispatch(setCashCollectionGroup(result.data));
+        const fx = result.effects;
+        if ('editMode' in fx) setEditMode(fx.editMode);
+        if ('closeLoan' in fx) setCloseLoan(fx.closeLoan);
+        if ('showRemarksModal' in fx) setShowRemarksModal(fx.showRemarksModal);
+        if ('offsetUseMCBU' in fx) setOffsetUseMCBU(fx.offsetUseMCBU);
+        if ('closeAccountRemarks' in fx) setCloseAccountRemarks(fx.closeAccountRemarks);
+        if ('changeRemarks' in fx) setChangeRemarks(fx.changeRemarks);
+        if ('showMcbuWithdrawalDrawer' in fx) setShowMcbuWithdrawalDrawer(fx.showMcbuWithdrawalDrawer);
+        if ('loan' in fx) setLoan(fx.loan);
     };
 
     const loadCashCollections = async (date, seq) => {
@@ -2373,6 +2388,13 @@ const CashCollectionDetailsPage = () => {
     }
 
     const handlePaymentCollectionChange = (e, index, type) => {
+        if (isSharedLorEngine()) {
+            const result = createDailyEntry({ data, currentDate, currentGroup, transactionSettings, csfEnabled, hasGroupLeader, prevDraft, last5DaysOfTheMonth, dateFilter, filter }, lmsLorDeps)
+                .change(data, index, type, type === 'remarks' ? e : e?.target?.value);
+            applyLorEntryResult(result);
+            return;
+        }
+
         const totalObj = data.find(o => o.status === 'totals');
         const totalIdx = data.indexOf(totalObj);    
 

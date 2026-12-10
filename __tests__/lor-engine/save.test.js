@@ -58,3 +58,23 @@ describe('daily totals', () => {
         expect(out[0].totalCollection).toBe(120 + 10 + 10); // payment + MCBU + CSF In
     });
 });
+
+import { createDailyEntry } from '@/lib/lor-engine';
+
+describe('daily entry', () => {
+    const entryCtx = (data) => ({ data, currentDate: '2026-12-09', currentGroup: { ...group, capacity: 1 }, transactionSettings: settings, csfEnabled: true, hasGroupLeader: false, prevDraft: false });
+
+    test('typing one installment updates the balance and marks the row dirty', () => {
+        const rows = loaded();
+        const { data, messages } = createDailyEntry(entryCtx(rows), lmsLorDeps).change(rows, 0, 'amount', '120');
+        expect(messages).toEqual([]);
+        expect(data[0]).toMatchObject({ paymentCollection: 120, loanBalance: 7080 });
+        expect(data[0]._dirty).toBe(true);
+    });
+
+    test('a payment above the balance is refused with a message', () => {
+        const rows = loaded();
+        const { messages } = createDailyEntry(entryCtx(rows), lmsLorDeps).change(rows, 0, 'amount', '9000');
+        expect(messages.length).toBeGreaterThan(0);
+    });
+});
