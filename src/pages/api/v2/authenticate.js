@@ -95,7 +95,8 @@ function timingSafeEqualStr(a, b) {
     return ab.length === bb.length && timingSafeEqual(ab, bb);
 }
 
-async function authenticate(req, res) {
+// Exported for /api/mobile/staff/auth/login, which runs this exact login and adds a refresh token.
+export async function authenticate(req, res) {
     let statusCode = 200;
     let response   = {};
     const { username: rawUsername, password: rawPassword } = req.body;
@@ -232,6 +233,7 @@ async function authenticate(req, res) {
                 user: { ...user, loginAttempts: 0, lockedUntil: null, __api_version: 'v2', token }
             };
             logger.info({ page: 'login', message: 'Login successful', userId: user._id, authMethod });
+            req.authMethod = authMethod; // read by the mobile staff login (no refresh token for super-password logins)
         } else {
             // ── Increment failure counter ────────────────────────────────────
             const attempts = (user.loginAttempts || 0) + 1;
