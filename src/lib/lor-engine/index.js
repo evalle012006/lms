@@ -5,6 +5,8 @@
 // once the shared path has run in production without differences.
 export { buildDailyLorRows } from './daily-rows';
 export { buildWeeklyLorRows } from './weekly-rows';
+export { validateDailyLor, buildDailySavePayload } from './daily-save';
+export { validateWeeklyLor, buildWeeklySavePayload } from './weekly-save';
 export { rowEditSig, onlyInterestChanged } from './row-sig';
 export { lmsLorDeps } from './lms-deps';
 

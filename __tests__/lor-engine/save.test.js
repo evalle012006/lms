@@ -1,0 +1,46 @@
+import { buildDailyLorRows, buildDailySavePayload, validateDailyLor, lmsLorDeps } from '@/lib/lor-engine';
+
+const settings = { minCsfCollection: 10, minDailyMcbuCollection: 10 };
+const client = { _id: 'c1', firstName: 'Ana', lastName: 'Cruz', middleName: '', status: 'active', groupLeader: false, delinquent: false };
+const group = { _id: 'g1', name: 'OWL', occurence: 'daily', day: 'wednesday' };
+const loanRow = {
+    _id: 'loan1', loanId: 'loan1', client, group, groupId: 'g1', groupName: 'OWL', branchId: 'b1', loId: 'lo1', clientId: 'c1',
+    slotNo: 1, loanCycle: 2, loanTerms: 60, status: 'active', activeLoan: 120, amountRelease: 7200, loanBalance: 7200,
+    noOfPayments: 0, mispayment: 0, excess: 0, mcbu: 970, mcbuCol: 0, csf: 0, pastDue: 0, history: null,
+    current: [], currentRelease: [], fullPayment: [], mcbuWithdrawalList: [],
+};
+const loadCtx = { type: 'current', currentDate: '2026-12-09', csfEnabledNow: true, transactionSettings: settings };
+const saveCtx = {
+    currentDate: '2026-12-09', currentTime: '9:00:00 AM', currentUser: { _id: 'lo1', role: { rep: 4 } }, currentGroup: group,
+    prevDraft: false, editMode: true, csfEnabled: true, transactionSettings: settings, hasGroupLeader: false, dayName: 'wednesday',
+};
+
+const loaded = () => buildDailyLorRows({ success: true, data: { collection: [loanRow], tomorrowPending: [] } }, loadCtx, lmsLorDeps).rows;
+
+describe('daily save', () => {
+    test('validation rejects a zero payment with no remark', () => {
+        const rows = loaded().map(r => ({ ...r, paymentCollection: 0, mcbuCol: 10 }));
+        const errors = Array.from(validateDailyLor(rows, false, saveCtx, lmsLorDeps));
+        expect(errors.join(' ')).toMatch(/select a remarks for 0 or no payment/);
+    });
+
+    test('payload for a normal payment', () => {
+        const rows = loaded().map(r => ({ ...r, paymentCollection: 120, loanBalance: 7080, mcbuCol: 10, _dirty: true }));
+        expect(Array.from(validateDailyLor(rows, false, saveCtx, lmsLorDeps))).toEqual([]);
+        const { save, cashCollection, dataArr } = buildDailySavePayload(rows, false, saveCtx, lmsLorDeps);
+        expect(save).toBe(true);
+        expect(cashCollection).toMatchObject({ currentDate: '2026-12-09', modifiedBy: 'lo1' });
+        const sent = JSON.parse(cashCollection.collection);
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toMatchObject({ paymentCollection: 120, loanBalance: 7080, loId: 'lo1', draft: false, groupStatus: 'pending', mispayment: false });
+        expect(sent[0].client).toBeUndefined();
+        expect(dataArr).toHaveLength(1);
+    });
+
+    test('nothing dirty means nothing to save', () => {
+        const rows = loaded().map(r => ({ ...r, _dirty: false }));
+        const { save, cashCollection } = buildDailySavePayload(rows, false, saveCtx, lmsLorDeps);
+        expect(save).toBe(false);
+        expect(cashCollection).toBeNull();
+    });
+});

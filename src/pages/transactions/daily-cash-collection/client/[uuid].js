@@ -56,7 +56,7 @@ import { normalizeNumberInput } from '@/lib/number-input';
 import { restoreRemarkFlags, withClientName } from '@/lib/remark-flags';
 import OfflineUploadControls from '@/components/transactions/offline-upload/OfflineUploadControls';
 import { rowsSignature } from '@/lib/offline-upload/lor-upload-template';
-import { buildDailyLorRows, isSharedLorEngine, lmsLorDeps } from '@/lib/lor-engine';
+import { buildDailyLorRows, buildDailySavePayload, isSharedLorEngine, lmsLorDeps, validateDailyLor } from '@/lib/lor-engine';
 
 // Snapshot of the user-editable fields. A row loaded from an already submitted collection whose snapshot is
 // unchanged at Submit was not edited, so it is not re-sent (the server only needs what changed).
@@ -1871,6 +1871,8 @@ const CashCollectionDetailsPage = () => {
     }
 
     const validation = (draft) => {
+        if (isSharedLorEngine()) return validateDailyLor(data, draft, { currentDate, currentTime, currentUser, currentGroup, prevDraft, editMode, csfEnabled, transactionSettings, hasGroupLeader, dayName }, lmsLorDeps);
+
         let errorMsg = new Set();
 
         // hard rules apply to drafts as well
@@ -2017,11 +2019,12 @@ const CashCollectionDetailsPage = () => {
                 toast.error(errorMsg, { autoClose: 5000 });
                 setLoading(false);
             } else {
+                const sharedSave = isSharedLorEngine() ? buildDailySavePayload(data, draft, { currentDate, currentTime, currentUser, currentGroup, prevDraft, editMode, csfEnabled, transactionSettings, hasGroupLeader, dayName }, lmsLorDeps) : null;
                 let prevDraftDate =  null;
                 // Rows already submitted today (persistedClosed, e.g. Reloaner) that only got MCBU interest afterwards.
                 // saveV2 would re-apply every accumulator on them (double count), so the interest is saved on its own.
                 // Full-payment rows are always draft = false, so this also runs on Save Draft.
-                const interestOnlyRows = data.filter(cc => cc._dirty && cc.mcbuInterestFlag && !cc.hasMcbuInterest && safeNumber(cc.mcbuInterest) > 0 && (cc.persistedClosed || (cc._submittedRow && onlyInterestChanged(cc)) || (cc._hasSubmittedCc && cc.status === 'tomorrow')));   // a submitted release (tomorrow) row only ever gets its interest afterwards: saveV2 skips the loan for it
+                const interestOnlyRows = sharedSave ? sharedSave.interestOnlyRows : data.filter(cc => cc._dirty && cc.mcbuInterestFlag && !cc.hasMcbuInterest && safeNumber(cc.mcbuInterest) > 0 && (cc.persistedClosed || (cc._submittedRow && onlyInterestChanged(cc)) || (cc._hasSubmittedCc && cc.status === 'tomorrow')));   // a submitted release (tomorrow) row only ever gets its interest afterwards: saveV2 skips the loan for it
                 let interestSaved = false;
                 if (interestOnlyRows.length > 0) {
                     try {
@@ -2044,7 +2047,7 @@ const CashCollectionDetailsPage = () => {
                 }
                 // TEMP DEBUG: which rows are _dirty when Submit builds the payload (remove after diagnosing)
                 // console.log('[LOR submit] dirty rows:', JSON.stringify(data.filter(cc => !!cc._dirty).map(cc => ({ slot: cc.slotNo, name: cc.fullName, status: cc.status, persistedClosed: !!cc.persistedClosed, origin: cc.origin ?? null, draft: cc.draft, persistedRow: !!cc._persistedRow, edited: !!cc._baseSig && rowEditSig(cc) !== cc._baseSig }))));
-                let dataArr = data.filter(cc => cc.status !== 'open').filter(cc => !!cc._dirty && !cc.persistedClosed && !interestOnlyRows.includes(cc) && !(cc._baseSig && rowEditSig(cc) === cc._baseSig)).map(cc => {
+                let dataArr = sharedSave ? sharedSave.dataArr : data.filter(cc => cc.status !== 'open').filter(cc => !!cc._dirty && !cc.persistedClosed && !interestOnlyRows.includes(cc) && !(cc._baseSig && rowEditSig(cc) === cc._baseSig)).map(cc => {
                     let temp = JSON.parse(JSON.stringify(cc));
                     temp.mcbuCol = temp.mcbuCol ? temp.mcbuCol : 0;
                     if (temp.reverted && !draft) {
@@ -2199,6 +2202,10 @@ const CashCollectionDetailsPage = () => {
                 
                     return temp;   
                 }).filter(cc => cc.status !== "totals");
+                if (sharedSave) {
+                    save = sharedSave.save;
+                    prevDraftDate = sharedSave.prevDraftDate;
+                }
 
                 const overallTotalNetCollection = data.find(cc => cc.status === 'totals')?.totalCollection || 0;
 
