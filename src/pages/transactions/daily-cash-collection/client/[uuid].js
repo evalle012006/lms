@@ -56,7 +56,7 @@ import { normalizeNumberInput } from '@/lib/number-input';
 import { restoreRemarkFlags, withClientName } from '@/lib/remark-flags';
 import OfflineUploadControls from '@/components/transactions/offline-upload/OfflineUploadControls';
 import { rowsSignature } from '@/lib/offline-upload/lor-upload-template';
-import { buildDailyLorRows, buildDailySavePayload, isSharedLorEngine, lmsLorDeps, validateDailyLor } from '@/lib/lor-engine';
+import { buildDailyLorRows, buildDailySavePayload, createDailyTotals, isSharedLorEngine, lmsLorDeps, validateDailyLor } from '@/lib/lor-engine';
 
 // Snapshot of the user-editable fields. A row loaded from an already submitted collection whose snapshot is
 // unchanged at Submit was not edited, so it is not re-sent (the server only needs what changed).
@@ -4126,7 +4126,7 @@ const CashCollectionDetailsPage = () => {
     }, [groupList.length]);
 
     useEffect(() => {
-        let cashCollections = addBlankAndTotal(JSON.parse(JSON.stringify(groupClients)));
+        let cashCollections = (isSharedLorEngine() ? createDailyTotals({ currentGroup, currentDate, dateFilter, filter, hasGroupLeader, csfEnabled, transactionSettings }, lmsLorDeps).addBlankAndTotal(JSON.parse(JSON.stringify(groupClients))) : addBlankAndTotal(JSON.parse(JSON.stringify(groupClients))));
 
         setData(cashCollections);
         setAllData(cashCollections);

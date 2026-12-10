@@ -58,7 +58,7 @@ import { normalizeNumberInput } from '@/lib/number-input';
 import { restoreRemarkFlags, withClientName } from '@/lib/remark-flags';
 import OfflineUploadControls from '@/components/transactions/offline-upload/OfflineUploadControls';
 import { rowsSignature } from '@/lib/offline-upload/lor-upload-template';
-import { buildWeeklyLorRows, buildWeeklySavePayload, isSharedLorEngine, lmsLorDeps, validateWeeklyLor } from '@/lib/lor-engine';
+import { buildWeeklyLorRows, buildWeeklySavePayload, createWeeklyTotals, isSharedLorEngine, lmsLorDeps, validateWeeklyLor } from '@/lib/lor-engine';
 
 // Snapshot of the user-editable fields. A row loaded from an already submitted collection whose snapshot is
 // unchanged at Submit was not edited, so it is not re-sent (the server only needs what changed).
@@ -4297,9 +4297,9 @@ const CashCollectionDetailsPage = () => {
         const dateF = moment(dateFilter).format("YYYY-MM-DD");
 
         if (dateF !== currentDate) {
-            cashCollections = addBlankAndTotal(true, JSON.parse(JSON.stringify(groupClients)));
+            cashCollections = (isSharedLorEngine() ? createWeeklyTotals({ currentGroup, currentDate, dateFilter, filter, hasGroupLeader, csfEnabled, transactionSettings }, lmsLorDeps).addBlankAndTotal(true, JSON.parse(JSON.stringify(groupClients))) : addBlankAndTotal(true, JSON.parse(JSON.stringify(groupClients))));
         } else {
-            cashCollections = addBlankAndTotal(false, JSON.parse(JSON.stringify(groupClients)));
+            cashCollections = (isSharedLorEngine() ? createWeeklyTotals({ currentGroup, currentDate, dateFilter, filter, hasGroupLeader, csfEnabled, transactionSettings }, lmsLorDeps).addBlankAndTotal(false, JSON.parse(JSON.stringify(groupClients))) : addBlankAndTotal(false, JSON.parse(JSON.stringify(groupClients))));
         }
 
         setData(cashCollections);

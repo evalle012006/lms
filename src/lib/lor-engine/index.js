@@ -7,6 +7,8 @@ export { buildDailyLorRows } from './daily-rows';
 export { buildWeeklyLorRows } from './weekly-rows';
 export { validateDailyLor, buildDailySavePayload } from './daily-save';
 export { validateWeeklyLor, buildWeeklySavePayload } from './weekly-save';
+export { createDailyTotals } from './daily-totals';
+export { createWeeklyTotals } from './weekly-totals';
 export { rowEditSig, onlyInterestChanged } from './row-sig';
 export { lmsLorDeps } from './lms-deps';
 

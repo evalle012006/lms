@@ -44,3 +44,17 @@ describe('daily save', () => {
         expect(cashCollection).toBeNull();
     });
 });
+
+import { createDailyTotals } from '@/lib/lor-engine';
+
+describe('daily totals', () => {
+    test('adds empty slots up to capacity and a totals row', () => {
+        const rows = loaded().map(r => ({ ...r, paymentCollection: 120, mcbuCol: 10 }));
+        const { addBlankAndTotal } = createDailyTotals({ currentGroup: { ...group, capacity: 3 }, currentDate: '2026-12-09', hasGroupLeader: false, csfEnabled: true, transactionSettings: settings }, lmsLorDeps);
+        const out = addBlankAndTotal(rows);
+        expect(out.filter(r => r.status === 'open').map(r => r.slotNo)).toEqual([2, 3]);
+        const totals = out.find(r => r.status === 'totals');
+        expect(totals).toBeTruthy();
+        expect(out[0].totalCollection).toBe(120 + 10 + 10); // payment + MCBU + CSF In
+    });
+});
