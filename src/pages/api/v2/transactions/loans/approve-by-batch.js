@@ -1,4 +1,5 @@
 import { lockMessageForBody } from '@/lib/support-lock';
+import { withRequestReceipt } from '@/services/request-receipt-service';
 import { apiHandler } from "@/services/api-handler";
 import logger from "@/logger";
 import { logAudit } from "@/lib/audit";
@@ -40,7 +41,7 @@ const cashCollectionType = createGraphType("cashCollections", CASH_COLLECTIONS_F
 const graph = new GraphProvider();
 
 export default apiHandler({
-  post: processData,
+  post: withRequestReceipt('loans/approve-by-batch', processData),
 });
 
 /**

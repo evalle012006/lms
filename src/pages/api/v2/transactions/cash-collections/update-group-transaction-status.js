@@ -1,4 +1,5 @@
 import { CASH_COLLECTIONS_FIELDS, BRANCH_APPROVAL_FIELDS } from '@/lib/graph.fields';
+import { withRequestReceipt } from '@/services/request-receipt-service';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, updateQl, insertQl } from '@/lib/graph/graph.util';
 import { apiHandler } from '@/services/api-handler';
@@ -131,7 +132,7 @@ const groupLabel = (g) => g.groupName || g.groupId;
 /* -------------------------------------------------------------------------- */
 
 export default apiHandler({
-    post: processGroupTransactionStatus,
+    post: withRequestReceipt('cash-collections/update-group-transaction-status', processGroupTransactionStatus),
     get: getLOSummary
 });
 

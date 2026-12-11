@@ -1,4 +1,5 @@
 import { lockMessageForBody } from '@/lib/support-lock';
+import { withRequestReceipt } from '@/services/request-receipt-service';
 import { apiHandler } from "@/services/api-handler";
 import { GraphProvider } from "@/lib/graph/graph.provider";
 import { createGraphType, updateQl } from "@/lib/graph/graph.util";
@@ -9,7 +10,7 @@ const graph = new GraphProvider();
 const loansType = createGraphType('loans', '_id')();
 
 export default apiHandler({
-  post: syncLoans,
+  post: withRequestReceipt('loans/add-comaker-loan', syncLoans),
 });
 
 async function syncLoans(req, res) {

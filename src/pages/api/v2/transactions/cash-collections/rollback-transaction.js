@@ -9,6 +9,7 @@ import { buildRevertAuditEvents } from '@/lib/audit-lor';
 import logger from '@/logger';
 import moment from 'moment';
 import { apiHandler } from '@/services/api-handler';
+import { withRequestReceipt } from '@/services/request-receipt-service';
 
 const graph = new GraphProvider();
 const CASH_COLLECTION_TYPE = createGraphType('cashCollections', `${CASH_COLLECTIONS_FIELDS}`);
@@ -16,15 +17,13 @@ const LOAN_TYPE = createGraphType('loans', `${LOAN_FIELDS}`);
 const QR_ENTRY_TYPE = createGraphType('qr_cash_collection_entries', `${QR_CASH_COLLECTION_ENTRY_FIELDS}`);
 
 export default apiHandler({
-    post: revert,
+    post: withRequestReceipt('cash-collections/rollback-transaction', revert),
 });
 
 // Single place that writes the response, so it can never be written twice.
 function send(res, statusCode, body) {
-    return res
-        .status(statusCode)
-        .setHeader('Content-Type', 'application/json')
-        .end(JSON.stringify(body));
+    // res.json (not .end) so withRequestReceipt can keep the first answer for a resend.
+    return res.status(statusCode).json(body);
 }
 
 // A loan is "pending, cycle 1" when it is a brand-new loan with nothing to roll back to.

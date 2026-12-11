@@ -1,4 +1,5 @@
 import { apiHandler } from "@/services/api-handler";
+import { withRequestReceipt } from '@/services/request-receipt-service';
 import logger from "@/logger";
 import moment from "moment";
 import { getCurrentDate } from "@/lib/date-utils";
@@ -33,7 +34,7 @@ const normDate = (d) => (d ? moment(d).format('YYYY-MM-DD') : null);
 
 export default apiHandler({
   get: getLoan,
-  post: updateLoan,
+  post: withRequestReceipt('loans/update', updateLoan),
 });
 
 async function getLoan(req, res) {
