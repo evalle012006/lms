@@ -1,6 +1,7 @@
 // src/components/transactions/daily-collection-sheet/SummaryPanel.jsx
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { fetchWrapper } from '@/lib/fetch-wrapper';
+import { dcsGet } from '@/lib/dcs-request-cache';
 import { getApiBaseUrl } from '@/lib/constants';
 import { BookOpen } from 'lucide-react';
 import { formatPricePhp } from '@/lib/utils';
@@ -37,6 +38,8 @@ const SummaryPanel = ({
     branchId,
     selectedDate,
     otherIncomeRefreshKey = 0,
+    monthOtherIncome = [],
+    monthOtherReceipts = [],
     canEditBeginningBalance = false,
     onBeginningBalanceSaved,
     cashbookBeginningBalance = null,
@@ -54,203 +57,123 @@ const SummaryPanel = ({
     const [balanceLoading, setBalanceLoading] = useState(false);
     const [balanceSaving, setBalanceSaving] = useState(false);
     const [balanceError, setBalanceError] = useState('');
-    const [otherIncomeBankDeposit, setOtherIncomeBankDeposit] = useState(0);
-    const [otherIncomeBankWithdrawal, setOtherIncomeBankWithdrawal] = useState(0);
-    const [otherIncomeReceipts, setOtherIncomeReceipts] = useState(0);
-    const [otherIncomePassbook, setOtherIncomePassbook] = useState(0);
+    // Day totals come from the month lists the Cashbook hook already loads (same endpoints, same rows),
+    // so the panel no longer makes its own other-income / other-receipts calls (which also fired twice on remount).
+    const isSelectedDay = (transaction) =>
+        String(transaction?.transaction_date || '').slice(0, 10) === selectedDate;
 
-    const [staffCbuCollection, setStaffCbuCollection] = useState(0);
-    const [staffCashbondCollection, setStaffCashbondCollection] = useState(0);
-    const [staffLoanCollection, setStaffLoanCollection] = useState(0);
-    const [staffLoanInterest, setStaffLoanInterest] = useState(0);
-    const [otherReceiptsCollections, setOtherReceiptsCollections] = useState(0);
+    const {
+        otherIncomeBankDeposit,
+        otherIncomeBankWithdrawal,
+        otherIncomeReceipts,
+        otherIncomePassbook,
+    } = useMemo(() => {
+        const totals = {
+            otherIncomeBankDeposit: 0,
+            otherIncomeBankWithdrawal: 0,
+            otherIncomeReceipts: 0,
+            otherIncomePassbook: 0,
+        };
 
-    useEffect(() => {
-        if (!branchId || !selectedDate) {
-            setOtherIncomeBankDeposit(0);
-            setOtherIncomeBankWithdrawal(0);
-            setOtherIncomeReceipts(0);
-            setOtherIncomePassbook(0);
-            return;
-        }
+        if (!branchId || !selectedDate) return totals;
 
-        let cancelled = false;
+        (Array.isArray(monthOtherIncome) ? monthOtherIncome : []).forEach((transaction) => {
+            if (!isSelectedDay(transaction)) return;
 
-        const loadBankDeposits = async () => {
-            try {
-                const params = new URLSearchParams({
-                    branch_id: String(branchId),
-                    transaction_date: selectedDate,
-                });
+            const amount = Number(transaction?.amount || 0);
 
-                const response = await fetchWrapper.get(
-                    `${getApiBaseUrl()}transactions/dcs/other-income?${params.toString()}`
-                );
+            if (!Number.isFinite(amount) || amount <= 0) return;
 
-                if (cancelled) return;
+            switch (transaction.transaction_type) {
+                case 'bank_deposit':
+                    totals.otherIncomeBankDeposit += amount;
+                    break;
 
-                const transactions = Array.isArray(response?.transactions) ? response.transactions : [];
+                case 'bank_withdrawal':
+                    totals.otherIncomeBankWithdrawal += amount;
+                    break;
 
-                let bankDepositTotal = 0;
-                let bankWithdrawalTotal = 0;
-                let otherIncomeTotal = 0;
-                let passbookTotal = 0;
+                case 'penalty':
+                case 'excess_remittance':
+                    totals.otherIncomeReceipts += amount;
+                    break;
 
-                transactions.forEach((transaction) => {
-                    const amount = Number(transaction?.amount || 0);
+                case 'passbook':
+                    totals.otherIncomePassbook += amount;
+                    break;
 
-                    if (!Number.isFinite(amount) || amount <= 0) {
-                        return;
-                    }
-
-                    switch (transaction.transaction_type) {
-                        case 'bank_deposit':
-                            bankDepositTotal += amount;
-                            break;
-
-                        case 'bank_withdrawal':
-                            bankWithdrawalTotal += amount;
-                            break;
-
-                        case 'penalty':
-                        case 'excess_remittance':
-                            otherIncomeTotal += amount;
-                            break;
-
-                        case 'passbook':
-                            passbookTotal += amount;
-                            break;
-
-                        default:
-                            break;
-                    }
-                });
-
-                setOtherIncomeBankDeposit(bankDepositTotal);
-                setOtherIncomeBankWithdrawal(bankWithdrawalTotal);
-                setOtherIncomeReceipts(otherIncomeTotal);
-                setOtherIncomePassbook(passbookTotal);
-            } catch (error) {
-                console.error('Other Income loading error:', error);
-
-                if (!cancelled) {
-                    setOtherIncomeBankDeposit(0);
-                    setOtherIncomeBankWithdrawal(0);
-                    setOtherIncomeReceipts(0);
-                    setOtherIncomePassbook(0);
-                }
+                default:
+                    break;
             }
+        });
+
+        return totals;
+    }, [monthOtherIncome, branchId, selectedDate]);
+
+    const {
+        staffCbuCollection,
+        staffCashbondCollection,
+        staffLoanCollection,
+        staffLoanInterest,
+        otherReceiptsCollections,
+    } = useMemo(() => {
+        const totals = {
+            staffCbuCollection: 0,
+            staffCashbondCollection: 0,
+            staffLoanCollection: 0,
+            staffLoanInterest: 0,
+            otherReceiptsCollections: 0,
         };
 
-        loadBankDeposits();
+        if (!branchId || !selectedDate) return totals;
 
-        return () => {
-            cancelled = true;
-        };
-    }, [branchId, selectedDate, otherIncomeRefreshKey]);
+        (Array.isArray(monthOtherReceipts) ? monthOtherReceipts : []).forEach((transaction) => {
+            if (!isSelectedDay(transaction)) return;
 
-    useEffect(() => {
-        if (!branchId || !selectedDate) {
-            setStaffCbuCollection(0);
-            setStaffCashbondCollection(0);
-            setStaffLoanCollection(0);
-            setStaffLoanInterest(0);
-            setOtherReceiptsCollections(0);
-            return;
-        }
+            const amount = Number(transaction?.amount || 0);
 
-        let cancelled = false;
+            if (!Number.isFinite(amount) || amount <= 0) return;
 
-        const loadOtherReceipts = async () => {
-            try {
-                const params = new URLSearchParams({
-                    branch_id: String(branchId),
-                    transaction_date: selectedDate,
-                });
+            switch (transaction.transaction_type) {
+                case 'staff_cbu_collection':
+                    totals.staffCbuCollection += amount;
+                    break;
 
-                const response = await fetchWrapper.get(
-                    `${getApiBaseUrl()}transactions/dcs/other-receipts?${params.toString()}`
-                );
+                case 'staff_cashbond_collection':
+                    totals.staffCashbondCollection += amount;
+                    break;
 
-                if (cancelled) return;
+                // 5 - Staff Principal Loan Collection
+                case 'staff_loan_collection':
+                case 'cash_advance':
+                case 'special_advance':
+                    totals.staffLoanCollection += amount;
+                    break;
 
-                const transactions = Array.isArray(response?.transactions) ? response.transactions : [];
+                // Staff Loan Interest
+                case 'staff_loan_interest':
+                    totals.staffLoanInterest += amount;
+                    break;
 
-                let cbuTotal = 0;
-                let cashbondTotal = 0;
-                let loanTotal = 0;
-                let staffLoanInterestTotal = 0;
-                let otherReceiptsTotal = 0;
+                // 14 - Other Receipts
+                case 'bad_debt_collection':
+                case 'salary_advance':
+                case 'motorcycle_loan':
+                case 'staff_sbf_utility_collection':
+                case 'mpl_contribution':
+                case 'sss_contribution':
+                case 'ap_payroll':
+                case 'overstated_management_expenses':
+                    totals.otherReceiptsCollections += amount;
+                    break;
 
-                transactions.forEach((transaction) => {
-                    const amount = Number(transaction?.amount || 0);
-
-                    if (!Number.isFinite(amount) || amount <= 0) {
-                        return;
-                    }
-
-                    switch (transaction.transaction_type) {
-                        case 'staff_cbu_collection':
-                            cbuTotal += amount;
-                            break;
-
-                        case 'staff_cashbond_collection':
-                            cashbondTotal += amount;
-                            break;
-
-                        // 5 - Staff Principal Loan Collection
-                        case 'staff_loan_collection':
-                        case 'cash_advance':
-                        case 'special_advance':
-                            loanTotal += amount;
-                            break;
-
-                        // Staff Loan Interest
-                        case 'staff_loan_interest':
-                            staffLoanInterestTotal += amount;
-                            break;
-
-                        // 14 - Other Receipts
-                        case 'bad_debt_collection':
-                        case 'salary_advance':
-                        case 'motorcycle_loan':
-                        case 'staff_sbf_utility_collection':
-                        case 'mpl_contribution':
-                        case 'sss_contribution':
-                        case 'ap_payroll':
-                        case 'overstated_management_expenses':
-                            otherReceiptsTotal += amount;
-                            break;
-
-                        default:
-                            break;
-                    }
-                });
-
-                setStaffCbuCollection(cbuTotal);
-                setStaffCashbondCollection(cashbondTotal);
-                setStaffLoanCollection(loanTotal);
-                setStaffLoanInterest(staffLoanInterestTotal);
-                setOtherReceiptsCollections(otherReceiptsTotal);
-            } catch (error) {
-                console.error('Failed to load Other Receipts collections:', error);
-
-                if (!cancelled) {
-                    setStaffCbuCollection(0);
-                    setStaffCashbondCollection(0);
-                    setStaffLoanCollection(0);
-                    setStaffLoanInterest(0);
-                    setOtherReceiptsCollections(0);
-                }
+                default:
+                    break;
             }
-        };
+        });
 
-        loadOtherReceipts();
-
-        return () => {
-            cancelled = true;
-        };
-    }, [branchId, selectedDate, otherIncomeRefreshKey]);
+        return totals;
+    }, [monthOtherReceipts, branchId, selectedDate]);
 
     useEffect(() => {
         let cancelled = false;
@@ -272,7 +195,7 @@ const SummaryPanel = ({
                     selected_date: selectedDate,
                 });
 
-                const response = await fetchWrapper.get(`${getApiBaseUrl()}dcs/beginning-balance?${params.toString()}`);
+                const response = await dcsGet(`${getApiBaseUrl()}dcs/beginning-balance?${params.toString()}`);
 
                 if (cancelled) return;
 
