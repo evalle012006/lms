@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Layout from "@/components/Layout";
-import { PlusIcon } from '@heroicons/react/24/solid';
+import { PlusIcon, MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/solid';
 import TableComponent, { AvatarCell, SelectCell, SelectColumnFilter } from '@/lib/table';
 import { fetchWrapper } from "@/lib/fetch-wrapper";
 import { useDispatch, useSelector } from "react-redux";
@@ -22,6 +22,7 @@ const BranchesPage = () => {
     const currentUser = useSelector(state => state.user.data);
     const list = useSelector(state => state.branch.list);
     const [loading, setLoading] = useState(true);
+    const [search, setSearch] = useState('');
 
     const [showAddDrawer, setShowAddDrawer] = useState(false);
     const [mode, setMode] = useState('add');
@@ -126,6 +127,18 @@ const BranchesPage = () => {
             })
             .catch(() => toast.error('Failed to update CSF setting.'));
     };
+
+    // Admin (rep 1), supervisor (rep 2) and root can search branches by code or name.
+    const canSearch = !!(currentUser.root || (currentUser.role && currentUser.role.rep <= 2));
+
+    const filteredList = useMemo(() => {
+        const term = search.trim().toLowerCase();
+        if (!canSearch || !term) return list;
+        return (list || []).filter(b =>
+            String(b.code ?? '').toLowerCase().includes(term) ||
+            String(b.name ?? '').toLowerCase().includes(term)
+        );
+    }, [list, search, canSearch]);
 
     const getListBranch = async () => {
         let url = getApiBaseUrl() + 'branches/list';
@@ -353,7 +366,30 @@ const BranchesPage = () => {
                         // <div className="absolute top-1/2 left-1/2">
                             <Spinner />
                         // </div>
-                    ) : <TableComponent columns={columns} data={list} hasActionButtons={true} rowActionButtons={rowActionButtons} showFilters={false} />}
+                    ) : (
+                        <>
+                            {canSearch && (
+                                <div className="relative mb-3 w-full sm:w-80">
+                                    <MagnifyingGlassIcon className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                    <input
+                                        type="text"
+                                        value={search}
+                                        onChange={(e) => setSearch(e.target.value)}
+                                        placeholder="Search by branch code or name"
+                                        className="w-full pl-9 pr-8 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-main focus:border-main"
+                                    />
+                                    {search && (
+                                        <button type="button" onClick={() => setSearch('')} aria-label="Clear search"
+                                            className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+                                            <XMarkIcon className="w-4 h-4" />
+                                        </button>
+                                    )}
+                                </div>
+                            )}
+                            {/* key resets the table's page index when the search changes */}
+                            <TableComponent key={search.trim().toLowerCase()} columns={columns} data={filteredList} hasActionButtons={true} rowActionButtons={rowActionButtons} showFilters={false} />
+                        </>
+                    )}
             </div>
             <AddUpdateBranch mode={mode} branch={branch} showSidebar={showAddDrawer} setShowSidebar={setShowAddDrawer} onClose={handleCloseAddDrawer} />
             <Dialog show={showDeleteDialog}>
@@ -375,4 +411,4 @@ const BranchesPage = () => {
     );
 }
 
-export default BranchesPage;
+export default BranchesPage;

@@ -84,7 +84,8 @@ const DashboardPage = () => {
     // ============================================================
 
     useEffect(() => {
-        if (!currentDate) return;
+        // wait for dateFilter so the chart is not fetched twice (once for currentDate, again for dateFilter)
+        if (!currentDate || !dateFilter) return;
 
         if (
             paymentPeriod === 'custom' &&
@@ -100,9 +101,7 @@ const DashboardPage = () => {
             setPaymentChartError('');
 
             try {
-                const selectedDate = moment(
-                    dateFilter || currentDate
-                );
+                const selectedDate = moment(dateFilter);
 
                 let startDate;
                 let endDate;
@@ -191,7 +190,7 @@ const DashboardPage = () => {
 
                 const response = await fetchWrapper.get(
                     getApiBaseUrl() +
-                    '/dashboard/payment-collection-chart?' +
+                    'dashboard/payment-collection-chart?' +
                     params.toString()
                 );
 
@@ -544,15 +543,16 @@ const DashboardPage = () => {
     const toggleNav = () => setIsNavVisible(!isNavVisible);
     
     const fetchDashboardStatus = useCallback(async () => {
-        if (!currentDate || !currentUser) return;
+        // dateFilter is resolved from currentDate + holidays; fetching before it exists made this run twice.
+        if (!currentDate || !currentUser || !dateFilter) return;
 
-        const date = moment(dateFilter ?? currentDate)
+        const date = moment(dateFilter)
             .format('YYYY-MM-DD');
 
         try {
             const response = await fetchWrapper.get(
                 getApiBaseUrl() +
-                '/dashboard/status?date=' +
+                'dashboard/status?date=' +
                 encodeURIComponent(date)
             );
 
@@ -713,43 +713,31 @@ const DashboardPage = () => {
             ].filter(a => a.value !== 'all' && !!a.value).map(a => `${a.field}=${a.value}`).join('&');
 
             setSummaryData({});
-            fetchWrapper.get(getApiBaseUrl() + '/dashboard?' + queries + '&type=summary')
+            fetchWrapper.get(getApiBaseUrl() + 'dashboard?' + queries + '&type=summary')
                 .then(resp => { setSummaryData(resp.data?.[0] ?? {}); })
                 .catch(error => { console.log(error); })
                 .finally(() => { setLoading(false); });
         }, 400);
     };
 
-    const fetchBranches = () =>
-        fetchWrapper.get(getApiBaseUrl()+'/dashboard/branches').then(r =>
-            setBranches([{_id:'all',name:'All',code:''},...r.data])).catch(console.log);
+    // One request for all dropdown lists (was 5 calls: divisions, regions, areas, branches, loan-officers).
+    const fetchFilterLists = () =>
+        fetchWrapper.get(getApiBaseUrl() + 'dashboard/filters').then(r => {
+            const d = r?.data ?? {};
+            setDivisions([{_id:'all',name:'All'}, ...(d.divisions ?? [])]);
+            setRegions([{_id:'all',name:'All'}, ...(d.regions ?? [])]);
+            setAreas([{_id:'all',name:'All'}, ...(d.areas ?? [])]);
+            setBranches([{_id:'all',name:'All',code:''}, ...(d.branches ?? [])]);
+            setLoanOfficers([{_id:'all',firstName:'All',lastName:''}, ...(d.loanOfficers ?? [])]);
+        }).catch(console.log);
 
-    const fetchRegions = () =>
-        fetchWrapper.get(getApiBaseUrl()+'/dashboard/regions').then(r =>
-            setRegions([{_id:'all',name:'All'},...r.data])).catch(console.log);
-
-    const fetchAreas = () =>
-        fetchWrapper.get(getApiBaseUrl()+'/dashboard/areas').then(r =>
-            setAreas([{_id:'all',name:'All'},...r.data])).catch(console.log);
-
-    const fetchDivisions = () =>
-        fetchWrapper.get(getApiBaseUrl()+'/dashboard/divisions').then(r =>
-            setDivisions([{_id:'all',name:'All'},...r.data])).catch(console.log);
-
-    const fetchLoanOfficers = () =>
-        fetchWrapper.get(getApiBaseUrl()+'/dashboard/loan-officers').then(r =>
-            setLoanOfficers([{_id:'all',firstName:'All',lastName:''},...r.data])).catch(console.log);
-            
     const handleDateFilter = (selected) =>
         setDateFilter(selected.target.value);
 
     useEffect(() => {
-        fetchBranches();
-        fetchRegions();
-        fetchAreas();
-        fetchDivisions();
-        fetchLoanOfficers();
-        fetchSummaries();
+        fetchFilterLists();
+        // fetchSummaries() is intentionally not called here: dateFilter is always null on mount, so it returned
+        // immediately; the filter-driven effect above runs it once dateFilter is resolved.
     }, []);
 
     const timeFilterOptions = [
@@ -880,7 +868,7 @@ const DashboardPage = () => {
 
             const response = await fetchWrapper.get(
                 getApiBaseUrl() +
-                '/dashboard/dcs-performance?' +
+                'dashboard/dcs-performance?' +
                 params.toString()
             );
 
@@ -1294,7 +1282,7 @@ const DashboardPage = () => {
                     }
 
                     const response = await fetchWrapper.get(
-                        getApiBaseUrl() + '/dashboard?' + params.toString()
+                        getApiBaseUrl() + 'dashboard?' + params.toString()
                     );
 
                     if (response?.success === false) {
