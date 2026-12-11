@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useRouter } from "next/router";
 import { useSelector, useDispatch } from 'react-redux';
 import { fetchWrapper } from '@/lib/fetch-wrapper';
 import { setCurrentDate, setCurrentTime, setHoliday, setLast5DaysOfTheMonth, setLastDayOfTheMonth, setWeekend, setSystemSettings } from '@/redux/actions/systemActions';
@@ -32,6 +33,10 @@ const Layout = ({
     const systemSettingsData = useSelector(state => state.systemSettings?.data);
     const transactionSettingsData = useSelector(state => state.transactionsSettings?.data);
     const isMobile = useIsMobile();
+    // Pages under /mobile/ open inside the staff app's web view, which has its own
+    // header and menu: show only the page, without the side menu and top bar.
+    const router = useRouter();
+    const appView = router.pathname.startsWith('/mobile/');
     const [isNavVisible, setIsNavVisible] = useState(!isMobile);
     const [isNavCollapsed, setIsNavCollapsed] = useState(() => {
         if (typeof window === 'undefined') return false;
@@ -208,6 +213,14 @@ const Layout = ({
         if (isNavCollapsed && !isMobile) return 'lg:w-16';
         return isMobile ? 'w-full' : 'w-full lg:w-64';
     };
+
+    if (appView) {
+        return (
+            <div className="w-full min-h-screen bg-neutral-200 overflow-x-hidden">
+                {children}
+            </div>
+        );
+    }
 
     return (
         <div className={`flex bg-white w-full h-screen ${vScroll ? 'overflow-y-auto' : 'overflow-hidden'}`}>

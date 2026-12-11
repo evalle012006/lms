@@ -308,6 +308,11 @@ const CIInvestigationPage = () => {
         setOfflineApps(getCache()?.applications || []);
     }, [getCacheInfo, getCache]);
 
+    // On a phone the selected application replaces the list: start it at the top.
+    useEffect(() => {
+        if (selectedCode && typeof window !== 'undefined' && window.innerWidth < 1024) window.scrollTo({ top: 0 });
+    }, [selectedCode]);
+
     // ── Role guards ───────────────────────────────────────────────────────
     // Loan officers always get a read-only view (own groups only, enforced by the
     // API) with LAF print. They can investigate only while allowLoCI is on.
@@ -323,21 +328,21 @@ const CIInvestigationPage = () => {
     // ── Render ────────────────────────────────────────────────────────────
     return (
         <Layout>
-            <div className="px-4 py-6">
+            <div className="px-3 py-4 lg:px-4 lg:py-6">
 
-                {/* Page header */}
-                <div className="flex items-start justify-between mb-4">
+                {/* Page header (stacks on a phone) */}
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between mb-4">
                     <div>
-                        <h1 className="text-2xl font-bold text-gray-900">CI Investigation</h1>
+                        <h1 className="text-xl lg:text-2xl font-bold text-gray-900">CI Investigation</h1>
                         <p className="text-sm text-gray-500 mt-1">
                             Select an application from the list or search by CI reference code
                         </p>
                     </div>
                     {isOnline && canInvestigate && (
                         <button type="button" onClick={() => setFieldModalOpen(true)}
-                            className="flex items-center gap-2 px-4 py-2.5 bg-teal-600 text-white
+                            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-teal-600 text-white
                                 text-sm font-semibold rounded-xl hover:bg-teal-700 transition-colors
-                                shadow-sm flex-shrink-0">
+                                shadow-sm flex-shrink-0 w-full lg:w-auto">
                             <Briefcase className="w-4 h-4" />
                             Prepare for Field Work
                         </button>
@@ -452,8 +457,9 @@ const CIInvestigationPage = () => {
                 {activeTab === 'active' && (
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-4">
 
-                        {/* LEFT — applications list */}
-                        <div className="lg:col-span-4">
+                        {/* LEFT — applications list. On a phone the list and the selected
+                            application take turns (the detail would otherwise sit below a long list). */}
+                        <div className={`lg:col-span-4 ${(searchResult || loadingDetail) ? 'hidden lg:block' : ''}`}>
                             <CIApplicationsList
                                 onSelect={loadApplication}
                                 selectedCode={selectedCode}
@@ -466,11 +472,19 @@ const CIInvestigationPage = () => {
                         </div>
 
                         {/* RIGHT — detail panel */}
-                        <div className="lg:col-span-8 space-y-4">
+                        <div className="lg:col-span-8 space-y-4 order-first lg:order-none">
+                            {(searchResult || loadingDetail) && (
+                                <button type="button"
+                                    onClick={() => { setSearchResult(null); setSelectedCode(null); }}
+                                    className="lg:hidden flex items-center gap-1 text-sm font-medium text-blue-600 py-1">
+                                    <ChevronRight className="w-4 h-4 rotate-180" />
+                                    Back to applications
+                                </button>
+                            )}
                             {isOnline && (
-                                <div className="bg-white rounded-xl border border-gray-200 p-4">
+                                <div className={`bg-white rounded-xl border border-gray-200 p-4 ${searchResult ? 'hidden lg:block' : ''}`}>
                                     <p className="text-xs font-semibold text-gray-500 uppercase
-                                        tracking-wide mb-2">Or search by CI Reference Code</p>
+                                        tracking-wide mb-2"><span className="hidden lg:inline">Or search</span><span className="lg:hidden">Search</span> by CI Reference Code</p>
                                     <CISearchForm onFound={res => setSearchResult(res)} />
                                 </div>
                             )}
@@ -480,7 +494,7 @@ const CIInvestigationPage = () => {
                             )}
 
                             {!loadingDetail && !searchResult && (
-                                <div className="text-center py-20 text-gray-300">
+                                <div className="hidden lg:block text-center py-20 text-gray-300">
                                     <ChevronRight className="w-12 h-12 mx-auto mb-3
                                         text-gray-200 rotate-180" />
                                     <p className="text-sm text-gray-400">
@@ -518,7 +532,7 @@ const CIInvestigationPage = () => {
                                     {isOnline && (
                                         <div className="flex justify-end">
                                             <button onClick={() => setLafModalOpen(true)}
-                                                className="flex items-center gap-2 px-4 py-2
+                                                className="flex items-center justify-center gap-2 px-4 py-2 w-full lg:w-auto
                                                     bg-blue-600 text-white text-sm font-medium
                                                     rounded-lg hover:bg-blue-700 transition-colors">
                                                 <Printer className="w-4 h-4" />

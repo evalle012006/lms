@@ -39,15 +39,15 @@ const CISearchForm = ({ onFound }) => {
                 type="text"
                 value={refCode}
                 onChange={e => setRefCode(e.target.value.toUpperCase())}
-                placeholder="e.g. CI-XXXX-XXXXXXXX-XXXXXX"
-                className="flex-1 px-4 py-2.5 border border-gray-300 rounded-lg
+                placeholder="CI reference code"
+                className="flex-1 min-w-0 px-3 lg:px-4 py-2.5 border border-gray-300 rounded-lg
                     text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500
                     uppercase placeholder:normal-case placeholder:font-sans"
             />
             <button
                 type="submit"
                 disabled={loading || !refCode.trim()}
-                className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white
+                className="flex-shrink-0 flex items-center gap-2 px-4 lg:px-5 py-2.5 bg-blue-600 text-white
                     text-sm font-medium rounded-lg hover:bg-blue-700
                     disabled:opacity-50 disabled:cursor-not-allowed"
             >

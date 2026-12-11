@@ -13,6 +13,17 @@ const AddLoanApplicationPage = () => {
 
     if (!router.isReady) return null;
 
+    // Opened from CI Investigation inside the staff app (/mobile/loan-add): go back to the
+    // app's CI page afterwards, and tell the app the loan was saved.
+    const inApp = router.pathname.startsWith('/mobile/');
+    const home = inApp ? '/mobile/ci-investigation' : loanApplicationHomePath(currentUser);
+    const done = () => {
+        if (inApp) {
+            try { window.ReactNativeWebView?.postMessage(JSON.stringify({ type: 'loanSaved' })); } catch { /* not in the app */ }
+        }
+        router.push(home);
+    };
+
     const q = router.query;
     const rep = currentUser?.role?.rep;
     const fromCI = !!(q.clientId && q.groupId && q.loId);
@@ -22,7 +33,7 @@ const AddLoanApplicationPage = () => {
         || (canDecideCI(currentUser) && fromCI);
 
     if (currentUser && !allowed) {
-        router.replace('/transactions/loan-applications');
+        router.replace(inApp ? '/mobile/ci-investigation' : '/transactions/loan-applications');
         return null;
     }
 
@@ -30,8 +41,8 @@ const AddLoanApplicationPage = () => {
         <Layout header={false} noPad={true}>
             <AddLoanPage
                 key={router.asPath}
-                onBack={() => router.push(loanApplicationHomePath(currentUser))}
-                onSuccess={() => router.push(loanApplicationHomePath(currentUser))}
+                onBack={() => router.push(home)}
+                onSuccess={done}
                 // NEW: "Save & Add More" — pushes to the bare add route with no
                 // query params. Combined with key={router.asPath} above, this
                 // forces a full remount of AddLoanPage, which is what actually
@@ -39,7 +50,7 @@ const AddLoanApplicationPage = () => {
                 // trying to manually reset each one. router.push (not replace)
                 // is deliberate — keeps the just-saved loan's URL in history in
                 // case the person needs to go back to it.
-                onSaveAndAddMore={() => router.push('/transactions/loan-applications/add')}
+                onSaveAndAddMore={() => router.push(inApp ? '/mobile/loan-add' : '/transactions/loan-applications/add')}
                 initialClientId={q.clientId    || null}
                 initialGroupId={q.groupId      || null}
                 initialLoId={q.loId            || null}

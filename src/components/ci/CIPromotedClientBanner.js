@@ -179,7 +179,9 @@ const CIPromotedClientBanner = ({ application, investigation, currentUser, loanH
 
         if (investigation?.investigatedAt) q.set('ciApprovedDate', investigation.investigatedAt);
 
-        router.push(`/transactions/loan-applications/add?${q.toString()}`);
+        // Inside the staff app (pages under /mobile/) stay on the app's version of the page.
+        const addPath = router.pathname.startsWith('/mobile/') ? '/mobile/loan-add' : '/transactions/loan-applications/add';
+        router.push(`${addPath}?${q.toString()}`);
     };
 
     // Message text — clearer for existing vs new clients

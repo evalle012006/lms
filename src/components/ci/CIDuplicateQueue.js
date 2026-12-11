@@ -49,8 +49,8 @@ const CIDuplicateQueue = ({ onCountChange }) => {
 
     return (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* LEFT — list */}
-            <div className="lg:col-span-4">
+            {/* LEFT — list. On a phone the list and the selected application take turns. */}
+            <div className={`lg:col-span-4 ${selected ? 'hidden lg:block' : ''}`}>
                 <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
                     <div className="px-4 py-3 border-b border-gray-100 bg-gray-50 space-y-2">
                         <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
@@ -117,8 +117,15 @@ const CIDuplicateQueue = ({ onCountChange }) => {
                 </div>
             </div>
 
-            {/* RIGHT — detail */}
-            <div className="lg:col-span-8">
+            {/* RIGHT — detail (hidden on a phone until one is picked) */}
+            <div className={`lg:col-span-8 ${selected ? '' : 'hidden lg:block'}`}>
+                {selected && (
+                    <button type="button" onClick={() => setSelected(null)}
+                        className="lg:hidden flex items-center gap-1 text-sm font-medium text-blue-600 py-1 mb-2">
+                        <ChevronRight className="w-4 h-4 rotate-180" />
+                        Back to flagged applications
+                    </button>
+                )}
                 <div className="bg-white rounded-xl border border-gray-200 min-h-[400px]">
                     {selected ? (
                         <CIDuplicatePanel
