@@ -5,6 +5,38 @@ import { gql } from 'apollo-boost';
 
 const graph = new GraphProvider();
 
+// The SQL behind get_payment_collection_chart runs fn_get_cash_collection_with_filter_v3 once PER DAY, one after
+// another (a week = 7 runs, a year = 365). Days are independent, so split the range into a few contiguous chunks and
+// run them at the same time. Output is identical (rows are merged and sorted by date); no schema change is needed.
+const MAX_PARALLEL_CHUNKS = 6;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const toUtc = (iso) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    return Date.UTC(y, m - 1, d);
+};
+const toIso = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+function splitDateRange(startDate, endDate, maxChunks) {
+    const start = toUtc(startDate);
+    const totalDays = Math.round((toUtc(endDate) - start) / DAY_MS) + 1;
+    const chunks = Math.max(1, Math.min(maxChunks, totalDays));
+    const base = Math.floor(totalDays / chunks);
+    const extra = totalDays % chunks;
+
+    const ranges = [];
+    let offset = 0;
+    for (let i = 0; i < chunks; i++) {
+        const size = base + (i < extra ? 1 : 0);
+        ranges.push({
+            startDate: toIso(start + offset * DAY_MS),
+            endDate: toIso(start + (offset + size - 1) * DAY_MS),
+        });
+        offset += size;
+    }
+    return ranges;
+}
+
 export default apiHandler({
     get: getPaymentCollectionChart
 });
@@ -78,7 +110,7 @@ async function getPaymentCollectionChart(req, res) {
                 ? String(user._id)
                 : normalize(loId);
 
-        const result = await graph.apollo.query({
+        const runChunk = (range) => graph.apollo.query({
             query: gql`
                 query GetPaymentCollectionChart(
                     $args: get_payment_collection_chart_arguments!
@@ -99,8 +131,8 @@ async function getPaymentCollectionChart(req, res) {
             `,
             variables: {
                 args: {
-                    startDate,
-                    endDate,
+                    startDate: range.startDate,
+                    endDate: range.endDate,
                     divisionId: effectiveDivisionId,
                     regionId: effectiveRegionId,
                     areaId: effectiveAreaId,
@@ -111,8 +143,19 @@ async function getPaymentCollectionChart(req, res) {
             fetchPolicy: 'network-only'
         });
 
-        const rows =
-            result?.data?.get_payment_collection_chart || [];
+        const results = await Promise.all(
+            splitDateRange(startDate, endDate, MAX_PARALLEL_CHUNKS).map(runChunk)
+        );
+
+        // Surface query errors instead of silently returning an empty chart.
+        const failed = results.find(r => r?.errors?.length);
+        if (failed) {
+            throw new Error(failed.errors[0].message);
+        }
+
+        const rows = results
+            .flatMap(r => r?.data?.get_payment_collection_chart || [])
+            .sort((x, y) => String(x.reportDate).localeCompare(String(y.reportDate)));
 
         return res.status(200).json({
             success: true,
