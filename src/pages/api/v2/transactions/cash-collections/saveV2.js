@@ -16,6 +16,7 @@ import { createGraphType, insertQl, queryQl, updateQl } from '@/lib/graph/graph.
 import { generateUUID, safeNumber } from '@/lib/utils';
 import logger from '@/logger';
 import { logAudit } from '@/lib/audit';
+import { withRequestReceipt } from '@/services/request-receipt-service';
 import { buildLorAuditEvents, MAX_LOR_EVENTS } from '@/lib/audit-lor';
 import { apiHandler } from '@/services/api-handler';
 import { savePendingLoans } from './update-pending-loans';
@@ -55,7 +56,8 @@ const QR_ENTRY_TYPE = createGraphType('qr_cash_collection_entries', `${QR_CASH_C
 const QR_CHECK_TYPE = createGraphType('cashCollections', '_id draft origin');
 
 export default apiHandler({
-    post: saveWithProtection
+    // a resend from the staff app with the same X-Request-Id gets the first answer back
+    post: withRequestReceipt('cash-collections/saveV2', saveWithProtection)
 });
 
 // ============================================

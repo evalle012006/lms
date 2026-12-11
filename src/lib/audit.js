@@ -7,6 +7,7 @@ import { GraphProvider }              from '@/lib/graph/graph.provider';
 import { createGraphType, insertQl, queryQl }  from '@/lib/graph/graph.util';
 import { generateUUID }               from '@/lib/utils';
 import { redactBiometrics }           from '@/lib/audit-redact';
+import { getClientInfo }              from '@/lib/client-info';
 import moment                         from 'moment';
 
 // Resolve userName/userRole/branchName when the caller only has ids (most endpoints pass just req.auth.sub).
@@ -34,6 +35,13 @@ export const resolveBranchName = (id) => cached(`b:${id}`, async () => {
 });
 
 const graph = new GraphProvider();
+
+// Requests from the staff mobile app are marked in metadata.client (app, version,
+// device, requestId), so the audit trail tells app entries from web ones.
+function withClient(metadata, client) {
+    if (!client) return metadata;
+    return { ...(metadata && typeof metadata === 'object' ? metadata : {}), client };
+}
 
 const AUDIT_TYPE = createGraphType('audit_logs', `
     _id timestamp userId userName userRole
@@ -102,7 +110,7 @@ export async function logAudit(req, params) {
             description: params.description || null,
             beforeData:  redactBiometrics(params.beforeData) || null,
             afterData:   redactBiometrics(params.afterData)  || null,
-            metadata:    redactBiometrics(params.metadata)   || null,
+            metadata:    withClient(redactBiometrics(params.metadata) || null, getClientInfo(req)),
             success:     params.success  !== undefined ? params.success : true,
             failReason:  params.failReason  || null,
             ipAddress,

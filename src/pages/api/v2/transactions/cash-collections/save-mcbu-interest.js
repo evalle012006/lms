@@ -2,6 +2,7 @@ import { lockMessageForBody } from '@/lib/support-lock';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
 import { logAudit } from '@/lib/audit';
+import { withRequestReceipt } from '@/services/request-receipt-service';
 import logger from '@/logger';
 import { apiHandler } from '@/services/api-handler';
 
@@ -27,7 +28,8 @@ const UPDATE_CC_TYPE = createGraphType('cashCollections', '_id');
 const UPDATE_LOAN_TYPE = createGraphType('loans', '_id');
 
 export default apiHandler({
-    post: saveMcbuInterest
+    // a resend from the staff app with the same X-Request-Id gets the first answer back
+    post: withRequestReceipt('cash-collections/save-mcbu-interest', saveMcbuInterest)
 });
 
 /**
