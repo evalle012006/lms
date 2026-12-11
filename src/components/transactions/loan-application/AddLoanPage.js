@@ -23,6 +23,7 @@ import { useBulkSignedUrls } from '@/hooks/useBulkSignedUrls';
 import GuarantorDuplicateBanner from './GuarantorDuplicateBanner';
 import SelectClientPanel from './SelectClientPanel';
 import LoanFormPanel from './LoanFormPanel';
+import { buildNewLoan, isSharedLoanEngine } from '@/lib/loan-engine';
 
 // Treat legacy placeholder values as empty
 const isPlaceholder = (v) => !v || v.trim() === '.' || v.trim() === '-';
@@ -1188,265 +1189,286 @@ const AddLoanPage = ({
             return;
         }
 
-        const needsCICheck = clientType !== 'pending' && !fromCI && currentBranch?.clientFlowVersion === 'v2';
-        if (needsCICheck) {
-            if (!ciStatus) {
-                toast.error('Please wait — checking CI investigation status...');
-                return;
-            }
-            if (!ciStatus.hasCI) {
-                toast.error(
-                    'Cannot add loan: no approved CI investigation found for this client. ' +
-                    'A CI investigation must be completed before adding a loan.'
-                );
-                return;
-            }
-            if (ciStatus.latestCI?.isOld) {
-                toast.error(
-                    `Cannot add loan: CI investigation is outdated (${ciStatus.latestCI.monthsAgo} months ago). ` +
-                    'A new CI investigation must be completed before adding a loan.'
-                );
-                return;
-            }
-        }
-
-        // ── Guarantor ID photo is required ────────────────────────────────
-        const requiresGuarantorDocs = currentBranch?.clientFlowVersion === 'v2';
-        if (requiresGuarantorDocs && !guarantorPhotoFile && !guarantorPhotoPreview && !guarantorPhotoKeyExisting) {
-            toast.error('Please upload a Guarantor Photo.');
-            return;
-        }
-        if (requiresGuarantorDocs && !guarantorIdFile && !guarantorIdPreview && !guarantorIdPhotoKeyExisting) {
-            toast.error('Please upload a Guarantor Valid ID photo.');
-            return;
-        }
-
-        setLoading(true);
-        values.currentDate   = currentDate;
-        values.clientId      = clientId;
-        values.dateOfRelease = values.dateOfRelease || initialDateRelease;
-        // Edit: keep the stored loanFor unless the release date was actually changed.
-        const releaseDateChanged = isEdit && loanData &&
-            moment(values.dateOfRelease).format('YYYY-MM-DD') !== moment(loanData.dateOfRelease).format('YYYY-MM-DD');
-        values.loanFor = (isEdit && loanData?.loanFor && !releaseDateChanged)
-            ? loanData.loanFor
-            : (values.dateOfRelease === currentDate ? 'today' : 'tomorrow');
-        values.groupLeader   = isEdit && loanData
-            ? !!(loanData.groupLeader || groupLeader)   // never silently demote on edit
-            : groupLeader;
-        values.groupId       = selectedGroup;
-
-        const group       = (Array.isArray(groupList) ? groupList : []).find(g => g._id === selectedGroup);
-        if (!group?.loanOfficerId || !group?.occurence) {
-            setLoading(false);
-            toast.error('Group details did not load. Please reload the page and try again.');
-            return;
-        }
-
-        values.group      = group;
-        values.groupName  = group?.name;
-        values.loId       = group?.loanOfficerId;
-        values.occurence  = group?.occurence;
-
-        // Group is authoritative (matches the server). One value drives terms,
-        // payload and validation below.
-        const scheduleType = group.occurence === 'weekly'
-            ? resolveWeeklyScheduleType(group, loWeeklyScheduleType)
-            : null;
-        values.weeklyScheduleType = scheduleType;
-
-        // ── v2 Date of Release validation ───────────────────────────────
-        // fromCI path (new client, just came out of CI approval): use the
-        // date forwarded from CIPromotedClientBanner.
-        // Non-fromCI path (reloan/balik/active): use the CI record already
-        // fetched by checkClientCI. If neither is available for a v2 branch,
-        // block rather than silently skip — this is a compliance rule, and
-        // "no CI date on file" during a v2 submission means something
-        // upstream is broken, not that the rule doesn't apply.
-        if (currentBranch?.clientFlowVersion === 'v2' && values.occurence) {
-            if (ENFORCE_CI_DOR_VALIDATION) {
-                if (!resolvedCiApprovedDate) {
-                    setLoading(false);
-                    toast.error('Cannot determine CI approval date. Please reload this page and try again.');
+        if (!isEdit && isSharedLoanEngine()) {
+            // A new loan, built by the shared loan engine (the same code as the staff app):
+            // the checks below, in the same order with the same messages.
+            const built = buildNewLoan(values, {
+                currentUser, currentDate, transactionSettings, currentBranch, branchList,
+                group: (Array.isArray(groupList) ? groupList : []).find(g => g._id === selectedGroup),
+                selectedGroupId: selectedGroup, clientId, clientType, fromCI, initialClientType,
+                loanHistoryLoaded, selectedLoanId, selectedLoanStatus, groupLeader, slotNo, loanTerms,
+                loWeeklyScheduleType, initialDateRelease, ciStatus,
+                ciApprovedDate: resolvedCiApprovedDate, ciReferenceCode: resolvedCiReferenceCode,
+                coMakerPending, coMakerPendingName, selectedCoMaker, comakerList,
+                client: selectedClientObj || offsetClient,
+                hasGuarantorPhoto: !!(guarantorPhotoFile || guarantorPhotoPreview || guarantorPhotoKeyExisting),
+                hasGuarantorId: !!(guarantorIdFile || guarantorIdPreview || guarantorIdPhotoKeyExisting),
+            });
+            if (built.error) { toast.error(built.error); return; }
+            // The page's own path fills in the form's values object; keep doing that.
+            Object.assign(values, built.values);
+            setLoading(true);
+        } else {
+            const needsCICheck = clientType !== 'pending' && !fromCI && currentBranch?.clientFlowVersion === 'v2';
+            if (needsCICheck) {
+                if (!ciStatus) {
+                    toast.error('Please wait — checking CI investigation status...');
                     return;
                 }
-
-                const { valid, earliestDOR } = validateDateOfRelease(
-                    values.dateOfRelease, resolvedCiApprovedDate, values.occurence
-                );
-                if (!valid) {
-                    setLoading(false);
+                if (!ciStatus.hasCI) {
                     toast.error(
-                        `Invalid Date of Release for ${values.occurence} loan. ` +
-                        `Earliest allowed date is ${earliestDOR}.`
+                        'Cannot add loan: no approved CI investigation found for this client. ' +
+                        'A CI investigation must be completed before adding a loan.'
+                    );
+                    return;
+                }
+                if (ciStatus.latestCI?.isOld) {
+                    toast.error(
+                        `Cannot add loan: CI investigation is outdated (${ciStatus.latestCI.monthsAgo} months ago). ` +
+                        'A new CI investigation must be completed before adding a loan.'
                     );
                     return;
                 }
             }
 
-            // ciApprovedDate/ciReferenceCode still captured and sent regardless
-            // of the flag — these are just data persistence for audit purposes,
-            // not the validation gate itself.
-            values.ciApprovedDate = resolvedCiApprovedDate;
-            values.ciReferenceCode = resolvedCiReferenceCode;
-        }
-
-        // group.branchId may be absent from list-by-group-occurence response.
-        // Always fall back to currentUser.designatedBranchId for rep 3/4.
-        const branch      = (Array.isArray(branchList) ? branchList : []).find(b => b._id === group?.branchId)
-            || (currentBranch?._id === group?.branchId ? currentBranch : null);
-        values.branchId   = branch?._id  || group?.branchId   || currentUser.designatedBranchId || null;
-        values.branchName = branch?.name || group?.branchName || currentUser.designatedBranch   || '';
-
-        // 'pending' in the LAF vocabulary = completed-loan member; the page's own 'pending' = prospect.
-        // So don't enumerate LAF types: anything that isn't a brand-new or returning client is existing.
-        const isExistingClientCI = fromCI && !!initialClientType
-            && initialClientType !== 'prospect' && initialClientType !== 'balik';
-
-        if (!isEdit && isExistingClientCI) {
-            if (!loanHistoryLoaded) {
-                setLoading(false);
-                toast.error('Previous loan is still loading. Please wait a moment and try again.');
+            // ── Guarantor ID photo is required ────────────────────────────────
+            const requiresGuarantorDocs = currentBranch?.clientFlowVersion === 'v2';
+            if (requiresGuarantorDocs && !guarantorPhotoFile && !guarantorPhotoPreview && !guarantorPhotoKeyExisting) {
+                toast.error('Please upload a Guarantor Photo.');
                 return;
             }
-            if (selectedLoanId) {
-                // Same meaning as the old drawer: advance = previous loan still active, active = completed.
-                values.mode               = selectedLoanStatus === 'active' ? 'advance' : 'active';
-                values.oldLoanId          = selectedLoanId;
-                values.advanceTransaction = true;
-            } else if (Number(values.loanCycle) > 1) {
-                setLoading(false);
-                toast.error('No previous active or completed loan found for this client, so a cycle ' +
-                    values.loanCycle + ' loan cannot be created. Please contact support.');
+            if (requiresGuarantorDocs && !guarantorIdFile && !guarantorIdPreview && !guarantorIdPhotoKeyExisting) {
+                toast.error('Please upload a Guarantor Valid ID photo.');
                 return;
             }
-        } else if (!isEdit && (clientType === 'advance' || clientType === 'active')) {
-            values.mode = clientType;
-            values.oldLoanId = selectedLoanId;
-            values.advanceTransaction = true;
-        }
 
-        values.slotNo      = slotNo;
-        values.loanTerms   = loanTerms;
-        values.insertedBy  = currentUser._id;
-        values.modifiedBy  = currentUser._id;
-        values.modifiedDate = moment(new Date()).format('YYYY-MM-DD');
-        if (values.occurence === 'weekly') values.groupDay = group?.day;
+            setLoading(true);
+            values.currentDate   = currentDate;
+            values.clientId      = clientId;
+            values.dateOfRelease = values.dateOfRelease || initialDateRelease;
+            // Edit: keep the stored loanFor unless the release date was actually changed.
+            const releaseDateChanged = isEdit && loanData &&
+                moment(values.dateOfRelease).format('YYYY-MM-DD') !== moment(loanData.dateOfRelease).format('YYYY-MM-DD');
+            values.loanFor = (isEdit && loanData?.loanFor && !releaseDateChanged)
+                ? loanData.loanFor
+                : (values.dateOfRelease === currentDate ? 'today' : 'tomorrow');
+            values.groupLeader   = isEdit && loanData
+                ? !!(loanData.groupLeader || groupLeader)   // never silently demote on edit
+                : groupLeader;
+            values.groupId       = selectedGroup;
 
-        const loanCycle = values.loanCycle || 1;
-        if (loanCycle === 1) {
-            values.admissionCollection     = transactionSettings.admissionFee;
-            values.lrfCollection           = values.principalLoan * transactionSettings.lrfRate;
-            values.cbhbCollection          = transactionSettings.cbhbFee;
-            values.addHospitalization      = transactionSettings.addHospitalization;
-            values.otherPassbookCollection = transactionSettings.otherPassbookFee;
-            values.otherPictureCollection  = transactionSettings.otherPictureFee;
-        } else {
-            values.admissionCollection     = 0;
-            values.lrfCollection           = values.principalLoan * transactionSettings.lrfRate;
-            values.cbhbCollection          = transactionSettings.cbhbFee;
-            values.addHospitalization      = transactionSettings.addHospitalization;
-            values.otherPassbookCollection = transactionSettings.otherPassbookFee;
-            values.otherPictureCollection  = 0;
-        }
-        values.csfCollection = 0;
-        values.csfWithdrawal = 0;
-        values.csfReturnAmt  = 0;
-
-        // ── Computed loan financials ────────────────────────────────────
-        // Recompute whenever the loan is not yet active — covers both new
-        // pending loans and edits to existing pending loans. Only an
-        // already-active loan should keep its financials untouched on edit.
-        if (values.status !== 'active') {
-            const serviceChargeRate = transactionSettings.serviceChargeRate;
-            if (values.occurence === 'weekly') {
-                const weeklyTermDays = scheduleType === 'accelerated' ? 12 : 24;
-                values.activeLoan       = (values.principalLoan * serviceChargeRate) / weeklyTermDays;
-                values.loanTerms        = weeklyTermDays;
-            } else {
-                values.loanTerms  = loanTerms;
-                values.activeLoan = (values.principalLoan * serviceChargeRate) / (loanTerms === 60 ? 60 : 100);
+            const group       = (Array.isArray(groupList) ? groupList : []).find(g => g._id === selectedGroup);
+            if (!group?.loanOfficerId || !group?.occurence) {
+                setLoading(false);
+                toast.error('Group details did not load. Please reload the page and try again.');
+                return;
             }
-            values.loanBalance          = values.principalLoan * serviceChargeRate;
-            values.amountRelease        = values.loanBalance;
-            values.loanRelease          = values.loanBalance;
-            values.currentReleaseAmount = values.amountRelease;
-        }
 
-        // ── Add mode only fields ───────────────────────────────────────────
-        if (!isEdit) {
-            values.admissionDate      = currentDate;
-            values.status             = 'pending';
-            values.noOfPayments       = 0;
-            values.lastUpdated        = null;
-            values.mcbuWithdrawal     = 0;
-            values.mcbuInterest       = 0;
-            values.mcbuReturnAmt      = 0;
-            values.coMakerPending     = coMakerPending;
-            values.coMakerPendingName = coMakerPending ? (coMakerPendingName || null) : null;
-            // fullName from selected client
-            const client = selectedClientObj || offsetClient;
-            if (client) {
-                values.fullName = `${client.lastName}, ${client.firstName}${client.middleName ? ' ' + client.middleName : ''}`.toUpperCase();
-            }
-        }
+            values.group      = group;
+            values.groupName  = group?.name;
+            values.loId       = group?.loanOfficerId;
+            values.occurence  = group?.occurence;
 
-
-        // ── CoMaker — store slot number AND client UUID ──────────────────
-        // selectedCoMaker is a client UUID (value from comakerList)
-        // coMaker column in DB is varchar — must send as string not integer
-        if (selectedCoMaker) {
-            const coMakerEntry = (comakerList || []).find(c => c.value === selectedCoMaker);
-            values.coMaker   = coMakerEntry?.slotNo
-                ? coMakerEntry.slotNo.toString()   // varchar — always string
+            // Group is authoritative (matches the server). One value drives terms,
+            // payload and validation below.
+            const scheduleType = group.occurence === 'weekly'
+                ? resolveWeeklyScheduleType(group, loWeeklyScheduleType)
                 : null;
-            values.coMakerId = coMakerEntry?.clientId || selectedCoMaker || null;
-        } else {
-            values.coMaker   = null;
-            values.coMakerId = null;
-        }
+            values.weeklyScheduleType = scheduleType;
 
-        // Guard against empty strings being sent — always null not ""
-        if (!values.coMaker)   values.coMaker   = null;
-        if (!values.coMakerId) values.coMakerId = null;
+            // ── v2 Date of Release validation ───────────────────────────────
+            // fromCI path (new client, just came out of CI approval): use the
+            // date forwarded from CIPromotedClientBanner.
+            // Non-fromCI path (reloan/balik/active): use the CI record already
+            // fetched by checkClientCI. If neither is available for a v2 branch,
+            // block rather than silently skip — this is a compliance rule, and
+            // "no CI date on file" during a v2 submission means something
+            // upstream is broken, not that the rule doesn't apply.
+            if (currentBranch?.clientFlowVersion === 'v2' && values.occurence) {
+                if (ENFORCE_CI_DOR_VALIDATION) {
+                    if (!resolvedCiApprovedDate) {
+                        setLoading(false);
+                        toast.error('Cannot determine CI approval date. Please reload this page and try again.');
+                        return;
+                    }
 
-        // Auto-clear coMakerPending when a real co-maker is assigned
-        if (values.coMakerId) {
-            values.coMakerPending     = false;
-            values.coMakerPendingName = null;
-        }
+                    const { valid, earliestDOR } = validateDateOfRelease(
+                        values.dateOfRelease, resolvedCiApprovedDate, values.occurence
+                    );
+                    if (!valid) {
+                        setLoading(false);
+                        toast.error(
+                            `Invalid Date of Release for ${values.occurence} loan. ` +
+                            `Earliest allowed date is ${earliestDOR}.`
+                        );
+                        return;
+                    }
+                }
 
-        const loanLimit = values.occurence === 'daily'
-            ? transactionSettings.loanDailyLimit
-            : transactionSettings.loanWeeklyLimit;
+                // ciApprovedDate/ciReferenceCode still captured and sent regardless
+                // of the flag — these are just data persistence for audit purposes,
+                // not the validation gate itself.
+                values.ciApprovedDate = resolvedCiApprovedDate;
+                values.ciReferenceCode = resolvedCiReferenceCode;
+            }
 
-        if (values.principalLoan > loanLimit) {
-            setLoading(false);
-            toast.error(`Invalid Principal Loan. Maximum is ${formatPricePhp(loanLimit)}.`);
-            return;
-        }
-        if (loanCycle === 1 && groupLeader && values.mcbu < transactionSettings.mcbuCsfMCBUForNM) {
-            setLoading(false);
-            toast.error(`Invalid MCBU. Minimum for group leader is ${formatPricePhp(transactionSettings.mcbuCsfMCBUForNM)}.`);
-            return;
-        }
-        if (values.principalLoan % 1000 !== 0) {
-            setLoading(false);
-            toast.error('Principal loan must be divisible by 1,000.');
-            return;
-        }
-        // Minimum MCBU applies to STANDARD weekly only. Accelerated has no minimum.
-        if (values.occurence === 'weekly' && scheduleType === 'standard'
-                && (!values.mcbu || parseFloat(values.mcbu) < transactionSettings.minWeeklyMcbuCollection)) {
-            setLoading(false);
-            toast.error(`Invalid MCBU. Please enter at least ${transactionSettings.minWeeklyMcbuCollection}.`);
-            return;
-        }
+            // group.branchId may be absent from list-by-group-occurence response.
+            // Always fall back to currentUser.designatedBranchId for rep 3/4.
+            const branch      = (Array.isArray(branchList) ? branchList : []).find(b => b._id === group?.branchId)
+                || (currentBranch?._id === group?.branchId ? currentBranch : null);
+            values.branchId   = branch?._id  || group?.branchId   || currentUser.designatedBranchId || null;
+            values.branchName = branch?.name || group?.branchName || currentUser.designatedBranch   || '';
 
-        if (loanTerms === 100 && values.principalLoan < 10000) {
-            setLoading(false);
-            toast.error('For 100-day loan term, principal must be ≥ 10,000.');
-            return;
+            // 'pending' in the LAF vocabulary = completed-loan member; the page's own 'pending' = prospect.
+            // So don't enumerate LAF types: anything that isn't a brand-new or returning client is existing.
+            const isExistingClientCI = fromCI && !!initialClientType
+                && initialClientType !== 'prospect' && initialClientType !== 'balik';
+
+            if (!isEdit && isExistingClientCI) {
+                if (!loanHistoryLoaded) {
+                    setLoading(false);
+                    toast.error('Previous loan is still loading. Please wait a moment and try again.');
+                    return;
+                }
+                if (selectedLoanId) {
+                    // Same meaning as the old drawer: advance = previous loan still active, active = completed.
+                    values.mode               = selectedLoanStatus === 'active' ? 'advance' : 'active';
+                    values.oldLoanId          = selectedLoanId;
+                    values.advanceTransaction = true;
+                } else if (Number(values.loanCycle) > 1) {
+                    setLoading(false);
+                    toast.error('No previous active or completed loan found for this client, so a cycle ' +
+                        values.loanCycle + ' loan cannot be created. Please contact support.');
+                    return;
+                }
+            } else if (!isEdit && (clientType === 'advance' || clientType === 'active')) {
+                values.mode = clientType;
+                values.oldLoanId = selectedLoanId;
+                values.advanceTransaction = true;
+            }
+
+            values.slotNo      = slotNo;
+            values.loanTerms   = loanTerms;
+            values.insertedBy  = currentUser._id;
+            values.modifiedBy  = currentUser._id;
+            values.modifiedDate = moment(new Date()).format('YYYY-MM-DD');
+            if (values.occurence === 'weekly') values.groupDay = group?.day;
+
+            const loanCycle = values.loanCycle || 1;
+            if (loanCycle === 1) {
+                values.admissionCollection     = transactionSettings.admissionFee;
+                values.lrfCollection           = values.principalLoan * transactionSettings.lrfRate;
+                values.cbhbCollection          = transactionSettings.cbhbFee;
+                values.addHospitalization      = transactionSettings.addHospitalization;
+                values.otherPassbookCollection = transactionSettings.otherPassbookFee;
+                values.otherPictureCollection  = transactionSettings.otherPictureFee;
+            } else {
+                values.admissionCollection     = 0;
+                values.lrfCollection           = values.principalLoan * transactionSettings.lrfRate;
+                values.cbhbCollection          = transactionSettings.cbhbFee;
+                values.addHospitalization      = transactionSettings.addHospitalization;
+                values.otherPassbookCollection = transactionSettings.otherPassbookFee;
+                values.otherPictureCollection  = 0;
+            }
+            values.csfCollection = 0;
+            values.csfWithdrawal = 0;
+            values.csfReturnAmt  = 0;
+
+            // ── Computed loan financials ────────────────────────────────────
+            // Recompute whenever the loan is not yet active — covers both new
+            // pending loans and edits to existing pending loans. Only an
+            // already-active loan should keep its financials untouched on edit.
+            if (values.status !== 'active') {
+                const serviceChargeRate = transactionSettings.serviceChargeRate;
+                if (values.occurence === 'weekly') {
+                    const weeklyTermDays = scheduleType === 'accelerated' ? 12 : 24;
+                    values.activeLoan       = (values.principalLoan * serviceChargeRate) / weeklyTermDays;
+                    values.loanTerms        = weeklyTermDays;
+                } else {
+                    values.loanTerms  = loanTerms;
+                    values.activeLoan = (values.principalLoan * serviceChargeRate) / (loanTerms === 60 ? 60 : 100);
+                }
+                values.loanBalance          = values.principalLoan * serviceChargeRate;
+                values.amountRelease        = values.loanBalance;
+                values.loanRelease          = values.loanBalance;
+                values.currentReleaseAmount = values.amountRelease;
+            }
+
+            // ── Add mode only fields ───────────────────────────────────────────
+            if (!isEdit) {
+                values.admissionDate      = currentDate;
+                values.status             = 'pending';
+                values.noOfPayments       = 0;
+                values.lastUpdated        = null;
+                values.mcbuWithdrawal     = 0;
+                values.mcbuInterest       = 0;
+                values.mcbuReturnAmt      = 0;
+                values.coMakerPending     = coMakerPending;
+                values.coMakerPendingName = coMakerPending ? (coMakerPendingName || null) : null;
+                // fullName from selected client
+                const client = selectedClientObj || offsetClient;
+                if (client) {
+                    values.fullName = `${client.lastName}, ${client.firstName}${client.middleName ? ' ' + client.middleName : ''}`.toUpperCase();
+                }
+            }
+
+
+            // ── CoMaker — store slot number AND client UUID ──────────────────
+            // selectedCoMaker is a client UUID (value from comakerList)
+            // coMaker column in DB is varchar — must send as string not integer
+            if (selectedCoMaker) {
+                const coMakerEntry = (comakerList || []).find(c => c.value === selectedCoMaker);
+                values.coMaker   = coMakerEntry?.slotNo
+                    ? coMakerEntry.slotNo.toString()   // varchar — always string
+                    : null;
+                values.coMakerId = coMakerEntry?.clientId || selectedCoMaker || null;
+            } else {
+                values.coMaker   = null;
+                values.coMakerId = null;
+            }
+
+            // Guard against empty strings being sent — always null not ""
+            if (!values.coMaker)   values.coMaker   = null;
+            if (!values.coMakerId) values.coMakerId = null;
+
+            // Auto-clear coMakerPending when a real co-maker is assigned
+            if (values.coMakerId) {
+                values.coMakerPending     = false;
+                values.coMakerPendingName = null;
+            }
+
+            const loanLimit = values.occurence === 'daily'
+                ? transactionSettings.loanDailyLimit
+                : transactionSettings.loanWeeklyLimit;
+
+            if (values.principalLoan > loanLimit) {
+                setLoading(false);
+                toast.error(`Invalid Principal Loan. Maximum is ${formatPricePhp(loanLimit)}.`);
+                return;
+            }
+            if (loanCycle === 1 && groupLeader && values.mcbu < transactionSettings.mcbuCsfMCBUForNM) {
+                setLoading(false);
+                toast.error(`Invalid MCBU. Minimum for group leader is ${formatPricePhp(transactionSettings.mcbuCsfMCBUForNM)}.`);
+                return;
+            }
+            if (values.principalLoan % 1000 !== 0) {
+                setLoading(false);
+                toast.error('Principal loan must be divisible by 1,000.');
+                return;
+            }
+            // Minimum MCBU applies to STANDARD weekly only. Accelerated has no minimum.
+            if (values.occurence === 'weekly' && scheduleType === 'standard'
+                    && (!values.mcbu || parseFloat(values.mcbu) < transactionSettings.minWeeklyMcbuCollection)) {
+                setLoading(false);
+                toast.error(`Invalid MCBU. Please enter at least ${transactionSettings.minWeeklyMcbuCollection}.`);
+                return;
+            }
+
+            if (loanTerms === 100 && values.principalLoan < 10000) {
+                setLoading(false);
+                toast.error('For 100-day loan term, principal must be ≥ 10,000.');
+                return;
+            }
         }
 
         let guarantorPhotoKey = isEdit ? (loanData?.guarantorPhotoKey || null) : null;

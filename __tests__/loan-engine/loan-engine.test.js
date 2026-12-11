@@ -126,3 +126,15 @@ describe('loan-engine new loan', () => {
         expect(loanFormErrors({ principalLoan: 4000 })).toMatchObject({ principalLoan: 'Principal loan should be 5,000 or greater', clientId: 'Please select a client' });
     });
 });
+
+describe('isSharedLoanEngine switch', () => {
+    const { isSharedLoanEngine } = require('@/lib/loan-engine');
+    const saved = process.env.NEXT_PUBLIC_LOAN_ENGINE;
+    afterEach(() => { process.env.NEXT_PUBLIC_LOAN_ENGINE = saved; });
+    it('is off unless NEXT_PUBLIC_LOAN_ENGINE=shared', () => {
+        delete process.env.NEXT_PUBLIC_LOAN_ENGINE;
+        expect(isSharedLoanEngine()).toBe(false);
+        process.env.NEXT_PUBLIC_LOAN_ENGINE = 'shared';
+        expect(isSharedLoanEngine()).toBe(true);
+    });
+});
