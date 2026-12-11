@@ -39,6 +39,7 @@ import {
 import { loadCsfEnabled } from '@/lib/csf-config-server';
 import { NON_MISPAY_REMARKS, NON_DRAFT_TRANSACTION_STATUSES } from '@/lib/constants';
 import { resolveMispayment } from '@/lib/mispayment-utils';
+import { validateUnclaimedOffsetFromLoan } from '@/lib/unclaimed-calculations';
 
 // ============================================
 // CONFIGURATION
@@ -238,28 +239,29 @@ async function findNegativeOffsetSavingsRows(rows) {
             continue;
         }
 
-        // Reject new unclaimed offsets without a positive surplus.
+        // Validate unclaimed offsets against actual database balances.
         const remark = typeof row.remarks === 'string'
             ? row.remarks
             : row.remarks?.value;
 
         if (remark === 'offset-unclaimed') {
-            const combinedReturn = safeNumber(row.mcbuReturnAmt);
-            const actualCollection = safeNumber(row.paymentCollection);
+            const validation = validateUnclaimedOffsetFromLoan(
+                row,
+                loan
+            );
 
-            const unclaimedAmount =
-                Math.round(
-                    (combinedReturn - actualCollection) * 100
-                ) / 100;
-
-            if (unclaimedAmount <= 0) {
+            if (!validation.valid) {
                 violations.push({
-                    code: 'OFFSET_UNCLAIMED_NO_SURPLUS',
+                    code: validation.code,
                     clientId: row.clientId,
                     loanId: row.loanId,
                     name: row.fullName || row.name,
-                    message:
-                        'Offset - Unclaimed Amount requires a positive unclaimed balance.'
+                    mcbu: loan.mcbu,
+                    csf: loan.csf,
+                    loanBalance: loan.loanBalance,
+                    unclaimedAmount:
+                        validation.amounts?.unclaimedAmount,
+                    message: validation.message,
                 });
 
                 continue;

@@ -9,7 +9,7 @@ import { savePendingLoans } from './update-pending-loans';
 import { findGroups, findUserById, findBranches } from '@/lib/graph.functions';
 import { isNotificationEnabled, notifyLoanOffset } from '@/lib/notification-service';
 import { isOffsetTransaction, hasInvalidOffsetSavings, NEGATIVE_OFFSET_SAVINGS_MESSAGE } from '@/lib/collection-rules';
-import { calculateOffsetAmounts } from '@/lib/unclaimed-calculations';
+import { validateUnclaimedOffsetFromLoan } from '@/lib/unclaimed-calculations';
 
 const graph = new GraphProvider();
 const COLLECTION_TYPE = createGraphType('cashCollections', '_id')
@@ -170,20 +170,26 @@ async function validateOffsetSavingsBeforeSave(rows) {
             : row.remarks?.value;
 
         if (remark === 'offset-unclaimed') {
-            const amounts = calculateOffsetAmounts(row);
+            const validation = validateUnclaimedOffsetFromLoan(
+                row,
+                loan
+            );
 
-            if (
-                !Number.isFinite(amounts.unclaimedAmount) ||
-                amounts.unclaimedAmount <= 0
-            ) {
+            if (!validation.valid) {
                 violations.push({
-                    code: 'OFFSET_UNCLAIMED_NO_SURPLUS',
+                    code: validation.code,
                     loanId: row.loanId,
                     clientId: row.clientId,
                     name,
-                    message:
-                        `${name}: Offset - Unclaimed Amount requires a positive unclaimed balance.`
+                    mcbu: loan.mcbu,
+                    csf: loan.csf,
+                    loanBalance: loan.loanBalance,
+                    unclaimedAmount:
+                        validation.amounts?.unclaimedAmount,
+                    message: `${name}: ${validation.message}`,
                 });
+
+                continue;
             }
         }
     }

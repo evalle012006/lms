@@ -519,9 +519,18 @@ async function getUnclaimedOffsetTransactions(
             _eq: 'closed'
         },
 
-        draft: {
-            _eq: false
-        },
+        _or: [
+            {
+                draft: {
+                    _eq: false
+                }
+            },
+            {
+                draft: {
+                    _is_null: true
+                }
+            }
+        ],
 
         remarks: {
             _contains: {

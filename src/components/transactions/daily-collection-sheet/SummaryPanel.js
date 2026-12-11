@@ -59,6 +59,7 @@ const SummaryPanel = ({
     const [otherIncomeReceipts, setOtherIncomeReceipts] = useState(0);
     const [otherIncomePassbook, setOtherIncomePassbook] = useState(0);
 
+    const [wtaxCollections, setWtaxCollections] = useState(0);
     const [staffCbuCollection, setStaffCbuCollection] = useState(0);
     const [staffCashbondCollection, setStaffCashbondCollection] = useState(0);
     const [staffLoanCollection, setStaffLoanCollection] = useState(0);
@@ -156,6 +157,7 @@ const SummaryPanel = ({
             setStaffLoanCollection(0);
             setStaffLoanInterest(0);
             setOtherReceiptsCollections(0);
+            setWtaxCollections(0);
             return;
         }
 
@@ -181,6 +183,7 @@ const SummaryPanel = ({
                 let loanTotal = 0;
                 let staffLoanInterestTotal = 0;
                 let otherReceiptsTotal = 0;
+                let wtaxTotal = 0;
 
                 transactions.forEach((transaction) => {
                     const amount = Number(transaction?.amount || 0);
@@ -210,7 +213,16 @@ const SummaryPanel = ({
                             staffLoanInterestTotal += amount;
                             break;
 
+                        // 10 - W/Tax, EE&ER
+                        case 'employers_contribution_sss_ph_hdmf':
+                        case 'witheld_tax':
+                            wtaxTotal += amount;
+                            break;
+
                         // 14 - Other Receipts
+                        case 'office_rental_deposit':
+                        case 'pag_ibig_loan_collection':
+                        case 'sss_loan_collection':
                         case 'bad_debt_collection':
                         case 'salary_advance':
                         case 'motorcycle_loan':
@@ -232,6 +244,7 @@ const SummaryPanel = ({
                 setStaffLoanCollection(loanTotal);
                 setStaffLoanInterest(staffLoanInterestTotal);
                 setOtherReceiptsCollections(otherReceiptsTotal);
+                setWtaxCollections(wtaxTotal);
             } catch (error) {
                 console.error('Failed to load Other Receipts collections:', error);
 
@@ -241,6 +254,7 @@ const SummaryPanel = ({
                     setStaffLoanCollection(0);
                     setStaffLoanInterest(0);
                     setOtherReceiptsCollections(0);
+                    setWtaxCollections(0);
                 }
             }
         };
@@ -441,7 +455,7 @@ const SummaryPanel = ({
         rcptLrf: d.rcptLrf,
         rcptCbhb: d.rcptCbhb,
         rcptAddHospi: d.rcptAddHospi,
-        rcptWtax: Number(d.rcptWtax) || 0,
+        rcptWtax: (Number(d.rcptWtax) || 0) + wtaxCollections,
         rcptMcbuUnclaimedIn: Number(d.rcptMcbuUnclaimedIn) || 0,
         rcptOtherIncomePassbook: (Number(dcsTotals?.admissionNo) || 0) * passbookFee + otherIncomePassbook,
         rcptOtherIncome: Number(d.rcptOtherIncome || 0) + otherIncomeReceipts + staffLoanInterest,
@@ -526,6 +540,7 @@ const SummaryPanel = ({
             staffLoanCollection +
             staffLoanInterest +
             otherReceiptsCollections +
+            wtaxCollections +
             mcbuInterestReceipt +
             (amounts.rcptOtherIncomePassbook - Number(d.rcptOtherIncomePassbook || 0)) +
             (otherIncomePicture - Number(d.rcptOtherReceiptsPicture || 0))

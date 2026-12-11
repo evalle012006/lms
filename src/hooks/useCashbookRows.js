@@ -384,6 +384,7 @@ export default function useCashbookRows({
       let otherIncomePenalty = 0;
       let otherIncomeExcessRemittance = 0;
       let otherIncomePassbook = 0;
+      let wtaxReceiptsTotal = 0;
 
       otherReceiptsTransactions.forEach((transaction) => {
         const transactionDate = String(
@@ -421,7 +422,16 @@ export default function useCashbookRows({
               staffLoanInterestTotal += amount;
               break;
 
+          // W/Tax, EE&ER RECEIPTS
+          case "employers_contribution_sss_ph_hdmf":
+          case "witheld_tax":
+              wtaxReceiptsTotal += amount;
+              break;
+
           // OTHER RECEIPTS
+          case "office_rental_deposit":
+          case "pag_ibig_loan_collection":
+          case "sss_loan_collection":
           case "bad_debt_collection":
           case "salary_advance":
           case "motorcycle_loan":
@@ -670,7 +680,7 @@ export default function useCashbookRows({
         cbhbAdditional: summary?.rcptAddHospi ?? 0,
         cbhbOther: Number(summary?.admissionNo || 0) * passbookFee + otherIncomePassbook,
         otherIncomePicture: Number(summary?.rcptOtherReceiptsPicture || 0),
-        withholdingTax: roundMoney(summary?.rcptWtax),
+        withholdingTax: roundMoney((Number(summary?.rcptWtax) || 0) + wtaxReceiptsTotal),
         mcbuUnclaimReturn: Number(summary?.rcptMcbuUnclaimedIn) || 0,
         unclaimReturnOut: Number(summary?.payMcbuUnclaimedOut) || 0,
         csfIn: Number(summary?.rcptOtherIncomeCsf) || 0,
