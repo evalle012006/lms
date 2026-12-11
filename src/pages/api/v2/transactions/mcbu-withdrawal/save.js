@@ -1,6 +1,7 @@
 import { lockMessageForBody } from '@/lib/support-lock';
 import { apiHandler } from "@/services/api-handler";
 import { logAudit } from "@/lib/audit";
+import { withRequestReceipt } from "@/services/request-receipt-service";
 import { GraphProvider } from "@/lib/graph/graph.provider";
 import { insertQl, createGraphType, queryQl } from "@/lib/graph/graph.util";
 import { MCBU_WITHDRAWAL_FIELDS, LOAN_FIELDS } from "@/lib/graph.fields";
@@ -22,7 +23,8 @@ const mcbuWithdrawalsType = createGraphType(
 const loansType = createGraphType('loans', LOAN_FIELDS);
 
 export default apiHandler({
-  post: save,
+  // a resend from the staff app with the same X-Request-Id gets the first answer back
+  post: withRequestReceipt('mcbu-withdrawal/save', save),
 });
 
 /**
