@@ -102,7 +102,9 @@ function RouteGuard({ children }) {
             // consistently winning the race, which is why it was the only
             // one ever visible.
             const biometricBypassPaths = ['/biometric-setup', '/change-password', '/logout'];
-            const bypassBiometric = biometricBypassPaths.includes(path) || isPublicPath;
+            // /mobile/* pages open inside the staff app, which has its own phone lock;
+            // they must not be sent to the web's passkey setup.
+            const bypassBiometric = biometricBypassPaths.includes(path) || isPublicPath || path.startsWith('/mobile/');
 
             // NEW: paths that bypass the forced password-change check — mirrors
             // biometricBypassPaths above. Must include the change-password page

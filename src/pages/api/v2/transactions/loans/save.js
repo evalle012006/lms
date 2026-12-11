@@ -2,6 +2,7 @@ import { apiHandler } from '@/services/api-handler';
 import { groupLockMessage } from '@/lib/support-lock';
 import logger from '@/logger';
 import { logAudit } from '@/lib/audit';
+import { withRequestReceipt } from '@/services/request-receipt-service';
 import { GraphProvider } from '@/lib/graph/graph.provider'
 import { createGraphType, insertQl, queryQl, updateQl } from '@/lib/graph/graph.util'
 import { BRANCH_FIELDS, CASH_COLLECTIONS_FIELDS, GROUP_FIELDS, LOAN_FIELDS } from '@/lib/graph.fields'
@@ -33,7 +34,8 @@ const ENFORCE_PREV_LOAN_STATUS = process.env.ENFORCE_PREV_LOAN_STATUS === 'true'
 const ENFORCE_PREV_LOAN_LINK = process.env.ENFORCE_PREV_LOAN_LINK === 'true';
 
 export default apiHandler({
-    post: save
+    // a resend from the staff app with the same X-Request-Id gets the first answer back
+    post: withRequestReceipt('loans/save', save)
 });
 
 async function save(req, res) {

@@ -31,8 +31,16 @@ function captureResponse(res) {
     const captured = { statusCode: 200, body: undefined };
     const origStatus = res.status.bind(res);
     const origJson = res.json.bind(res);
+    const origSend = typeof res.send === 'function' ? res.send.bind(res) : null;
     res.status = (code) => { captured.statusCode = code; origStatus(code); return res; };
     res.json = (body) => { captured.body = body; return origJson(body); };
+    // Some handlers (loans/save) answer with res.send(object).
+    if (origSend) {
+        res.send = (body) => {
+            if (body && typeof body === 'object' && !Buffer.isBuffer(body)) captured.body = body;
+            return origSend(body);
+        };
+    }
     return captured;
 }
 

@@ -21,6 +21,7 @@ function mockRes() {
     const res = {};
     res.status = jest.fn((c) => { res.statusCode = c; return res; });
     res.json = jest.fn((b) => { res.body = b; return res; });
+    res.send = jest.fn((b) => { res.body = b; return res; });
     return res;
 }
 const appReq = (id = 'req-1') => ({ auth: { sub: 'u1' }, headers: { 'x-client-app': 'aclmsapp', 'x-request-id': id } });
@@ -82,5 +83,21 @@ describe('getClientInfo', () => {
     test('reads the app headers', () => {
         expect(getClientInfo({ headers: { 'x-client-app': 'aclmsapp', 'x-client-version': '0.1.0', 'x-device-name': 'Pixel', 'x-request-id': 'r' } }))
             .toEqual({ app: 'aclmsapp', version: '0.1.0', device: 'Pixel', requestId: 'r' });
+    });
+
+    test('an answer sent with res.send is kept (loans/save)', async () => {
+        mockQuery.mockReset(); mockMutation.mockReset(); mockMutation.mockResolvedValue({});
+        mockQuery.mockResolvedValueOnce(none);
+        const handler = jest.fn(async (req, res) => res.send({ success: true, loan: { _id: 'l1' } }));
+        await withRequestReceipt('loans/save', handler)(appReq(), mockRes());
+        expect(mockMutation.mock.calls[1][0].d.set.response).toEqual({ success: true, loan: { _id: 'l1' } });
+    });
+
+    test('a refusal sent with res.send is not kept', async () => {
+        mockQuery.mockReset(); mockMutation.mockReset(); mockMutation.mockResolvedValue({});
+        mockQuery.mockResolvedValueOnce(none);
+        const handler = jest.fn(async (req, res) => res.send({ error: true, message: 'locked' }));
+        await withRequestReceipt('loans/save', handler)(appReq(), mockRes());
+        expect(mockMutation.mock.calls.map(c => c[0].op)).toEqual(['insert', 'delete']);
     });
 });
