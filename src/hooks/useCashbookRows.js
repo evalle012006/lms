@@ -745,6 +745,8 @@ export default function useCashbookRows({
   return {
     rows,
     selectedDayBeginningBalance: loading ? null : selectedDayBeginningBalance,
+    otherIncomeTransactions,
+    otherReceiptsTransactions,
     loading,
   };
 }
