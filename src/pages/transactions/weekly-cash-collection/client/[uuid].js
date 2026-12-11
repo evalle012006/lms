@@ -2020,6 +2020,7 @@ const CashCollectionDetailsPage = () => {
                         const isExemptFromMcbu = remarksValue === 'past due'
                             || remarksValue === 'past due collection'
                             || remarksValue?.startsWith('excused-')
+                            || remarksValue === 'excused advance payment' // value has a space, not a dash; MCBU column is disabled for it
                             || remarksValue?.startsWith('delinquent');
 
                         if (!cc.remarks || !isExemptFromMcbu) {
