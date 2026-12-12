@@ -12,6 +12,7 @@ import {
 } from '@/lib/support-edit-config';
 import { validateEdit } from '@/lib/support-edit-validate';
 import { buildFixMeta } from '@/lib/support-fix-meta';
+import { nextHistory } from '@/lib/support-history';
 import moment from 'moment-timezone';
 import { getSystemDate } from '@/lib/date-utils';
 
@@ -27,6 +28,9 @@ const EDIT_TYPE       = createGraphType('support_edits', `
     _id edited_at user_id user_name entity_type entity_id client_id loan_id branch_id reason ticket_ref changes warnings fix_source fix_meta
 `)('support_edits');
 const EDIT_INSERT_TYPE = createGraphType('support_edits', '_id')('edit_insert');
+const HIST_ROW_TYPE   = createGraphType('cashCollections', '_id loanId draft dateAdded history')('hist_row');
+const NEWER_ROW_TYPE  = createGraphType('cashCollections', '_id')('hist_newer');
+const LOAN_HIST_TYPE  = createGraphType('loans', '_id')('loan_hist');
 
 export const fail = (res, message, extra = {}) => res.status(200).json({ success: false, message, ...extra }); // never 403 (client logs out)
 
@@ -41,7 +45,9 @@ export async function requireSupportUser(req, res) {
 export async function loadRecord(entity, id) {
     const cfg = ENTITIES[entity];
     const rows = await graph.query(queryQl(typeFor(entity), { where: { [cfg.idField]: { _eq: id } }, limit: 1 })).then((r) => r.data?.rec ?? []);
-    return rows[0] ?? null;
+    const row = rows[0] ?? null;
+    if (row && cfg.idField !== '_id') row._id = String(row[cfg.idField]); // pages key on _id
+    return row;
 }
 
 // Related rows used by the validator. Best effort: a missing relation only skips the rules that need it.
@@ -107,16 +113,32 @@ export async function applyEdit({ req, user, entity, id, prepared, reason, ticke
     // stamp the row the way the normal save paths do, so "last modified by" is truthful
     if (entity === 'loans' || entity === 'cashCollections') Object.assign(set, { modifiedBy: user._id, modifiedByName: actorName, modifiedDateTime: new Date() });
     if (entity === 'client') set.dateModified = now;
+    if (entity === 'dcs_transaction_items' || entity === 'dcs_beginning_balances') set.updated_at = now;
+    if (entity === 'otherIncomeMiscTransactions') Object.assign(set, { modifiedBy: user._id, modifiedByName: actorName, modifiedDateTime: now });
     if (entity === 'mcbu_withdrawals') Object.assign(set, { modified_by: user._id, modified_date: now });
+
+    // history (see lib/support-history): the row keeps the snapshot saveV2 wrote, and the loan copies it when this is its newest saved row
+    let historyPlan = null; let loanHistoryUpdate = null;
+    if (entity === 'cashCollections') {
+        const hr = (await graph.query(queryQl(HIST_ROW_TYPE, { where: { _id: { _eq: id } }, limit: 1 })).then((r) => r.data?.hist_row ?? []))[0];
+        historyPlan = hr ? nextHistory(hr.history, set) : null;
+        if (historyPlan) {
+            set.history = historyPlan.history;
+            if (hr.loanId && hr.draft !== true) { // a draft never touches the loan (same rule as saveV2)
+                const newer = await graph.query(queryQl(NEWER_ROW_TYPE, { where: { loanId: { _eq: hr.loanId }, draft: { _neq: true }, dateAdded: { _gt: hr.dateAdded } }, limit: 1 })).then((r) => r.data?.hist_newer ?? []);
+                if (!newer.length) loanHistoryUpdate = updateQl(LOAN_HIST_TYPE, { set: { history: historyPlan.history }, where: { _id: { _eq: hr.loanId } } });
+            }
+        }
+    }
 
     const after = { ...before, ...Object.fromEntries(changes.map((c) => [c.field, c.after])) };
     const editId = generateUUID();
     const row = {
         _id: editId, edited_at: now, user_id: user._id, user_name: actorName,
         entity_type: entity, entity_id: id,
-        client_id: ctx.clientId, loan_id: ctx.loanId, branch_id: before.branchId ?? before.branch_id ?? null,
+        client_id: ctx.clientId, loan_id: ctx.loanId, branch_id: before.branchId ?? before.branch_id ?? before._branchId ?? before.giverBranchId ?? before.sourceBranchId ?? null,
         reason, ticket_ref: ticketRef || null,
-        changes, before_data: before, after_data: after,
+        changes, before_data: historyPlan ? { ...before, _history: { fields: historyPlan.touched, loanUpdated: !!loanHistoryUpdate } } : before, after_data: historyPlan ? { ...after, _history: { fields: historyPlan.touched, loanUpdated: !!loanHistoryUpdate } } : after,
         warnings: acknowledgedWarnings ? validation.warnings : null,
         ...buildFixMeta(changes, fix, cfg.fields),
         ip_address: req?.headers?.['x-forwarded-for']?.split(',')[0]?.trim() || req?.socket?.remoteAddress || null,
@@ -125,7 +147,8 @@ export async function applyEdit({ req, user, entity, id, prepared, reason, ticke
     // ONE GraphQL request == one Postgres transaction: the data change and its trail commit together or not at all.
     const result = await graph.mutation(
         updateQl(typeFor(entity, 'updated'), { set, where: { [cfg.idField]: { _eq: id } } }),
-        insertQl(EDIT_INSERT_TYPE, { objects: [row] })
+        insertQl(EDIT_INSERT_TYPE, { objects: [row] }),
+        ...(loanHistoryUpdate ? [loanHistoryUpdate] : [])
     ).then((r) => r.data);
 
     const affected = result?.updated?.affected_rows ?? result?.updated?.returning?.length ?? 0;
@@ -138,7 +161,7 @@ export async function applyEdit({ req, user, entity, id, prepared, reason, ticke
         branchId: row.branch_id, userId: user._id, userName: actorName,
         beforeData: Object.fromEntries(changes.map((c) => [c.field, c.before])),
         afterData: Object.fromEntries(changes.map((c) => [c.field, c.after])),
-        metadata: { supportEditId: editId, reason, ticketRef: ticketRef || null, loanId: ctx.loanId, warnings: row.warnings, fixSource: row.fix_source },
+        metadata: { supportEditId: editId, reason, ticketRef: ticketRef || null, loanId: ctx.loanId, warnings: row.warnings, fixSource: row.fix_source, ...(historyPlan ? { historyUpdated: historyPlan.touched, loanHistoryUpdated: !!loanHistoryUpdate } : {}) },
     });
 
     return { editId, record: result.updated.returning?.[0] ?? null };

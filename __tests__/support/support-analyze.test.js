@@ -68,10 +68,14 @@ test('analyze flags LOR rule: offset remark on active row/loan', () => {
   expect(r.issues.some((i) => i.field === 'status' && /offset/i.test(i.message))).toBe(true);
 });
 
-describe('fullName sync', () => {
-    test('name mismatch is repairable with the client name as expected', () => {
+describe('name differences', () => {
+    test('a different name is not reported while the loan points to the same client', () => {
         const r = analyzeTransaction({ ...base, loan: { ...loan, fullName: 'AGBON, MARQUEZ, LEOGENE' }, client: { ...client, fullName: 'MARQUEZ, LEOGENE AGBON' } });
-        expect(r.issues.find((i) => i.field === 'fullName')).toMatchObject({ repairable: true, expected: 'MARQUEZ, LEOGENE AGBON' });
+        expect(r.issues.find((i) => i.field === 'fullName')).toBeUndefined();
+    });
+    test('a different clientId is still an error', () => {
+        const r = analyzeTransaction({ ...base, loan: { ...loan, clientId: 'other' }, client });
+        expect(r.issues.find((i) => i.field === 'clientId')).toMatchObject({ severity: 'error' });
     });
 });
 

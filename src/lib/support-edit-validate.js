@@ -231,6 +231,11 @@ export function validateEdit({ entity, before = {}, changes = [], ctx = {} }) {
 
     // LOR-style rules (mimic the daily/weekly register; see lor-row-rules.js)
     if (entity === 'cashCollections') {
+        // Guards against the typical wrong inputs that leave the row out of step with its loan / group.
+        if (ctx.loan && touched('loanBalance') && has(ctx.loan.amountRelease) && n('loanBalance') > toNum(ctx.loan.amountRelease) + TOL) err('loanBalance', `Loan balance after (${fmt(n('loanBalance'))}) cannot exceed the loan's amount release (${fmt(toNum(ctx.loan.amountRelease))}).`);
+        if (touched('paymentCollection') && ctx.loan && has(ctx.loan.amountRelease) && n('paymentCollection') > toNum(ctx.loan.amountRelease) + TOL) err('paymentCollection', `Payment (${fmt(n('paymentCollection'))}) is more than the whole loan (${fmt(toNum(ctx.loan.amountRelease))}).`);
+        if (touched('csfIn', 'csfCollection') && ctx.group && ctx.group.csfEnabled === false && (n('csfIn') > 0 || n('csfCollection') > 0)) warn('csfIn', 'CSF collection is turned off for this group, so a CSF amount here will not be collected normally.');
+        if (touched('mcbu') && has(after.mcbuCol) && n('mcbu') + TOL < n('mcbuCol') && toNum(ctx.loan?.loanCycle) <= 1) warn('mcbu', `MCBU balance (${fmt(n('mcbu'))}) is lower than the MCBU collected on this row (${fmt(n('mcbuCol'))}).`);
         const r = checkLorRowRules({ row: { ...after, occurence: ctx.group?.occurence ?? after.occurence }, loan: ctx.loan, group: ctx.group, touched: changed });
         r.errors.forEach((e) => err(e.field, e.message));
         r.warnings.forEach((w) => warn(w.field, w.message));
@@ -253,6 +258,17 @@ export function validateEdit({ entity, before = {}, changes = [], ctx = {} }) {
         if (n('activeLoan') > TOL) err('activeLoan', `A completed loan must have a 0 active loan (currently ${fmt(n('activeLoan'))}).`);
         if (!has(after.fullPaymentDate)) err('fullPaymentDate', 'A completed loan needs a full payment date.');
         else if (String(after.fullPaymentDate).slice(0, 10) > today) err('fullPaymentDate', `Full payment date ${String(after.fullPaymentDate).slice(0, 10)} is in the future (today is ${today}).`);
+    }
+
+    if (entity === 'dcs_transaction_items') {
+        if (touched('amount') && !(n('amount') > 0)) err('amount', 'A voucher line must have an amount greater than 0 (delete the line from the voucher instead).');
+        if (touched('code') && String(after.code).length > 50) err('code', 'Code is too long (50 characters at most).');
+        if (touched('category', 'code', 'account_title')) warn('category', 'The DCS reads these three to decide where the amount goes (for example Management Expenses + code 055 + Employers Contribution / Witheld tax). A different spelling moves the amount to another DCS line.');
+    }
+    if (entity === 'dcs_beginning_balances' && touched('beginning_balance')) warn('beginning_balance', 'The DCS carries this balance into the following days. Check the next days after the change.');
+    if (entity === 'otherIncomeMiscTransactions') {
+        const total = ['othersAmount', 'interestFromBank', 'ackpNonAgentCsf', 'badDebtCollection', 'motorcycleAdvance', 'salaryAdvance', 'newClientPassbook', 'replacementPassbook', 'staffExcessRemittance', 'penalties'].reduce((t, f) => t + n(f), 0);
+        if (!(total > 0)) warn('othersAmount', 'Every amount is 0, so this other-income record has no effect on the DCS.');
     }
 
     if (entity === 'badDebtCollections') {

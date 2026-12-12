@@ -3,6 +3,7 @@
 // what is wrong (current vs expected). Only the single-field checks can be applied in bulk; MCBU interest is list-only
 // because correcting an amount also moves every later row's running MCBU and the loan's MCBU.
 import { checkMcbuInterest, DEFAULT_RATE } from './support-mcbu-interest';
+import { FEE_FIELDS } from './support-loan-fees';
 
 export const BULK_CHECKS = {
     'loan-name': { label: 'Loan name vs client name', hint: 'The loan\'s fullName should be the client\'s name. Fix copies the client\'s name onto the loan.', fixable: true, needsDates: false, allow: { loans: ['fullName'] } },
@@ -10,6 +11,11 @@ export const BULK_CHECKS = {
     'client-ids': { label: 'Client group / branch / loan officer vs their loan\'s group', hint: 'For clients with an active or pending loan. Fix copies the loan\'s group, branch and loan officer onto the client.', fixable: true, needsDates: false, allow: { client: ['groupId', 'branchId', 'loId'] } },
     'row-ids': { label: 'Collection group / branch / loan officer vs the loan\'s group', hint: 'Cash collection rows in the date range. Fix copies the loan\'s group, branch and loan officer onto the row.', fixable: true, needsDates: true, allow: { cashCollections: ['groupId', 'branchId', 'loId'] } },
     'mcbu-interest': { label: 'MCBU interest (amount, MCBU continuity, loan match)', hint: 'Rows in the date range that have MCBU interest. You can fix the row\'s MCBU (only when it is the loan\'s newest saved row, together with the loan\'s MCBU) and the loan\'s interest record. A wrong interest AMOUNT is list-only: review it in the editor.', fixable: true, needsDates: true, allow: { cashCollections: ['mcbu'], loans: ['mcbu', 'mcbuInterest'] } },
+    'loan-fees': { label: 'Loan fees: release-day row vs loan (per loan officer)', hint: 'Loans released in the date range. The LOR and DCS read the fees (admission, LRF, CBHB, AD HOS, passbook, picture) from the loan\'s release-day row. Fix copies the loan\'s fee onto that row. A loan that differs from today\'s fee rules is listed only. Pick one loan officer.', fixable: true, needsDates: true, requiresLo: true, unit: 'loans', allow: { cashCollections: FEE_FIELDS } },
+    // other transactions (not tied to a loan): list only, branch + dates. Open the record in Support Tools > Other transactions to fix.
+    'fund-transfer': { label: 'Fund transfers: amount, branches, status', hint: 'Fund transfers of the branch in the date range with a zero or negative amount, the same giving and receiving branch, a missing branch, or an approved status while a side is still pending / rejected.', fixable: false, needsDates: true, other: true, unit: 'fund transfers', allow: {} },
+    'client-transfer': { label: 'Client transfers: groups and branches', hint: 'Client transfers whose source or target group is missing, is the same group, or does not belong to the branch it names.', fixable: false, needsDates: true, other: true, unit: 'client transfers', allow: {} },
+    'management-balance': { label: 'Management transactions: running balance', hint: 'Lines of the management accounts whose total balance does not follow the previous line (balance +/- the debit or credit), or that are negative / have both debit and credit.', fixable: false, needsDates: true, other: true, unit: 'management lines', allow: {} },
 };
 
 const has = (v) => v !== null && v !== undefined && v !== '';
@@ -106,3 +112,65 @@ export function evalMcbuInterest({ rows, clientRowsByClient, loansById, prevLoan
 
 /** Is this finding one the given check may apply in bulk? (server allow-list; the client's word is never enough) */
 export const isAllowedFix = (check, entity, field) => !!BULK_CHECKS[check]?.fixable && (BULK_CHECKS[check].allow[entity] ?? []).includes(field);
+
+// ── other transactions (pure) ────────────────────────────────────────────────────────────
+const LATE_OK = ['approved', 'completed', 'success', 'done'];
+const isDone = (v) => LATE_OK.includes(String(v ?? '').toLowerCase());
+
+export function evalFundTransfers({ rows, branchName = {} }) {
+    const out = [];
+    for (const r of rows) {
+        if (r.deleted === true) continue;
+        const base = { entity: 'fund_transfer', id: r._id, who: r.transactionCode, where: `${branchName[r.giverBranchId] ?? '?'} → ${branchName[r.receiverBranchId] ?? '?'}`, when: day(r.insertedDate), manual: true, notFixableWhy: 'Open it in Support Tools > Other transactions to correct it.' };
+        const f = (field, message, severity = 'warning') => out.push(finding({ ...base, field, severity, message, label: `${base.who ?? r._id} · ${message}` }));
+        if (!(num(r.amount) > 0)) f('amount', `Amount is ${num(r.amount)}.`, 'error');
+        if (!r.giverBranchId || !r.receiverBranchId) f('receiverBranchId', 'A branch is missing on this transfer.', 'error');
+        else if (r.giverBranchId === r.receiverBranchId) f('receiverBranchId', 'The giving and the receiving branch are the same.', 'error');
+        if (isDone(r.status) && (!isDone(r.giverApprovalStatus ?? r.status) || !isDone(r.receiverApprovalStatus ?? r.status))) f('status', `Status is ${r.status} but a side is ${!isDone(r.giverApprovalStatus ?? r.status) ? 'giver ' + r.giverApprovalStatus : 'receiver ' + r.receiverApprovalStatus}.`);
+    }
+    return out;
+}
+
+export function evalClientTransfers({ rows, groupsById, branchName = {}, clientName = {} }) {
+    const out = [];
+    for (const r of rows) {
+        const base = { entity: 'transferClients', id: r._id, who: clientName[r.selectedClientId] ?? r.selectedClientId, where: `${branchName[r.sourceBranchId] ?? '?'} → ${branchName[r.targetBranchId] ?? '?'}`, when: day(r.dateAdded), notFixableWhy: 'Open it in Support Tools > Other transactions to correct it.' };
+        const f = (field, message, severity = 'error') => out.push(finding({ ...base, field, severity, message, label: `${base.who ?? r._id} · ${message}` }));
+        const sg = groupsById[r.sourceGroupId]; const tg = groupsById[r.targetGroupId];
+        if (r.sourceGroupId && !sg) f('sourceGroupId', 'The source group could not be found.');
+        if (r.targetGroupId && !tg) f('targetGroupId', 'The target group could not be found.');
+        if (r.sourceGroupId && r.sourceGroupId === r.targetGroupId) f('targetGroupId', 'The source and the target group are the same.', 'warning');
+        if (sg && has(sg.branchId) && r.sourceBranchId && sg.branchId !== r.sourceBranchId) f('sourceBranchId', `The source group ${sg.name} belongs to another branch.`);
+        if (tg && has(tg.branchId) && r.targetBranchId && tg.branchId !== r.targetBranchId) f('targetBranchId', `The target group ${tg.name} belongs to another branch.`);
+    }
+    return out;
+}
+
+/** rows: management lines of ONE branch in the range. Continuity is judged against the line before it (the page loads one line before `from`). */
+export function evalManagementBalance({ rows, branchName = {} }) {
+    const out = [];
+    const groups = {};
+    rows.forEach((r) => { (groups[`${r.branch_id}|${r.account_id ?? ''}`] ??= []).push(r); });
+    for (const list of Object.values(groups)) {
+        list.sort((a, b) => String(a.date_added).localeCompare(String(b.date_added)) || String(a._id).localeCompare(String(b._id)));
+        // the sign convention (credit adds / debit adds) is whichever one most lines already follow
+        let credits = 0; let debits = 0;
+        for (let i = 1; i < list.length; i += 1) {
+            const d = num(list[i - 1].total_balance); const step = num(list[i].credit) - num(list[i].debit);
+            if (Math.abs(d + step - num(list[i].total_balance)) <= 0.01) credits += 1;
+            if (Math.abs(d - step - num(list[i].total_balance)) <= 0.01) debits += 1;
+        }
+        const sign = debits > credits ? -1 : 1;
+        list.forEach((r, i) => {
+            const base = { entity: 'management_transactions', id: r._id, who: r.transaction_type, where: branchName[r.branch_id] ?? r.branch_id, when: day(r.date_added), notFixableWhy: 'Open it in Support Tools > Other transactions to correct it.' };
+            const f = (field, message, current, expected, severity = 'warning') => out.push(finding({ ...base, field, severity, message, current, expected, label: `${base.who ?? r._id} · ${message}` }));
+            if (num(r.debit) > 0 && num(r.credit) > 0) f('debit', 'The line has both a debit and a credit.', r.debit, null);
+            if (num(r.total_balance) < 0) f('total_balance', 'The total balance is negative.', r.total_balance, null);
+            if (i > 0) {
+                const exp = Math.round((num(list[i - 1].total_balance) + sign * (num(r.credit) - num(r.debit))) * 100) / 100;
+                if (Math.abs(exp - num(r.total_balance)) > 0.01) f('total_balance', `Total balance should follow the previous line: expected ${exp}, found ${num(r.total_balance)}.`, r.total_balance, exp);
+            }
+        });
+    }
+    return out;
+}

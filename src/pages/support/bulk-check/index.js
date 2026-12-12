@@ -102,7 +102,7 @@ const BulkCheckPage = () => {
     const reasonOk = reason.trim().length >= MIN_REASON_LENGTH;
     const canApply = chosen.length > 0 && reasonOk && !applying;
     const ruleOf = (f) => f.rule ?? `${f.entity}.${f.field}`;
-    const RULE_NAMES = { 'mcbuInterest.mcbu-continuity': 'MCBU not following previous row', 'loans.mcbuInterest.row-mismatch': 'Loan interest record', 'mcbuInterest.amount-differs': 'Interest amount', 'mcbuInterest.on-offset': 'Interest on offset', 'mcbuInterest.on-draft': 'Interest on draft', 'mcbuInterest.below-minimum': 'MCBU below minimum', 'mcbuInterest.collection-not-x5': 'Collection not ×5' };
+    const RULE_NAMES = { 'mcbuInterest.mcbu-continuity': 'MCBU not following previous row', 'loans.mcbuInterest.row-mismatch': 'Loan interest record', 'mcbuInterest.amount-differs': 'Interest amount', 'mcbuInterest.on-offset': 'Interest on offset', 'mcbuInterest.on-draft': 'Interest on draft', 'mcbuInterest.below-minimum': 'MCBU below minimum', 'mcbuInterest.collection-not-x5': 'Collection not ×5', 'fees.row-vs-loan': 'Release row differs from the loan', 'fees.loan-vs-rules': 'Loan differs from fee rules (list only)', 'fees.no-row': 'Loan without a collection row' };
     const ruleName = (r) => RULE_NAMES[r] ?? r;
     const ruleCounts = Object.entries((result?.findings ?? []).reduce((m, f) => { m[ruleOf(f)] = (m[ruleOf(f)] ?? 0) + 1; return m; }, {}));
     const shown = (result?.findings ?? []).filter((f) => !ruleFilter || ruleOf(f) === ruleFilter);
@@ -113,7 +113,7 @@ const BulkCheckPage = () => {
         <Layout>
             <div className="w-full max-w-[1700px] mx-auto space-y-4">
                 <SupportTabs />
-                <h1 className="text-xl font-semibold text-gray-900">Bulk check</h1>
+                <h1 className="text-2xl font-semibold tracking-tight text-gray-900">Bulk Manual Editor</h1>
                 <section className="rounded-xl border border-gray-200 bg-white shadow-sm p-4 lg:p-5 space-y-4">
                     <div>
                         <label className="text-sm font-medium text-gray-700">1. What do you want to check?</label>
@@ -144,9 +144,9 @@ const BulkCheckPage = () => {
                     {branch && (
                         <div className="grid gap-3 md:grid-cols-2">
                             <div>
-                                <label className="text-sm font-medium text-gray-700">Loan officer <span className="font-normal text-gray-500">(optional — leave empty for the whole branch)</span></label>
+                                <label className="text-sm font-medium text-gray-700">Loan officer <span className="font-normal text-gray-500">{def.requiresLo ? '(required for this check: it runs one loan officer at a time)' : '(optional — leave empty for the whole branch)'}</span></label>
                                 <SearchSelect value={loId} onChange={(v) => { setLoId(v); setResult(null); }} placeholder="All loan officers"
-                                    options={[{ value: '', label: 'All loan officers' }, ...los.map((u) => ({ value: u._id, label: `${loName(u)}${u.loNo ? ` · LO ${u.loNo}` : ''}${u.total !== undefined ? ` · ${u.total} loans` : ''}` }))]} />
+                                    options={[...(def.requiresLo ? [] : [{ value: '', label: 'All loan officers' }]), ...los.map((u) => ({ value: u._id, label: `${loName(u)}${u.loNo ? ` · LO ${u.loNo}` : ''}${u.total !== undefined ? ` · ${u.total} loans` : ''}` }))]} />
                             </div>
                             <div>
                                 <label className="text-sm font-medium text-gray-700">Group <span className="font-normal text-gray-500">(optional)</span></label>
@@ -164,7 +164,7 @@ const BulkCheckPage = () => {
                             <span className="text-xs text-gray-500">up to 62 days</span>
                         </div>
                     )}
-                    <Btn onClick={runScan} disabled={!branch || scanning}>{scanning ? 'Scanning…' : 'Scan (read-only)'}</Btn>
+                    <Btn onClick={runScan} disabled={!branch || scanning || (def.requiresLo && !loId && !groupId)}>{scanning ? 'Scanning…' : 'Scan (read-only)'}</Btn>
                 </section>
 
                 {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
@@ -184,7 +184,7 @@ const BulkCheckPage = () => {
                 {result && (
                     <section className="rounded-xl border border-gray-200 bg-white shadow-sm p-4 lg:p-5">
                         <p className="text-sm text-gray-700 mb-3">
-                            Scanned <b>{result.scanned}</b> {def.needsDates ? 'collection rows' : 'loans'} in <b>{branch?.name}{scopeLabel ? ` › ${scopeLabel}` : ''}</b>: <b>{result.total}</b> finding(s) on <b>{cards.length}</b> record(s){result.total > result.findings.length + (outcome?.fixed ?? 0) ? ' (showing the first ' + result.findings.length + ')' : ''}.
+                            Scanned <b>{result.scanned}</b> {def.unit ?? (def.needsDates ? 'collection rows' : 'loans')} in <b>{branch?.name}{scopeLabel ? ` › ${scopeLabel}` : ''}</b>: <b>{result.total}</b> finding(s) on <b>{cards.length}</b> record(s){result.total > result.findings.length + (outcome?.fixed ?? 0) ? ' (showing the first ' + result.findings.length + ')' : ''}.
                             {result.truncated && <span className="text-amber-800"> The branch is larger than the scan limit, so this is not everything — narrow the dates or run again after fixing.</span>}
                         </p>
                         {result.findings.length === 0 ? <p className="text-sm text-green-700">Nothing to fix.</p> : (
@@ -229,7 +229,7 @@ const BulkCheckPage = () => {
                                         </li>
                                     ))}
                                 </ul>
-                                {!def.fixable && <p className="mt-3 text-xs text-gray-500">List only. Open each client in the Transaction Editor and use Analyze → Repair to review and fix.</p>}
+                                {!def.fixable && <p className="mt-3 text-xs text-gray-500">List only. {def.other ? 'Open the record in Support Tools > Other transactions to correct it.' : 'Open each client in the Transaction Editor and use Analyze → Repair to review and fix.'}</p>}
                             </>
                         )}
                     </section>

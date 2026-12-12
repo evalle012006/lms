@@ -3,6 +3,7 @@
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, insertQl, updateQl, deleteQl } from '@/lib/graph/graph.util';
 import moment from 'moment-timezone';
+import { groupIdsFromRecord, planEditLocks } from '@/lib/support-lock-plan';
 
 const graph = new GraphProvider();
 export const LOCK_MINUTES = 15;
@@ -107,4 +108,38 @@ export async function lockMessageForBody(body, userId, extra = {}) {
         const hit = locks.find((l) => ids.groups.has(l.group_id));
         return hit ? `This group is being repaired by support (${hit.user_name || 'support'}). Please try again in a few minutes.` : null;
     } catch (e) { return null; }
+}
+
+// ── lock for ANY support edit ───────────────────────────────────────────────────────────────────────
+/** Every group a support-edited record touches (loans/client/rows through their loan; client transfers: source and target). */
+export async function groupIdsForRecord(entity, rec) {
+    const direct = groupIdsFromRecord(entity, rec);
+    if (direct.length && entity !== 'cashCollections') return direct;
+    const one = await groupIdForRecord(entity, rec);
+    return [...new Set([...(one ? [one] : []), ...direct])];
+}
+
+/**
+ * Make sure the groups of an edit are locked for the user. Groups nobody holds are locked for the length of the request
+ * (released when the response closes) only when autoLock === true (off by default: the support user locks the group first); a group held by someone else always blocks.
+ * Returns { message, needsLock } (message null = go ahead). Fails OPEN on a lookup error, like the other lock helpers.
+ */
+export async function ensureEditLock({ groupIds, user, res, reason, autoLock = false }) {
+    const ids = [...new Set((groupIds ?? []).filter(Boolean))];
+    if (!ids.length) return { message: null };
+    try {
+        const locks = {};
+        for (const g of ids) locks[g] = await getGroupLock(g);
+        const plan = planEditLocks(ids, locks, user._id, { autoLock });
+        if (plan.message) return { message: plan.message, needsLock: !!plan.needsLock };
+        const userName = `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim();
+        const taken = [];
+        for (const g of plan.toAcquire) {
+            const r = await acquireGroupLock({ groupId: g, user, userName, reason: reason || 'Support edit' });
+            if (!r.ok) { for (const t of taken) await releaseGroupLock({ groupId: t, userId: user._id }).catch(() => {}); return { message: `This group is locked by ${r.lock?.user_name || 'another support user'}. Wait until it is released.` }; }
+            taken.push(g);
+        }
+        if (taken.length && res?.once) res.once('close', () => { taken.forEach((g) => releaseGroupLock({ groupId: g, userId: user._id }).catch(() => { /* expires on its own */ })); });
+        return { message: null, acquired: taken };
+    } catch (e) { return { message: null }; }
 }

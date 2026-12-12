@@ -11,7 +11,9 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, insertQl, updateQl } from '@/lib/graph/graph.util';
 import { requireSupportUser, fail } from '@/lib/support-edit-service';
 import { getSupportBranchScope } from '@/lib/support-edit-config';
-import { parseBatch, normBranchCode, CONCERN_TYPES } from '@/lib/support-case-parser';
+import { evalDayClose, summariseDayClose } from '@/lib/support-day-check';
+import { findBranches } from '@/lib/support-branch-lookup';
+import { parseBatch, normBranchCode, CONCERN_TYPES, HANDLED } from '@/lib/support-case-parser';
 
 const graph = new GraphProvider();
 const CASE_FIELDS = '_id report_text reported_by branch_code branch_name lo_name group_name slot_no client_name case_date concern_type status note client_id loan_id created_by created_by_name created_at closed_at';
@@ -23,7 +25,7 @@ const GROUP_TYPE = createGraphType('groups', '_id name loanOfficerId loanOfficer
 const GROUP_ROW_TYPE = createGraphType('cashCollections', '_id loanId clientId groupId fullName groupName slotNo dateAdded csfIn csfCollection csf status draft')('rows');
 const LOAN_TYPE = createGraphType('loans', '_id clientId fullName loanCycle status mcbu csf loanBalance groupId groupName slotNo branchId branchName loId')('loans');
 
-const STATUSES = ['open', 'done', 'not-handled'];
+const STATUSES = ['open', 'done', 'not-handled', 'cancelled'];
 const esc = (s) => String(s ?? '').replace(/[%_]/g, '');
 const nameTokens = (n) => String(n ?? '').split(/[\s,]+/).map(esc).filter((t) => t.length > 1).slice(0, 5);
 const str = (v, n = 200) => (v == null || v === '' ? null : String(v).slice(0, n));
@@ -41,25 +43,50 @@ async function read(req, res) {
         const scope = getSupportBranchScope(user);
         const code = normBranchCode(q.branchCode);
         if (!code) return fail(res, 'Enter the branch code (for example B023).');
-        const num = code.replace(/\D/g, '').replace(/^0+/, '');
-        const branches = await graph.query(queryQl(BRANCH_TYPE, { where: { code: { _ilike: `%${esc(num)}` } }, limit: 10 })).then((r) => r.data?.branches ?? []);
-        const branch = branches.find((b) => String(b.code).replace(/\D/g, '').replace(/^0+/, '') === num);
-        if (!branch || (scope && !scope.includes(branch._id))) return fail(res, `Branch ${code} was not found.`);
+        const branch = (await findBranches(graph, code, scope))[0];
+        if (!branch) return fail(res, `Branch ${code} was not found.`);
 
-        const where = { branchId: { _eq: branch._id } };
-        if (q.slot) where.slotNo = { _eq: Number(q.slot) };
-        if (q.client) where._and = nameTokens(q.client).map((t) => ({ fullName: { _ilike: `%${t}%` } })); // order and commas do not matter: "Corona, Joselyn" = "Joselyn Corona"
-        if (q.group) where.groupName = { _ilike: `%${esc(q.group)}%` };
+        const base = { branchId: { _eq: branch._id } };
         let loName = null;
         if (q.lo) {
             const loNo = String(q.lo).replace(/\D/g, '');
             const los = await graph.query(queryQl(LO_TYPE, { where: { designatedBranchId: { _eq: branch._id }, loNo: { _eq: Number(loNo) } }, limit: 1 })).then((r) => r.data?.los ?? []);
             if (!los.length) return fail(res, `LO${loNo} was not found in ${branch.name}.`);
-            where.loId = { _eq: los[0]._id }; loName = `${los[0].firstName ?? ''} ${los[0].lastName ?? ''}`.trim();
+            base.loId = { _eq: los[0]._id }; loName = `${los[0].firstName ?? ''} ${los[0].lastName ?? ''}`.trim();
         }
         if (!q.slot && !q.client && !q.group && !q.lo) return fail(res, 'Add at least a slot, client name, group or LO.');
-        const loans = await graph.query(queryQl(LOAN_TYPE, { where: { ...where, status: { _in: ['active', 'completed'] } }, order_by: [{ dateGranted: 'desc' }], limit: 15 })).then((r) => r.data?.loans ?? []);
-        return res.status(200).json({ success: true, branch, loName, loans });
+        // Reports are typed by hand (a name with a typo, a wrong slot, a group written differently). Try everything first, then
+        // drop ONE of name / slot / group at a time and say which one was dropped, so the person still gets candidates to pick from.
+        const build = (use) => {
+            const w = { ...base, status: { _in: ['active', 'completed', 'closed'] } }; // closed = transferred / settled loans: a report can be about them too
+            if (use.slot && q.slot) w.slotNo = { _eq: Number(q.slot) };
+            if (use.client && q.client) w._and = nameTokens(q.client).map((t) => ({ fullName: { _ilike: `%${t}%` } })); // order and commas do not matter: "Corona, Joselyn" = "Joselyn Corona"
+            if (use.group && q.group) w.groupName = { _ilike: `%${esc(q.group)}%` };
+            return w;
+        };
+        const LABEL = { client: 'the name', slot: 'the slot number', group: 'the group name' };
+        const tries = [{ use: { slot: true, client: true, group: true }, dropped: null }, ...['client', 'slot', 'group'].filter((k) => q[k]).map((k) => ({ use: { slot: true, client: true, group: true, [k]: false }, dropped: k }))];
+        let loans = []; let relaxed = null;
+        for (const t of tries) {
+            loans = await graph.query(queryQl(LOAN_TYPE, { where: build(t.use), order_by: [{ dateGranted: 'desc' }], limit: 15 })).then((r) => r.data?.loans ?? []);
+            if (loans.length) { relaxed = t.dropped; break; }
+        }
+        return res.status(200).json({ success: true, branch, loName, loans, relaxed, note: relaxed ? `No client matched exactly. These match everything except ${LABEL[relaxed]} (${q[relaxed]}). Check that it is the right person.` : null });
+    }
+
+    // "cannot lock / submit": why can the LO not close the day? (read-only)
+    if (q.daycheck) {
+        const scope = getSupportBranchScope(user);
+        const code = normBranchCode(q.branchCode); const day = String(q.date ?? '');
+        if (!code || !q.lo || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return fail(res, 'Branch code, loan officer and date are needed.');
+        const branch = (await findBranches(graph, code, scope))[0];
+        if (!branch) return fail(res, `Branch ${code} was not found.`);
+        const los = await graph.query(queryQl(LO_TYPE, { where: { designatedBranchId: { _eq: branch._id }, loNo: { _eq: Number(String(q.lo).replace(/\D/g, '')) } }, limit: 1 })).then((r) => r.data?.los ?? []);
+        if (!los.length) return fail(res, `${q.lo} was not found in ${branch.name}.`);
+        const groups = await graph.query(queryQl(createGraphType('groups', '_id name occurence day status')('groups'), { where: { loanOfficerId: { _eq: los[0]._id } }, order_by: [{ name: 'asc' }], limit: 100 })).then((r) => r.data?.groups ?? []);
+        const rows = await graph.query(queryQl(createGraphType('cashCollections', '_id groupId draft groupStatus status')('rows'), { where: { loId: { _eq: los[0]._id }, dateAdded: { _eq: day } }, limit: 5000 })).then((r) => r.data?.rows ?? []);
+        const items = evalDayClose({ groups, rows, weekday: moment(day).format('dddd') });
+        return res.status(200).json({ success: true, branch, lo: q.lo, date: day, items, summary: summariseDayClose(items) });
     }
 
     // "who caused the extra CSF In?": every row of the group on that day that carries CSF In, with the total
@@ -68,9 +95,8 @@ async function read(req, res) {
         const code = normBranchCode(q.branchCode); const day = String(q.date ?? '');
         if (!code || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return fail(res, 'Branch code and date are needed to check the group.');
         const num = code.replace(/\D/g, '').replace(/^0+/, '');
-        const branches = await graph.query(queryQl(BRANCH_TYPE, { where: { code: { _ilike: `%${esc(num)}` } }, limit: 10 })).then((r) => r.data?.branches ?? []);
-        const branch = branches.find((b) => String(b.code).replace(/\D/g, '').replace(/^0+/, '') === num);
-        if (!branch || (scope && !scope.includes(branch._id))) return fail(res, `Branch ${code} was not found.`);
+        const branch = (await findBranches(graph, code, scope))[0];
+        if (!branch) return fail(res, `Branch ${code} was not found.`);
         const gWhere = { branchId: { _eq: branch._id } };
         if (q.group) gWhere.name = { _ilike: `%${esc(q.group)}%` };
         if (q.lo) {
@@ -85,6 +111,17 @@ async function read(req, res) {
         const rows = await graph.query(queryQl(GROUP_ROW_TYPE, { where: { groupId: { _eq: groups[0]._id }, dateAdded: { _gte: day, _lte: day } }, order_by: [{ slotNo: 'asc' }], limit: 100 })).then((r) => r.data?.rows ?? []);
         const withCsfIn = rows.filter((r) => Number(r.csfIn) > 0);
         return res.status(200).json({ success: true, group: groups[0], rows: withCsfIn, totalCsfIn: withCsfIn.reduce((a, r) => a + Number(r.csfIn), 0), rowsOnDay: rows.length });
+    }
+
+    // what the selected row looked like BEFORE its transaction (a closed / offset row zeroes its own target and active loan)
+    if (q.rowcontext) {
+        const row = (await graph.query(queryQl(createGraphType('cashCollections', '_id loanId dateAdded status draft history targetCollection activeLoan loanBalance')('ctx_row'), { where: { _id: { _eq: String(q.rowcontext) } }, limit: 1 })).then((r) => r.data?.ctx_row ?? []))[0];
+        if (!row) return fail(res, 'Row not found.');
+        const [prev, loan] = await Promise.all([
+            graph.query(queryQl(createGraphType('cashCollections', '_id dateAdded status targetCollection activeLoan loanBalance paymentCollection')('ctx_prev'), { where: { loanId: { _eq: row.loanId }, draft: { _neq: true }, dateAdded: { _lt: row.dateAdded } }, order_by: [{ dateAdded: 'desc' }], limit: 1 })).then((r) => r.data?.ctx_prev?.[0] ?? null),
+            graph.query(queryQl(createGraphType('loans', '_id activeLoan amountRelease loanBalance loanTerms')('ctx_loan'), { where: { _id: { _eq: row.loanId } }, limit: 1 })).then((r) => r.data?.ctx_loan?.[0] ?? null),
+        ]);
+        return res.status(200).json({ success: true, history: row.history ?? null, prev, loan });
     }
 
     if (q.id) {
@@ -124,7 +161,7 @@ async function write(req, res) {
         _id, report_text: str(b.reportText, 5000), reported_by: str(b.reportedBy, 100), branch_code: str(normBranchCode(b.branchCode), 20), branch_name: str(b.branchName, 100),
         lo_name: str(b.lo, 100), group_name: str(b.group, 100), slot_no: str(b.slot, 10), client_name: str(b.client, 150),
         case_date: /^\d{4}-\d{2}-\d{2}$/.test(b.date ?? '') ? b.date : null, concern_type: concern,
-        status: ['csf-in', 'mcbu', 'csf-adjust', 'revert-offset', 'mcbu-interest'].includes(concern) ? 'open' : 'not-handled',
+        status: HANDLED.includes(concern) ? 'open' : 'not-handled',
         client_id: str(b.clientId, 100), loan_id: str(b.loanId, 100),
         created_by: user._id, created_by_name: userName, created_at: moment().toISOString(),
     };
