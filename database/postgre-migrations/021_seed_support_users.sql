@@ -24,9 +24,9 @@ BEGIN
     FOR u IN
         SELECT * FROM (VALUES
             --  email                          first name   last name    phone          temporary password
-            ('support1@ambercashph.com',   'Support',   'One',       '09000000001', 'CHANGE_ME'),
-            ('support2@ambercashph.com',   'Support',   'Two',       '09000000002', 'CHANGE_ME'),
-            ('support3@ambercashph.com',   'Support',   'Three',     '09000000003', 'CHANGE_ME')
+            ('support1@ambercashph.com',   'Support',   'One',       '09000000001', 'SUPPORT1'),
+            ('support2@ambercashph.com',   'Support',   'Two',       '09000000002', 'SUPPORT2'),
+            ('support3@ambercashph.com',   'Support',   'Three',     '09000000003', 'SUPPORT3')
         ) AS t(email, first_name, last_name, phone, pwd)
     LOOP
         IF u.pwd = 'CHANGE_ME' THEN
