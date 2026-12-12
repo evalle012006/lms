@@ -8,6 +8,7 @@ import { clientApiHandler } from '@/services/client-api-handler';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, updateQl, insertQl } from '@/lib/graph/graph.util';
 import { issueRefreshToken } from '@/services/refresh-token-service';
+import { buildClientTokenPayload, requiresPasswordChange } from '@/lib/client-password-change';
 import { logEnrollmentAttempt } from '@/services/enrollment-attempt-log';
 import { generateUUID } from '@/lib/utils';
 import { normalizePhone } from '@/lib/phone-utils';
@@ -23,7 +24,7 @@ const OTP_TYPE = createGraphType('client_otp_codes', `
 
 // _id is app-generated text — see the naming note in request-otp.js.
 const CLIENT_ACCOUNT_TYPE = createGraphType('client_accounts', `
-  _id client_id contact_number status
+  _id client_id contact_number status password_is_temporary
 `)('client_accounts');
 
 // Checked live at every login — not just at enrollment time. A client whose
@@ -197,15 +198,18 @@ async function verifyOtp(req, res) {
             });
         }
 
+        // An OTP login still leaves a staff-known temporary password valid
+        // for password login, so the same forced change applies.
+        const mustChangePassword = requiresPasswordChange(account);
         const refreshToken = await issueRefreshToken(account._id);
 
         const token = jwt.sign(
-            { typ: 'client', clientAccountId: account._id, clientId: account.client_id },
+            buildClientTokenPayload(account, { mustChangePassword }),
             serverRuntimeConfig.clientSecret,
             { expiresIn: '30m' }
         );
 
-        return res.status(200).json({ success: true, token, refreshToken, clientId: account.client_id });
+        return res.status(200).json({ success: true, token, refreshToken, clientId: account.client_id, mustChangePassword });
 
     } catch (error) {
         console.error('verify-otp error:', error);
