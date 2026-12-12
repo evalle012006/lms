@@ -1,6 +1,8 @@
 BEGIN;
 
 -- 028 - Additional DCS Other Receipt Types
+-- Includes everything the removed 027 did (Employers Contribution and Witheld Tax receipt types,
+-- W/Tax in the historical daily cash movement), so 028 alone is enough.
 -- Include Office Rental Deposit, Pag-ibig and SSS Loan Collections
 -- in historical daily cash movement.
 

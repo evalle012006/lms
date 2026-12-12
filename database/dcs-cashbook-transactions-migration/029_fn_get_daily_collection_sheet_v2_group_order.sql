@@ -4,6 +4,8 @@
 -- Full copy of 024 (weekly Full Payment / Renewal columns) plus the ordering, so running 029 alone is enough;
 -- 024 does not need to be run first. Return signature unchanged: CREATE OR REPLACE, no DROP, no Hasura metadata change.
 -- Never re-run 017-024 after this file: they would overwrite it.
+-- Restores 021's mcbu_return_amount = mcbuReturnAmt - csfReturnAmt, which 024 (and the old 026 copy) had dropped.
+-- Without it CSF return is counted twice (MCBU Return + CSF Return) in the sheet, net_collection and the carry-forward.
 
 
 CREATE OR REPLACE FUNCTION public.fn_get_daily_collection_sheet_v2(_branch_id text, _lo_id text, _selected_date date)
@@ -171,7 +173,11 @@ BEGIN
             SUM(COALESCE(cc."mcbuWithdrawal", 0)) as mcbu_withdrawal,
             -- MCBU Return
             SUM(CASE WHEN cc.remarks->>'value' LIKE 'offset%' THEN 1 ELSE 0 END)::integer as mcbu_return_no,
-            SUM(COALESCE(cc."mcbuReturnAmt", 0)) as mcbu_return_amount,
+            -- mcbuReturnAmt already includes CSF: actual MCBU return = mcbuReturnAmt - csfReturnAmt (rule from 021 / PR #546).
+            SUM(
+                COALESCE(cc."mcbuReturnAmt", 0)
+                - COALESCE(cc."csfReturnAmt", 0)
+            ) as mcbu_return_amount,
             -- MCBU Interest (informational only - credited to client MCBU balance, not cash)
             SUM(COALESCE(cc."mcbuInterest", 0)) as mcbu_interest,
             -- CSF Withdrawal
