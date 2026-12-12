@@ -83,13 +83,13 @@ const WTaxEEER = ({ branchId, selectedDate, otherIncomeRefreshKey = 0 }) => {
                 .replace(/\s+/g, ' ');
 
         transactions.forEach((transaction) => {
-            const date = String(
-                transaction?.transaction_date ||
-                transaction?.date ||
-                ''
-            ).slice(0, 10);
+            const rawDate = transaction?.transaction_date || transaction?.date;
+            const parsedDate = moment(rawDate);
 
-            if (!date) return;
+            if (!rawDate || !parsedDate.isValid()) return;
+
+            // API dates may include a time portion; table rows use YYYY-MM-DD.
+            const date = parsedDate.format('YYYY-MM-DD');
 
             if (date.slice(0, 7) !== selectedMonth) {
                 return;

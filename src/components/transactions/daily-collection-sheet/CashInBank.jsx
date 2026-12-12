@@ -12,8 +12,8 @@ const CashInBank = ({ branchId, selectedDate }) => {
   const entriesApiUrl =
     `${apiBaseUrl}transactions/cash-in-bank`;
 
-  const createApiUrl =
-    `${apiBaseUrl}transactions/cash-in-bank/create`;
+  const otherIncomeApiUrl =
+    `${apiBaseUrl}transactions/dcs/other-income`;
 
   const openingBalanceApiUrl =
     `${apiBaseUrl}transactions/cash-in-bank/opening-balance`;
@@ -21,8 +21,6 @@ const CashInBank = ({ branchId, selectedDate }) => {
   const [loadingBanks, setLoadingBanks] = useState(false);
   const [savingBanks, setSavingBanks] = useState(false);
 
-  const [loadingCashInBank, setLoadingCashInBank] = useState(false);
-  const [savingDates, setSavingDates] = useState({});
   const [savingOpeningBalances, setSavingOpeningBalances] =
     useState(false);
 
@@ -164,10 +162,7 @@ const CashInBank = ({ branchId, selectedDate }) => {
     }
   };
 
-  // ============================================================
-  // TEMPORARY DATA
-  // Database / transaction connection will be added later.
-  // ============================================================
+  // Previously saved bank-specific entries remain visible by bank.
 
   const [bankData, setBankData] = useState({
     1: {},
@@ -175,81 +170,7 @@ const CashInBank = ({ branchId, selectedDate }) => {
     3: {},
   });
 
-  const [savedDates, setSavedDates] = useState({});
-
-  const handleSaveRow = async (date) => {
-    if (!branchId) {
-      alert("Please select a branch first.");
-      return;
-    }
-
-    try {
-      setSavingDates((prev) => ({
-        ...prev,
-        [date]: true,
-      }));
-
-      await Promise.all(
-        banks.map((bank) => {
-          const data =
-            bankData?.[bank.id]?.[date] || {};
-
-          return fetchWrapper.post(createApiUrl, {
-            branch_id: branchId,
-            bank_no: bank.id,
-            transaction_date: date,
-            deposit: Number(data.deposit || 0),
-            net_interest: Number(data.interest || 0),
-            withdrawal: Number(data.withdrawal || 0),
-          });
-        })
-      );
-
-      setSavedDates((prev) => ({
-        ...prev,
-        [date]: true,
-      }));
-    } catch (error) {
-      console.error(
-        "SAVE CASH IN BANK ROW ERROR:",
-        error
-      );
-
-      alert(
-        error?.message ||
-          "Failed to save Cash in Bank entry."
-      );
-    } finally {
-      setSavingDates((prev) => ({
-        ...prev,
-        [date]: false,
-      }));
-    }
-  };
-
-  const handleEditRow = (date) => {
-    setSavedDates((prev) => ({
-      ...prev,
-      [date]: false,
-    }));
-  };
-
-  const handleBankDataChange = (bankId, date, field, value) => {
-    const cleanValue = String(value).replace(/,/g, "");
-
-    setBankData((prev) => ({
-      ...prev,
-
-      [bankId]: {
-        ...(prev[bankId] || {}),
-
-        [date]: {
-          ...(prev[bankId]?.[date] || {}),
-          [field]: cleanValue,
-        },
-      },
-    }));
-  };
+  const [transactionDataByBankDate, setTransactionDataByBankDate] = useState({});
 
   const [previousBalances, setPreviousBalances] = useState({
     1: "",
@@ -323,13 +244,10 @@ const CashInBank = ({ branchId, selectedDate }) => {
           3: {},
         });
 
-        setSavedDates({});
         return;
       }
 
       try {
-        setLoadingCashInBank(true);
-
         const month = currentDate.format("YYYY-MM");
 
         const response = await fetchWrapper.get(
@@ -348,8 +266,6 @@ const CashInBank = ({ branchId, selectedDate }) => {
           3: {},
         };
 
-        const loadedSavedDates = {};
-
         rows.forEach((row) => {
           const bankNo = Number(row.bank_no);
 
@@ -367,23 +283,127 @@ const CashInBank = ({ branchId, selectedDate }) => {
             withdrawal: row.withdrawal ?? "",
           };
 
-          loadedSavedDates[date] = true;
         });
 
         setBankData(loadedBankData);
-        setSavedDates(loadedSavedDates);
       } catch (error) {
         console.error(
           "LOAD CASH IN BANK ENTRIES ERROR:",
           error
         );
-      } finally {
-        setLoadingCashInBank(false);
       }
     };
 
     loadCashInBankEntries();
   }, [branchId, selectedDate, entriesApiUrl]);
+
+  // Assign the first, second, and third bank transactions for each date to
+  // Bank 1, Bank 2, and Bank 3 in creation order.
+  useEffect(() => {
+    let active = true;
+
+    const loadBankTransactions = async () => {
+      if (!branchId) {
+        setTransactionDataByBankDate({ 1: {}, 2: {}, 3: {} });
+        return;
+      }
+
+      setTransactionDataByBankDate({ 1: {}, 2: {}, 3: {} });
+
+      try {
+        const params = new URLSearchParams({
+          branch_id: branchId,
+          month: currentDate.format("YYYY-MM"),
+        });
+
+        const response = await fetchWrapper.get(
+          `${otherIncomeApiUrl}?${params.toString()}`
+        );
+
+        if (response?.error) {
+          throw new Error(
+            response?.message || "Failed to load bank transactions."
+          );
+        }
+
+        const transactions = Array.isArray(response?.transactions)
+          ? response.transactions
+          : [];
+        const totalsByBankDate = { 1: {}, 2: {}, 3: {} };
+        const bankTransactionCountsByType = {};
+        const orderedTransactions = transactions
+          .filter((transaction) =>
+            ["bank_deposit", "bank_withdrawal"].includes(
+              String(transaction?.transaction_type || "").trim().toLowerCase()
+            )
+          )
+          .sort((first, second) => {
+            const dateOrder = String(first?.transaction_date || "").localeCompare(
+              String(second?.transaction_date || "")
+            );
+
+            if (dateOrder !== 0) return dateOrder;
+
+            const createdOrder = String(first?.created_at || "").localeCompare(
+              String(second?.created_at || "")
+            );
+
+            return createdOrder || String(first?.id || "").localeCompare(String(second?.id || ""));
+          });
+
+        orderedTransactions.forEach((transaction) => {
+          const type = String(transaction?.transaction_type || "")
+            .trim()
+            .toLowerCase();
+          const date = String(transaction?.transaction_date || "").slice(0, 10);
+
+          if (!date) return;
+
+          if (!bankTransactionCountsByType[date]) {
+            bankTransactionCountsByType[date] = {
+              bank_deposit: 0,
+              bank_withdrawal: 0,
+            };
+          }
+
+          const currentCount = bankTransactionCountsByType[date][type] || 0;
+          const bankNo = Math.min(currentCount + 1, 3);
+          bankTransactionCountsByType[date][type] = currentCount + 1;
+
+          if (!totalsByBankDate[bankNo][date]) {
+            totalsByBankDate[bankNo][date] = {
+              deposit: 0,
+              withdrawal: 0,
+              hasDeposit: false,
+              hasWithdrawal: false,
+            };
+          }
+
+          const amount = Number(transaction?.amount || 0);
+          if (!Number.isFinite(amount)) return;
+
+          if (type === "bank_deposit") {
+            totalsByBankDate[bankNo][date].deposit += amount;
+            totalsByBankDate[bankNo][date].hasDeposit = true;
+          } else {
+            totalsByBankDate[bankNo][date].withdrawal += amount;
+            totalsByBankDate[bankNo][date].hasWithdrawal = true;
+          }
+        });
+
+        if (active) setTransactionDataByBankDate(totalsByBankDate);
+      } catch (error) {
+        console.error("LOAD CASH IN BANK TRANSACTIONS ERROR:", error);
+        if (active) setTransactionDataByBankDate({ 1: {}, 2: {}, 3: {} });
+      }
+    };
+
+    loadBankTransactions();
+
+    return () => {
+      active = false;
+    };
+  }, [branchId, selectedDate, otherIncomeApiUrl]);
 
   const handlePreviousBalanceChange = (bankId, value) => {
     const cleanValue = String(value).replace(/,/g, "");
@@ -499,13 +519,18 @@ const CashInBank = ({ branchId, selectedDate }) => {
   };
 
   const getBankDay = (bankId, date) => {
-    return (
-      bankData?.[bankId]?.[date] || {
-        deposit: 0,
-        interest: 0,
-        withdrawal: 0,
-      }
-    );
+    const savedEntry = bankData?.[bankId]?.[date] || {};
+    const transactionEntry = transactionDataByBankDate?.[bankId]?.[date] || {};
+
+    return {
+      deposit: transactionEntry.hasDeposit
+        ? transactionEntry.deposit
+        : Number(savedEntry.deposit || 0),
+      interest: Number(savedEntry.interest || 0),
+      withdrawal: transactionEntry.hasWithdrawal
+        ? transactionEntry.withdrawal
+        : Number(savedEntry.withdrawal || 0),
+    };
   };
 
   const getWeeklyTotals = (bankId, week) => {
@@ -528,7 +553,7 @@ const CashInBank = ({ branchId, selectedDate }) => {
   };
 
   const getConsolidatedDay = (date) => {
-    return banks.reduce(
+    const bankTotals = banks.reduce(
       (total, bank) => {
         const data = getBankDay(bank.id, date);
 
@@ -544,6 +569,8 @@ const CashInBank = ({ branchId, selectedDate }) => {
         withdrawal: 0,
       }
     );
+
+    return bankTotals;
   };
 
   const consolidatedPreviousBalance = banks.reduce(
@@ -710,6 +737,14 @@ const CashInBank = ({ branchId, selectedDate }) => {
             <button
               type="button"
               className="bank-save-btn"
+              onClick={handleSaveOpeningBalances}
+              disabled={savingOpeningBalances || !branchId}
+            >
+              {savingOpeningBalances ? "Saving..." : "Save Opening Balances"}
+            </button>
+            <button
+              type="button"
+              className="bank-save-btn"
               onClick={handleSaveBankInformation}
               disabled={savingBanks || loadingBanks || !branchId}
             >
@@ -764,10 +799,6 @@ const CashInBank = ({ branchId, selectedDate }) => {
               <th>WITHDRAWALS</th>
               <th>BALANCE</th>
 
-              {/* ACTION */}
-              <th className="action-header">
-                ACTION
-              </th>
             </tr>
           </thead>
 
@@ -804,20 +835,6 @@ const CashInBank = ({ branchId, selectedDate }) => {
               <td colSpan="3"></td>
               <td className="previous-balance-value">
                 {money(consolidatedPreviousBalance, false)}
-              </td>
-              <td className="action-cell">
-                <button
-                  type="button"
-                  className="row-save-btn"
-                  onClick={handleSaveOpeningBalances}
-                  disabled={
-                    savingOpeningBalances ||
-                    loadingCashInBank ||
-                    !branchId
-                  }
-                >
-                  {savingOpeningBalances ? "Saving..." : "Save"}
-                </button>
               </td>
             </tr>
 
@@ -882,57 +899,15 @@ const CashInBank = ({ branchId, selectedDate }) => {
                           return (
                             <React.Fragment key={bank.id}>
                               <td className="entry-cell">
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  value={data.deposit || ""}
-                                  disabled={!!savedDates[row.date]}
-                                  onChange={(e) =>
-                                    handleBankDataChange(
-                                      bank.id,
-                                      row.date,
-                                      "deposit",
-                                      e.target.value
-                                    )
-                                  }
-                                  className="bank-entry-input"
-                                />
+                                {money(data.deposit, false)}
                               </td>
 
                               <td className="entry-cell">
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  value={data.interest || ""}
-                                  disabled={!!savedDates[row.date]}
-                                  onChange={(e) =>
-                                    handleBankDataChange(
-                                      bank.id,
-                                      row.date,
-                                      "interest",
-                                      e.target.value
-                                    )
-                                  }
-                                  className="bank-entry-input"
-                                />
+                                {money(data.interest, false)}
                               </td>
 
                               <td className="entry-cell">
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  value={data.withdrawal || ""}
-                                  disabled={!!savedDates[row.date]}
-                                  onChange={(e) =>
-                                    handleBankDataChange(
-                                      bank.id,
-                                      row.date,
-                                      "withdrawal",
-                                      e.target.value
-                                    )
-                                  }
-                                  className="bank-entry-input"
-                                />
+                                {money(data.withdrawal, false)}
                               </td>
 
                               <td className="balance-cell">
@@ -969,30 +944,6 @@ const CashInBank = ({ branchId, selectedDate }) => {
                           {money(getConsolidatedBalance(row.date), true)}
                         </td>
 
-                        <td className="action-cell">
-                          {savedDates[row.date] ? (
-                            <button
-                              type="button"
-                              className="row-edit-btn"
-                              onClick={() => handleEditRow(row.date)}
-                            >
-                              Edit
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="row-save-btn"
-                              onClick={() => handleSaveRow(row.date)}
-                              disabled={
-                                !!savingDates[row.date] ||
-                                loadingCashInBank ||
-                                !branchId
-                              }
-                            >
-                              {savingDates[row.date] ? "Saving..." : "Save"}
-                            </button>
-                          )}
-                        </td>
                       </tr>
                     );
                   })}
@@ -1064,7 +1015,6 @@ const CashInBank = ({ branchId, selectedDate }) => {
                         )}
                       </td>
 
-                      <td className="action-cell"></td>
                   </tr>
                 </React.Fragment>
               );
@@ -1169,7 +1119,6 @@ const CashInBank = ({ branchId, selectedDate }) => {
                   : money(consolidatedPreviousBalance, true)}
               </td>
 
-              <td className="action-cell"></td>
             </tr>
 
           </tbody>
@@ -1254,6 +1203,7 @@ const CashInBank = ({ branchId, selectedDate }) => {
             .bank-save-row {
             display: flex;
             justify-content: flex-end;
+            gap: 8px;
             margin: 5px 0 8px;
             }
 
@@ -1461,26 +1411,6 @@ const CashInBank = ({ branchId, selectedDate }) => {
           padding: 0 !important;
         }
 
-        .bank-entry-input {
-          width: 100%;
-          height: 30px;
-          border: none;
-          outline: none;
-          background: transparent;
-          text-align: right;
-          padding: 3px 5px;
-          font-size: 11px;
-          font-weight: 600;
-          color: #000;
-          box-sizing: border-box;
-        }
-
-        .bank-entry-input:focus {
-          background: #fffbd1;
-          outline: 2px solid #0f766e;
-          outline-offset: -2px;
-        }
-
         .balance-cell {
           background: white;
           font-weight: 700;
@@ -1573,61 +1503,12 @@ const CashInBank = ({ branchId, selectedDate }) => {
           font-weight: 900;
         }
 
-        .monthly-total-row td:nth-last-child(-n + 5) {
+        .monthly-total-row td:nth-last-child(-n + 4) {
           background: #ccebea !important;
         }
 
-        .monthly-total-row td:nth-last-child(5) {
+        .monthly-total-row td:nth-last-child(4) {
           border-left: 3px solid #0f766e !important;
-        }
-
-        .action-header {
-          width: 85px !important;
-          min-width: 85px;
-          background: #f3f4f6 !important;
-          font-weight: 800 !important;
-        }
-
-        .action-cell {
-          width: 85px !important;
-          min-width: 85px;
-          background: #ffffff !important;
-          text-align: center !important;
-          padding: 3px !important;
-        }
-
-        .row-save-btn,
-        .row-edit-btn {
-          width: 60px;
-          height: 24px;
-          border: none;
-          border-radius: 4px;
-          color: #ffffff;
-          font-size: 10px;
-          font-weight: 700;
-          cursor: pointer;
-        }
-
-        .row-save-btn {
-          background: #0f766e;
-        }
-
-        .row-save-btn:hover {
-          background: #115e59;
-        }
-
-        .row-edit-btn {
-          background: #2563eb;
-        }
-
-        .row-edit-btn:hover {
-          background: #1d4ed8;
-        }
-
-        .bank-entry-input:disabled {
-          background: #f3f4f6;
-          color: #111827;
-          cursor: not-allowed;
         }
       `}</style>
     </div>

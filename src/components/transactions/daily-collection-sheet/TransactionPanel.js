@@ -8,10 +8,14 @@ import { Receipt, Plus, X, Eye, Printer, Trash2, Pencil, } from 'lucide-react';
 const OTHER_INCOME_TYPES = [
     { value: 'penalty', label: 'Penalty' },
     { value: 'excess_remittance', label: 'Excess Remittance' },
-    { value: 'passbook', label: 'Passbook' },
+    { value: 'passbook_new_client', label: 'New Client Passbook' },
+    { value: 'passbook_replacement', label: 'Replacement Passbook' },
+    { value: 'passbook', label: 'Passbook (Unclassified - legacy)' },
     { value: 'bank_deposit', label: 'Bank Deposit' },
     { value: 'bank_withdrawal', label: 'Bank Withdrawal' },
 ];
+
+const BANK_TRANSACTION_TYPES = ['bank_deposit', 'bank_withdrawal'];
 
 const OTHER_RECEIPTS_TYPES = [
     { value: 'staff_cbu_collection', label: 'Staff CBU Collection' },
@@ -545,6 +549,11 @@ const TransactionPanel = ({
 
         if (!transactionType) {
             alert("Please select a transaction type.");
+            return;
+        }
+
+        if (transactionType === 'passbook') {
+            alert("Please classify this Passbook transaction as New Client Passbook or Replacement Passbook.");
             return;
         }
 
@@ -2896,7 +2905,7 @@ const TransactionPanel = ({
                                     {(
                                         transactionModalCategory === 'other_receipts'
                                             ? OTHER_RECEIPTS_TYPES
-                                            : OTHER_INCOME_TYPES
+                                            : OTHER_INCOME_TYPES.filter((type) => type.value !== 'passbook')
                                     ).map((type) => (
                                         <option
                                             key={type.value}
@@ -2905,8 +2914,23 @@ const TransactionPanel = ({
                                             {type.label}
                                         </option>
                                     ))}
+
+                                    {transactionModalCategory === 'other_income' &&
+                                        editingOtherIncomeId &&
+                                        typeForm.transactionType === 'passbook' && (
+                                            <option value="passbook">
+                                                Passbook (Unclassified - legacy; choose a category)
+                                            </option>
+                                        )}
                                 </select>
                             </div>
+
+                            {transactionModalCategory === 'other_income' &&
+                                BANK_TRANSACTION_TYPES.includes(typeForm.transactionType) && (
+                                    <p className="text-xs text-gray-500">
+                                        Deposits and withdrawals are assigned separately by save order: the first of each goes to Bank 1, the second to Bank 2, and the third to Bank 3. Maximum three bank transactions total per date.
+                                    </p>
+                                )}
 
                             {/* DESCRIPTION */}
                             <div>
