@@ -28,7 +28,7 @@ const SelectDropdown = ({
   }
 
   const handleBlur = () => {
-    if (field) {
+    if (field && typeof onBlur === "function") {
       onBlur(field, true);
     }
   }

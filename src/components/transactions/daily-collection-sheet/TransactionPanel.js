@@ -8,10 +8,14 @@ import { Receipt, Plus, X, Eye, Printer, Trash2, Pencil, } from 'lucide-react';
 const OTHER_INCOME_TYPES = [
     { value: 'penalty', label: 'Penalty' },
     { value: 'excess_remittance', label: 'Excess Remittance' },
-    { value: 'passbook', label: 'Passbook' },
+    { value: 'passbook_new_client', label: 'New Client Passbook' },
+    { value: 'passbook_replacement', label: 'Replacement Passbook' },
+    { value: 'passbook', label: 'Passbook (Unclassified - legacy)' },
     { value: 'bank_deposit', label: 'Bank Deposit' },
     { value: 'bank_withdrawal', label: 'Bank Withdrawal' },
 ];
+
+const BANK_TRANSACTION_TYPES = ['bank_deposit', 'bank_withdrawal'];
 
 const OTHER_RECEIPTS_TYPES = [
     { value: 'staff_cbu_collection', label: 'Staff CBU Collection' },
@@ -20,16 +24,15 @@ const OTHER_RECEIPTS_TYPES = [
     { value: 'staff_loan_collection', label: 'Staff Loan Collection' },
     { value: 'staff_loan_interest', label: 'Staff Loan Interest' },
 
-    { value: 'salary_advance', label: 'Salary Advance' },
-    { value: 'cash_advance', label: 'Cash Advance' },
-    { value: 'motorcycle_loan', label: 'Motorcycle Loan' },
-    { value: 'special_advance', label: 'Special Advance' },
+    { value: 'employers_contribution_sss_ph_hdmf', label: 'Employers Contribution (SSS, PH, HDMF)' },
+    { value: 'witheld_tax', label: 'Witheld Tax' },
     { value: 'bad_debt_collection', label: 'Recovered from Bad Debt Accounts Collection' },
+    { value: 'office_rental_deposit', label: 'Office Rental Deposit' },
 
     { value: 'overstated_management_expenses', label: 'Overstated ( Management Expenses )' },
-    { value: 'mpl_contribution', label: 'MPL Contribution' },
-    { value: 'sss_contribution', label: 'SSS Contribution' },
-    { value: 'ap_payroll', label: 'A/P Payroll' },
+    { value: 'pag_ibig_loan_collection', label: 'Pag-ibig Loan Collection' },
+    { value: 'sss_loan_collection', label: 'SSS Loan Collection' },
+    { value: 'ap_payroll', label: 'Accounts Payable IN (Payroll)' },
 ];
 
 const EMPTY_OTHER_INCOME_FORM = {
@@ -66,11 +69,12 @@ const INITIAL_TRANSACTION_TYPES = [
     { id: 'ME-030', category: 'Management Expenses', code: '030 - Staff Benevolent Fund (SBF)', accountTitle: 'Staff Benevolent Fund (SBF)' },
     { id: 'ME-054-01', category: 'Management Expenses', code: '054 - Salary & Wages', accountTitle: 'Salary & Wages' },
     { id: 'ME-054-02', category: 'Management Expenses', code: '054 - De Minimis / ECOLA', accountTitle: 'De Minimis / ECOLA' },
-    { id: 'ME-055-01', category: 'Management Expenses', code: '055 - Employers Contribution (ER)', accountTitle: 'Employers Contribution (ER)' },
-    { id: 'ME-055-02', category: 'Management Expenses', code: '055 - Employers Contribution (EE)', accountTitle: 'Employers Contribution (EE)' },
-    { id: 'ME-055-03', category: 'Management Expenses', code: '055 - Witheld Tax', accountTitle: 'Witheld Tax' },
-    { id: 'ME-055-04', category: 'Management Expenses', code: '055 - Monthly Allocated Reimbursement Transportation', accountTitle: 'Monthly Allocated Reimbursement Transportation' },
-    { id: 'ME-055-05', category: 'Management Expenses', code: '055 - Back Pay', accountTitle: 'Back Pay' },
+    { id: 'ME-055-01', category: 'Management Expenses', code: '055 - Employee Contribution (SSS)', accountTitle: 'Employee Contribution (SSS)' },
+    { id: 'ME-055-02', category: 'Management Expenses', code: '055 - Employee Contribution (PH)', accountTitle: 'Employee Contribution (PH)' },
+    { id: 'ME-055-03', category: 'Management Expenses', code: '055 - Employee Contribution (HDMF)', accountTitle: 'Employee Contribution (HDMF)' },
+    { id: 'ME-055-04', category: 'Management Expenses', code: '055 - Witheld Tax', accountTitle: 'Witheld Tax' },
+    { id: 'ME-055-05', category: 'Management Expenses', code: '055 - Monthly Allocated Reimbursement Transportation', accountTitle: 'Monthly Allocated Reimbursement Transportation' },
+    { id: 'ME-055-06', category: 'Management Expenses', code: '055 - Back Pay', accountTitle: 'Back Pay' },
     { id: 'ME-056-01', category: 'Management Expenses', code: '056 - BONUSES (13th Month & Other Staff Benefits)', accountTitle: 'BONUSES (13th Month & Other Staff Benefits)' },
     { id: 'ME-056-02', category: 'Management Expenses', code: '056 - Monthly Special Additional Reimbursement Transportation', accountTitle: 'Monthly Special Additional Reimbursement Transportation' },
     { id: 'ME-056-03', category: 'Management Expenses', code: '056 - Other Transportation on Official Travel', accountTitle: 'Other Transportation on Official Travel' },
@@ -104,7 +108,6 @@ const INITIAL_TRANSACTION_TYPES = [
     { id: 'OP-015', category: 'Other Payments', code: '015 - Cash Advance to Staff', accountTitle: 'Cash Advance to Staff' },
     { id: 'OP-016', category: 'Other Payments', code: '016 - Others/Account Receivables', accountTitle: 'Others/Account Receivables' },
     { id: 'OP-017', category: 'Other Payments', code: '017 - Office Rental Deposit', accountTitle: 'Office Rental Deposit' },
-    { id: 'OP-018', category: 'Other Payments', code: '018 - STAFF ACCOUNTS PAYABLE', accountTitle: 'STAFF ACCOUNTS PAYABLE' },
     { id: 'OP-023', category: 'Other Payments', code: '023 - Client Hospitalization & Beneficiary (C.B.H.B)', accountTitle: 'Client Hospitalization & Beneficiary (C.B.H.B)' },
     { id: 'OP-024-01', category: 'Other Payments', code: '024 - ADD HOSPITALIZATION & Health Benefits (Additional Beneficiaries)', accountTitle: 'ADD HOSPITALIZATION & Health Benefits (Additional Beneficiaries)' },
     { id: 'OP-024-02', category: 'Other Payments', code: '024 - Offset to CBHB (forgiven S/C & Loan Balance of Demise Client)', accountTitle: 'Offset to CBHB (forgiven S/C & Loan Balance of Demise Client)' },
@@ -132,25 +135,6 @@ const INITIAL_TRANSACTION_TYPES = [
     { id: 'OP-085', category: 'Other Payments', code: '085 - Grants and Donation', accountTitle: 'Grants and Donation' },
     { id: 'OP-086-01', category: 'Other Payments', code: '086 - Taxes to BIR (Penalty & Others)', accountTitle: 'Taxes to BIR (Penalty & Others)' },
     { id: 'OP-086-02', category: 'Other Payments', code: '086 - REVENUE (2550-M:2550-Q)', accountTitle: 'REVENUE (2550-M:2550-Q)' },
-
-    // =====================================================
-    // OTHER RECEIPTS
-    // =====================================================
-
-    { id: 'OR-016', category: 'Other Receipts', code: '016 - Other Receivable', accountTitle: 'Other Receivable' },
-    { id: 'OR-017', category: 'Other Receipts', code: '017 - Office Rental Deposit', accountTitle: 'Office Rental Deposit' },
-    { id: 'OR-023', category: 'Other Receipts', code: '023 - Client Hospitalization & Beneficiary (C.B.H.B) Refund', accountTitle: 'Client Hospitalization & Beneficiary (C.B.H.B) Refund' },
-    { id: 'OR-024', category: 'Other Receipts', code: '024 - ADD HOSPITALIZATION & Health Benefits Refund', accountTitle: 'ADD HOSPITALIZATION & Health Benefits Refund' },
-    { id: 'OR-025-01', category: 'Other Receipts', code: '025 - Calamity Benefits: (Relief & Disaster Assistance) Refund', accountTitle: 'Calamity Benefits: (Relief & Disaster Assistance) Refund' },
-    { id: 'OR-025-02', category: 'Other Receipts', code: '025 - Financial Assistance for Calamity/Disaster Victim Refund', accountTitle: 'Financial Assistance for Calamity/Disaster Victim Refund' },
-    { id: 'OR-025-03', category: 'Other Receipts', code: '025 - Scholarship Grant Program Refund', accountTitle: 'Scholarship Grant Program Refund' },
-    { id: 'OR-025-04', category: 'Other Receipts', code: '025 - Medical Mission Program (Health Care) Refund', accountTitle: 'Medical Mission Program (Health Care) Refund' },
-    { id: 'OR-025-05', category: 'Other Receipts', code: '025 - Business Development Program Refund', accountTitle: 'Business Development Program Refund' },
-    { id: 'OR-030', category: 'Other Receipts', code: '030 - Staff Benevolent Fund (SBF)', accountTitle: 'Staff Benevolent Fund (SBF)' },
-    { id: 'OR-033', category: 'Other Receipts', code: '033 - Accrued Expenses (Picture Collection)', accountTitle: 'Accrued Expenses (Picture Collection)' },
-    { id: 'OR-034-01', category: 'Other Receipts', code: '034 - Accounts Payable (Payroll A/C)', accountTitle: 'Accounts Payable (Payroll A/C)' },
-    { id: 'OR-034-02', category: 'Other Receipts', code: '034 - Accounts Payable (Others)', accountTitle: 'Accounts Payable (Others)' },
-    { id: 'OR-052', category: 'Other Receipts', code: '052 - Interest on Borrowed Funds / Investment Capital', accountTitle: 'Interest on Borrowed Funds / Investment Capital' },
     ];
 
 const money = (value) => {
@@ -565,6 +549,11 @@ const TransactionPanel = ({
 
         if (!transactionType) {
             alert("Please select a transaction type.");
+            return;
+        }
+
+        if (transactionType === 'passbook') {
+            alert("Please classify this Passbook transaction as New Client Passbook or Replacement Passbook.");
             return;
         }
 
@@ -2916,7 +2905,7 @@ const TransactionPanel = ({
                                     {(
                                         transactionModalCategory === 'other_receipts'
                                             ? OTHER_RECEIPTS_TYPES
-                                            : OTHER_INCOME_TYPES
+                                            : OTHER_INCOME_TYPES.filter((type) => type.value !== 'passbook')
                                     ).map((type) => (
                                         <option
                                             key={type.value}
@@ -2925,8 +2914,23 @@ const TransactionPanel = ({
                                             {type.label}
                                         </option>
                                     ))}
+
+                                    {transactionModalCategory === 'other_income' &&
+                                        editingOtherIncomeId &&
+                                        typeForm.transactionType === 'passbook' && (
+                                            <option value="passbook">
+                                                Passbook (Unclassified - legacy; choose a category)
+                                            </option>
+                                        )}
                                 </select>
                             </div>
+
+                            {transactionModalCategory === 'other_income' &&
+                                BANK_TRANSACTION_TYPES.includes(typeForm.transactionType) && (
+                                    <p className="text-xs text-gray-500">
+                                        Deposits and withdrawals are assigned separately by save order: the first of each goes to Bank 1, the second to Bank 2, and the third to Bank 3. Maximum three bank transactions total per date.
+                                    </p>
+                                )}
 
                             {/* DESCRIPTION */}
                             <div>
