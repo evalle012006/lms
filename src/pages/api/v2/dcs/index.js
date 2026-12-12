@@ -2,6 +2,7 @@
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl } from '@/lib/graph/graph.util';
 import { apiHandler } from '@/services/api-handler';
+import { isDcsSupervisor, isDcsFinance, isBranchInDcsScope } from '@/lib/dcs-access';
 import { gql } from 'apollo-boost';
 
 const graph = new GraphProvider();
@@ -11,6 +12,8 @@ const USER_TYPE = createGraphType(
     `
         _id
         areaId
+        regionId
+        divisionId
         designatedBranchId
         role
     `
@@ -21,6 +24,8 @@ const BRANCH_TYPE = createGraphType(
     `
         _id
         areaId
+        regionId
+        divisionId
     `
 )('branches');
 
@@ -111,25 +116,16 @@ async function getData(req, res) {
 
         const roleRep = Number(currentUser.role?.rep);
 
-        const isAdmin = roleRep === 1;
+        // Finance: read-only view of every branch (this endpoint is read-only)
+        const isAdmin = roleRep === 1 || isDcsFinance(currentUser);
 
-        const isAreaManager =
-            roleRep === 2 &&
-            String(currentUser.role?.shortCode || '')
-                .trim()
-                .toLowerCase() === 'area_admin';
+        // AM / RM / OD: scoped to their own area / region / division (see lib/dcs-access)
+        const isSupervisor = !isAdmin && isDcsSupervisor(currentUser);
 
         const isBranchManager = roleRep === 3;
         const isLoanOfficer = roleRep === 4;
 
-        if (isAreaManager) {
-            if (!currentUser.areaId) {
-                return res.status(403).json({
-                    success: false,
-                    message: 'Area Manager has no assigned area.',
-                });
-            }
-
+        if (isSupervisor) {
             const branchResult = await graph.query(
                 queryQl(BRANCH_TYPE, {
                     where: {
@@ -141,14 +137,11 @@ async function getData(req, res) {
 
             const branch = branchResult.data?.branches?.[0];
 
-            if (
-                !branch ||
-                String(branch.areaId) !== String(currentUser.areaId)
-            ) {
+            if (!branch || !isBranchInDcsScope(currentUser, branch)) {
                 return res.status(403).json({
                     success: false,
                     message:
-                        'You can only view DCS data from branches assigned to your area.',
+                        'You can only view DCS data from branches within your assigned area, region or division.',
                 });
             }
         } else if (isBranchManager || isLoanOfficer) {

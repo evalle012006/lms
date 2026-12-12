@@ -88,6 +88,33 @@ export async function revert(req, res) {
                 data: cashCollection
             });
 
+            // A DRAFT row never changed the loan and has no snapshot of its own (saveV2 snapshots only finalizing
+            // saves). Reverting it just removes the row: restoring the newest snapshot would roll the loan back to
+            // an EARLIER day's pre-submit state. Decided from the stored row, never from the browser payload.
+            const [draftRow] = await graph.query(
+                queryQl(CASH_COLLECTION_TYPE('cc_draft_check'), { where: { _id: { _eq: cashCollection._id } }, limit: 1 })
+            ).then(r => r.data?.cc_draft_check ?? []);
+
+            if (draftRow && draftRow.draft === true) {
+                if (draftRow.groupStatus === 'closed' && req.supportIgnoreGroupStatus !== true) {
+                    blockedItems.push({
+                        cashCollectionId: cashCollection._id,
+                        loanId,
+                        clientId: cashCollection.clientId,
+                        reason: 'The group transaction is closed. Reopen it before reverting.'
+                    });
+                    continue;
+                }
+                mutationQL.push(
+                    deleteQl(CASH_COLLECTION_TYPE(`cash_collection_${mutationQL.length}`), { _id: { _eq: cashCollection._id } })
+                );
+                mutationQL.push(
+                    deleteQl(QR_ENTRY_TYPE(`qr_delete_${mutationQL.length}`), { mergedIntoCashCollectionId: { _eq: cashCollection._id } })
+                );
+                revertedRows.push(cashCollection);
+                continue;
+            }
+
             // graph.query throws on GraphQL errors, so no `.errors` check is needed here.
             const loanHistoryResult = await graph.query(
                 queryQl(createGraphType('loans_history', `_id data created_dt`)('loan_history'), {

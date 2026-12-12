@@ -1,7 +1,7 @@
 // src/pages/support/transaction-editor/index.js
 // Support Transaction Editor: find a client -> pick a loan -> edit the loan / cash collections / bad debt / withdrawals / client.
 // Every save is validated server-side and written to support_edits (+ audit_logs).
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useSelector } from 'react-redux';
 import { useRouter } from 'next/router';
 import moment from 'moment';
@@ -13,6 +13,7 @@ import BrowsePanel from '@/components/support/BrowsePanel';
 import RestoreCollection from '@/components/support/RestoreCollection';
 import AnalyzePanel from '@/components/support/AnalyzePanel';
 import RevertTransaction from '@/components/support/RevertTransaction';
+import SupportTabs from '@/components/support/SupportTabs';
 import GroupLockBar from '@/components/support/GroupLockBar';
 import { StatusChip, Btn, IdTag } from '@/components/support/ui';
 import { fetchWrapper } from '@/lib/fetch-wrapper';
@@ -27,13 +28,9 @@ const TABS = [
     { key: 'badDebtCollections', label: 'Bad debt' },
     { key: 'mcbu_withdrawals', label: 'Withdrawals' },
 ];
+// remarks is stored either as text or as an object { label, value } (e.g. “Matured Past Due”)
+const remarkText = (v) => (v && typeof v === 'object' ? v.label ?? v.value ?? '—' : v || '—');
 const peso = (n) => Number(n ?? 0).toLocaleString('en-PH', { minimumFractionDigits: 2 });
-
-const rowLabel = (entity, r) => {
-    if (entity === 'cashCollections') return `${String(r.dateAdded ?? '').slice(0, 10)} · pay ${peso(r.paymentCollection)} · mcbu ${peso(r.mcbuCol)} · ${r.status}${r.remarks ? ` · ${r.remarks}` : ''}`;
-    if (entity === 'badDebtCollections') return `${String(r.dateAdded ?? '').slice(0, 10)} · pay ${peso(r.paymentCollection)}`;
-    return `${String(r.inserted_date ?? '').slice(0, 10)} · MCBU ${peso(r.mcbu_withdrawal_amount)} · CSF ${peso(r.csf_withdrawal_amount)} · ${r.status}`;
-};
 
 const SupportTransactionEditorPage = () => {
     const currentUser = useSelector((s) => s.user.data);
@@ -46,6 +43,8 @@ const SupportTransactionEditorPage = () => {
     const [loan, setLoan] = useState(null);
     const [tab, setTab] = useState('loans');
     const [rows, setRows] = useState([]);
+    const [rowLimit, setRowLimit] = useState(15); // newest rows shown in the list; "Show more" raises it
+    const [hasMore, setHasMore] = useState(false);
     const [rowId, setRowId] = useState(null);
     const [mode, setMode] = useState('browse'); // 'browse' (branch > LO > group) | 'client'
     const [from, setFrom] = useState('');     // date window for the row list (old transactions)
@@ -55,8 +54,13 @@ const SupportTransactionEditorPage = () => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const [recon, setRecon] = useState(null);     // { loanId, items, latest } — loan vs its collection rows
+    const [analyzeTick, setAnalyzeTick] = useState(0); // bumped after a save so the Analyze result (now stale) is cleared
+    const [reloadTick, setReloadTick] = useState(0); // bumped to force the current tab to load again when nothing else it depends on changed
+    const dismissed = useRef({}); // loanId -> Set of reconcile suggestions the support chose to skip
     const [prefill, setPrefill] = useState(null); // { entity, draft, reason } handed to an editor (loan sync / Analyze > Repair)
     const [lockMine, setLockMine] = useState(false);
+    const [browseGroupId, setBrowseGroupId] = useState(null); // the group open in the browser (before any client is picked)
+    const [queue, setQueue] = useState(null); // the list the client came from (group's loans / search results): [{ clientId, loanId?, name, client? }]
 
     useEffect(() => {
         if (currentUser && !canUseSupportEditor(currentUser)) router.replace('/');
@@ -87,47 +91,74 @@ const SupportTransactionEditorPage = () => {
             } else {
                 if (!loan) return;
                 if (!rowId) {
-                    const res = await fetchWrapper.get(api('record') + `?entity=${tab}&loanId=${encodeURIComponent(loan._id)}${from ? `&from=${from}` : ''}${to ? `&to=${to}` : ''}`);
-                    res.success ? setRows(res.rows) : setError(res.message);
+                    const res = await fetchWrapper.get(api('record') + `?entity=${tab}&loanId=${encodeURIComponent(loan._id)}${from ? `&from=${from}` : ''}${to ? `&to=${to}` : ''}&limit=${from || to ? 200 : rowLimit}`);
+                    if (res.success) { setRows(res.rows); setHasMore(!!res.hasMore); } else setError(res.message);
                 } else {
                     const res = await fetchWrapper.get(api('record') + `?entity=${tab}&id=${encodeURIComponent(rowId)}`);
                     res.success ? setLoaded({ ...res }) : setError(res.message);
                 }
             }
         } finally { setLoading(false); }
-    }, [client, loan, tab, rowId, from, to]);
+    }, [client, loan, tab, rowId, from, to, reloadTick, rowLimit]);
+    useEffect(() => { setRowLimit(15); }, [loan?._id, tab]); // a different loan / tab starts from the newest rows again
 
     useEffect(() => { loadTab(); }, [loadTab]);
 
     async function checkLoan(loanId = loan?._id, afterEdit = false) {
         if (!loanId) return;
         const res = await fetchWrapper.get(api('reconcile') + '?loanId=' + encodeURIComponent(loanId));
-        if (res.success) setRecon({ ...res, afterEdit, picked: Object.fromEntries(res.items.map((i) => [i.field, i.confidence === 'high'])) });
-        else setError(res.message);
+        if (!res.success) { setError(res.message); return; }
+        // what the support already skipped for this loan is not offered again until the values change
+        const seen = dismissed.current[loanId] ?? new Set();
+        const items = res.items.filter((i) => !seen.has(sigOf(i)));
+        if (afterEdit && items.length === 0) { setRecon(null); return; }
+        setRecon({ ...res, items, afterEdit, picked: Object.fromEntries(items.map((i) => [i.field, i.confidence === 'high'])) });
+    }
+    const sigOf = (i) => `${i.field}:${i.current ?? ''}:${i.suggested}`;
+    function skipRecon() {
+        if (recon && loan) { const set = (dismissed.current[loan._id] ??= new Set()); recon.items.forEach((i) => set.add(sigOf(i))); }
+        setRecon(null);
     }
     // Analyze > Repair: open the right editor with the proposed values filled in (nothing is saved yet)
-    function startRepair({ entity, id, draft, reason }) {
-        setPrefill({ entity, draft, reason });
+    function startRepair({ entity, id, draft, reason, fix }) {
+        setPrefill({ entity, draft, reason, auto: Object.keys(draft), fix });
+        // opening the editor for the tab / row that is already current changes nothing loadTab depends on, so reload it explicitly
+        if (entity === tab && (entity !== 'cashCollections' || rowId === id)) setReloadTick((n) => n + 1);
         setTab(entity); setRows([]); setLoaded(null); setError(null);
         setRowId(entity === 'cashCollections' ? id : null);
     }
     function applyToLoan() {
         const draft = Object.fromEntries(recon.items.filter((i) => recon.picked[i.field]).map((i) => [i.field, i.suggested]));
         if (!Object.keys(draft).length) return;
-        setPrefill({ entity: 'loans', draft, reason: `Sync loan with its cash collection rows after a support correction (latest row ${String(recon.latest?.dateAdded ?? '').slice(0, 10)}).` });
+        setPrefill({ entity: 'loans', draft, auto: Object.keys(draft), fix: { source: 'loan-sync', fields: Object.fromEntries(Object.entries(draft).map(([f, v]) => [f, { rule: `loans.${f}.loan-sync`, suggested: v }])) }, reason: `Sync loan with its cash collection rows after a support correction (latest row ${String(recon.latest?.dateAdded ?? '').slice(0, 10)}).` });
         setRecon(null);
         changeTab('loans');
     }
 
-    const pickClient = (c) => { setClient(c); setLoan(c.loans?.[0] ?? null); setTab(c.loans?.length ? 'loans' : 'client'); setRowId(null); setRows([]); setLoaded(null); };
+    // previous / next client of the list the support came from; stays on the same tab so a whole group can be walked through
+    const qIndex = queue ? queue.entries.findIndex((e) => (e.loanId && loan ? e.loanId === loan._id : false) || (client && e.clientId === client._id)) : -1;
+    const goQueue = (delta) => {
+        if (!queue || qIndex < 0) return;
+        let i = qIndex + delta;
+        while (queue.entries[i] && queue.entries[i].clientId === client?._id) i += delta; // skip the same client's other loans
+        const e = queue.entries[i];
+        if (!e) return;
+        if (e.client) pickClient(e.client, true); else pickBrowsedLoan({ clientId: e.clientId, _id: e.loanId }, null, true);
+    };
+    const pickClient = (c, keepTab = false) => {
+        setClient(c); setLoan(c.loans?.[0] ?? null);
+        setTab(keepTab && (c.loans?.length || tab === 'client') ? tab : c.loans?.length ? 'loans' : 'client');
+        setRowId(null); setRows([]); setLoaded(null); setRecon(null); setPrefill(null); setError(null);
+    };
     // A loan picked from the Branch > LO > Group browser: load its client (with every loan) and select that loan.
-    const pickBrowsedLoan = async (l) => {
+    const pickBrowsedLoan = async (l, list = null, keepTab = false) => {
         setError(null);
+        if (list) setQueue({ entries: list.map((x) => ({ clientId: x.clientId, loanId: x._id, name: x.fullName })) });
         try {
             const res = await fetchWrapper.get(api('search') + '?q=' + encodeURIComponent(l.clientId));
             const c = res?.clients?.find((x) => x._id === l.clientId);
             if (!c) { setError('Could not load this loan\'s client.'); return; }
-            pickClient(c);
+            pickClient(c, keepTab);
             const chosen = c.loans.find((x) => x._id === l._id);
             if (chosen) setLoan(chosen);
         } catch (e) { setError(e?.message || 'Could not load the client.'); }
@@ -166,7 +197,7 @@ const SupportTransactionEditorPage = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [client, loan, tab, rowId, mode, restoring]);
 
-    const changeTab = (t) => { if (prefill && prefill.entity !== t) setPrefill(null); setTab(t); setRowId(null); setRows([]); setLoaded(null); setError(null); };
+    const changeTab = (t) => { if (t === tab) setReloadTick((n) => n + 1); if (prefill && prefill.entity !== t) setPrefill(null); if (t !== 'loans' || !prefill) setRecon(null); setTab(t); setRowId(null); setRows([]); setLoaded(null); setError(null); };
 
     if (currentUser && !canUseSupportEditor(currentUser)) return null;
 
@@ -182,9 +213,12 @@ const SupportTransactionEditorPage = () => {
     return (
         <Layout>
             <div className="w-full max-w-[1700px] mx-auto">
-                <div className="mb-5">
-                    <h1 className="text-2xl font-semibold text-gray-900">Support Transaction Editor</h1>
-                    <p className="text-sm text-gray-600">Every correction is validated, applied immediately and recorded: who, what, before / after and why.</p>
+                <SupportTabs />
+                <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h1 className="text-2xl font-semibold text-gray-900">Support Transaction Editor</h1>
+                        <p className="text-sm text-gray-600">Every correction is validated, applied immediately and recorded: who, what, before / after and why.</p>
+                    </div>
                 </div>
 
                 {error && <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">{error}</div>}
@@ -200,7 +234,7 @@ const SupportTransactionEditorPage = () => {
                             ))}
                         </div>
                         <div className="p-4">
-                            {mode === 'browse' ? <BrowsePanel onPickLoan={pickBrowsedLoan} /> : (
+                            {mode === 'browse' ? <>{browseGroupId && <div className="mb-3"><GroupLockBar groupId={browseGroupId} onChange={setLockMine} /></div>}<BrowsePanel onPickLoan={pickBrowsedLoan} onGroupChange={setBrowseGroupId} /></> : (
                                 <>
                                     <form onSubmit={search} className="flex gap-2 mb-4">
                                         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Client name or client ID (min. 3 characters)"
@@ -211,7 +245,7 @@ const SupportTransactionEditorPage = () => {
                                         clients.length === 0 ? <p className="text-sm text-gray-500">No clients found.</p> : (
                                             <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
                                                 {clients.map((c) => (
-                                                    <button key={c._id} onClick={() => pickClient(c)} className="text-left border border-gray-200 rounded-lg p-3 hover:border-primary-1 hover:bg-primary-4/20">
+                                                    <button key={c._id} onClick={() => { setQueue({ entries: clients.map((x) => ({ clientId: x._id, name: x.fullName, client: x })) }); pickClient(c); }} className="text-left border border-gray-200 rounded-lg p-3 hover:border-primary-1 hover:bg-primary-4/20">
                                                         <span className="block font-medium text-gray-900">{c.fullName}</span>
                                                         <span className="block text-xs text-gray-600">{c.branchName} · {c.groupName} · {c.loans.length} loan(s)</span>
                                                         <span className="block text-[11px] font-mono text-gray-400">{c._id}</span>
@@ -236,7 +270,16 @@ const SupportTransactionEditorPage = () => {
                                     <p className="text-sm text-gray-600">{client.branchName} · {client.groupName}</p>
                                     <IdTag label="Client ID" value={client._id} />
                                 </div>
-                                <Btn variant="outline" onClick={resetClient}>← Back to search</Btn>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    {queue && qIndex >= 0 && queue.entries.length > 1 && (
+                                        <div className="flex items-center gap-1 rounded-lg border border-gray-200 bg-gray-50 px-1 py-1" title={`${queue.entries.length} in this list`}>
+                                            <Btn variant="secondary" disabled={qIndex <= 0} onClick={() => goQueue(-1)} title={queue.entries[qIndex - 1]?.name}>‹ Previous</Btn>
+                                            <span className="px-2 text-xs text-gray-600 tabular-nums">{qIndex + 1} of {queue.entries.length}</span>
+                                            <Btn variant="secondary" disabled={qIndex >= queue.entries.length - 1} onClick={() => goQueue(1)} title={queue.entries[qIndex + 1]?.name}>Next ›</Btn>
+                                        </div>
+                                    )}
+                                    <Btn variant="outline" onClick={() => { setQueue(null); resetClient(); }}>← Back to search</Btn>
+                                </div>
                             </div>
 
                             {client.loans.length > 0 && (
@@ -299,16 +342,16 @@ const SupportTransactionEditorPage = () => {
                                         <Btn className="mt-3 mr-2" onClick={applyToLoan}>Review selected in loan editor</Btn>
                                     </>
                                 )}
-                                <Btn variant="secondary" className="mt-3" onClick={() => setRecon(null)}>{recon.items.length ? 'Skip' : 'Close'}</Btn>
+                                <Btn variant="secondary" className="mt-3" onClick={skipRecon}>{recon.items.length ? 'Skip' : 'Close'}</Btn>
                             </div>
                         )}
 
                         {loan && <GroupLockBar groupId={loan.groupId} onChange={setLockMine} />}
-                        {loan && <AnalyzePanel loanId={loan._id} rowId={tab === 'cashCollections' ? rowId : null} locked={lockMine} onRepair={startRepair} />}
+                        {loan && <AnalyzePanel key={`${loan._id}:${tab}:${tab === 'cashCollections' ? rowId ?? '' : ''}:${analyzeTick}`} loanId={loan._id} rowId={tab === 'cashCollections' ? rowId : null} locked={lockMine} onRepair={startRepair} />}
 
                         {/* editor */}
                         <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
-                            <div className="flex gap-1 border-b border-gray-200 px-4 pt-2 overflow-x-auto">
+                            <div className="flex gap-1 border-b border-gray-200 px-4 pt-2 overflow-x-auto overflow-y-hidden">
                                 {TABS.map((t) => (
                                     <button key={t.key} onClick={() => changeTab(t.key)}
                                         className={`px-4 py-2 text-sm whitespace-nowrap -mb-px border-b-2 ${tab === t.key ? 'border-primary-1 text-primary-2 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>{t.label}</button>
@@ -325,24 +368,53 @@ const SupportTransactionEditorPage = () => {
                                                 <span>to</span>
                                                 <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className="border border-gray-300 rounded-lg px-2 py-1.5 text-gray-900" />
                                                 {(from || to) && <button onClick={() => { setFrom(''); setTo(''); }} className="text-primary-2 hover:underline">Clear</button>}
-                                                <span className="ml-auto text-xs text-gray-500">{rows.length} row(s) — pick one to edit</span>
+                                                <span className="ml-auto text-xs text-gray-500">{from || to ? `${rows.length} row(s) in this range` : `Newest ${rows.length}${hasMore ? '+' : ''} row(s) of this loan`} — pick one to edit</span>
                                             </div>
                                         )}
                                         {isRowTab && !rowId && (
                                             rows.length === 0 ? <p className="text-sm text-gray-500">No rows for this loan{from || to ? ' in this date range' : ''}.</p> : (
-                                                <ul className="divide-y divide-gray-100 border border-gray-200 rounded-lg overflow-hidden">
-                                                    {rows.map((r) => (
-                                                        <li key={r._id}>
-                                                            <button onClick={() => setRowId(r._id)} className="w-full text-left px-4 py-2.5 text-sm text-gray-800 hover:bg-primary-4/30 tabular-nums">{rowLabel(tab, r)}</button>
-                                                        </li>
-                                                    ))}
-                                                </ul>
+                                                <div className="overflow-x-auto border border-gray-200 rounded-lg">
+                                                    <table className="w-full text-sm">
+                                                        <thead className="bg-gray-50 text-xs text-gray-500"><tr>
+                                                            <th className="text-left font-medium p-2.5">Date</th>
+                                                            {tab === 'cashCollections' ? (<>
+                                                                <th className="text-right font-medium p-2.5">Payment</th><th className="text-right font-medium p-2.5">MCBU col.</th><th className="text-right font-medium p-2.5">MCBU</th><th className="text-right font-medium p-2.5">Balance</th><th className="text-left font-medium p-2.5">Status</th><th className="text-left font-medium p-2.5">Remarks</th>
+                                                            </>) : tab === 'badDebtCollections' ? <th className="text-right font-medium p-2.5">Payment</th> : (<><th className="text-right font-medium p-2.5">MCBU</th><th className="text-right font-medium p-2.5">CSF</th><th className="text-left font-medium p-2.5">Status</th></>)}
+                                                            <th className="w-16" />
+                                                        </tr></thead>
+                                                        <tbody>
+                                                            {rows.map((r) => (
+                                                                <tr key={r._id} onClick={() => setRowId(r._id)} className="border-t border-gray-100 cursor-pointer hover:bg-primary-4/30 tabular-nums">
+                                                                    <td className="p-2.5 whitespace-nowrap font-medium text-gray-900">{moment(r.dateAdded ?? r.inserted_date).format('MMM D, YYYY')}{r.draft === true && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">DRAFT</span>}{tab === 'cashCollections' && loan && r.loanId && r.loanId !== loan._id && <span className="ml-2 rounded bg-violet-100 px-1.5 py-0.5 text-[10px] text-violet-800" title="The payoff-day row: it now belongs to the reloan, and names this loan as its previous loan">RELOAN DAY</span>}</td>
+                                                                    {tab === 'cashCollections' ? (<>
+                                                                        <td className="p-2.5 text-right text-gray-900">{peso(r.paymentCollection)}</td>
+                                                                        <td className="p-2.5 text-right text-gray-700">{peso(r.mcbuCol)}</td>
+                                                                        <td className="p-2.5 text-right text-gray-700">{peso(r.mcbu)}</td>
+                                                                        <td className="p-2.5 text-right text-gray-700">{peso(r.loanBalance)}</td>
+                                                                        <td className="p-2.5"><StatusChip status={r.status} /></td>
+                                                                        <td className="p-2.5 text-gray-600 max-w-[16rem] truncate">{remarkText(r.remarks)}</td>
+                                                                    </>) : tab === 'badDebtCollections' ? <td className="p-2.5 text-right text-gray-900">{peso(r.paymentCollection)}</td> : (<>
+                                                                        <td className="p-2.5 text-right">{peso(r.mcbu_withdrawal_amount)}</td><td className="p-2.5 text-right">{peso(r.csf_withdrawal_amount)}</td><td className="p-2.5"><StatusChip status={r.status} /></td>
+                                                                    </>)}
+                                                                    <td className="p-2.5 text-right text-primary-2 text-xs">Edit →</td>
+                                                                </tr>
+                                                            ))}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
                                             )
+                                        )}
+                                        {isRowTab && !rowId && !from && !to && hasMore && (
+                                            <div className="mt-3 flex items-center gap-3 text-sm">
+                                                <Btn variant="secondary" onClick={() => setRowLimit((n) => Math.min(n + 15, 200))}>Show 15 more</Btn>
+                                                <button onClick={() => setRowLimit(200)} className="text-primary-2 hover:underline">Show all (up to 200)</button>
+                                                <span className="text-xs text-gray-500">Looking for an older day? Use the date filter above.</span>
+                                            </div>
                                         )}
                                         {rowId && <button onClick={() => { setRowId(null); setLoaded(null); }} className="mb-4 text-sm text-primary-2 hover:underline">← Back to the list</button>}
                                         {loaded && loaded.entity === (tab) && (
-                                            <RecordEditor key={loaded.record._id} entity={loaded.entity} record={loaded.record} fields={loaded.fields} onSaved={() => { loadTab(); if (tab === 'cashCollections' && loan) checkLoan(loan._id, true); }}
-                                                initialDraft={prefill?.entity === tab ? prefill.draft : undefined} initialReason={prefill?.entity === tab ? prefill.reason : undefined} />
+                                            <RecordEditor key={loaded.record._id} entity={loaded.entity} record={loaded.record} fields={loaded.fields} onSaved={() => { setAnalyzeTick((n) => n + 1); setPrefill(null); loadTab(); if (tab === 'loans') { setRecon(null); } else if (tab === 'cashCollections' && loan) checkLoan(loan._id, true); }}
+                                                initialDraft={prefill?.entity === tab ? prefill.draft : undefined} initialReason={prefill?.entity === tab ? prefill.reason : undefined} autoFixed={prefill?.entity === tab ? prefill.auto : undefined} fixMeta={prefill?.entity === tab ? prefill.fix : undefined} />
                                         )}
                                         {tab === 'cashCollections' && rowId && loaded?.entity === 'cashCollections' && loaded.record?.draft !== true && (
                                             <RevertTransaction record={loaded.record} onReverted={() => { setRowId(null); setLoaded(null); loadTab(); }} />

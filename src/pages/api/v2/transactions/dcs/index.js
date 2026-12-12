@@ -2,6 +2,8 @@
 import { apiHandler } from "@/services/api-handler";
 import { GraphProvider } from "@/lib/graph/graph.provider";
 import { createGraphType, queryQl } from "@/lib/graph/graph.util";
+import { isDcsSupervisor, isDcsFinance } from "@/lib/dcs-access";
+import { isBranchInSupervisorScope } from "@/lib/dcs-scope-server";
 
 const graph = new GraphProvider();
 
@@ -105,39 +107,20 @@ async function getTransactions(req, res) {
         }
 
         const roleRep = Number(currentUser.role?.rep);
-        const isAdmin = roleRep === 1;
-        const isAreaManager =
-            roleRep === 2 &&
-            String(currentUser.role?.shortCode || "")
-                .trim()
-                .toLowerCase() === "area_admin";
+        // Finance: read-only view of every branch (this endpoint is read-only)
+        const isAdmin = roleRep === 1 || isDcsFinance(currentUser);
+        // AM / RM / OD: scoped to their own area / region / division (see lib/dcs-access)
+        const isSupervisor = !isAdmin && isDcsSupervisor(currentUser);
 
         const isBranchManager = roleRep === 3;
         const isLoanOfficer = roleRep === 4;
 
-        if (isAreaManager) {
-            const branchResult = await graph.query(
-                queryQl(BRANCH_TYPE, {
-                    where: {
-                        _id: { _eq: branch_id },
-                    },
-                    limit: 1,
-                })
-            );
-
-            const branch = branchResult.data?.branches?.[0];
-
-            if (
-                !branch ||
-                !currentUser.areaId ||
-                !branch.areaId ||
-                String(currentUser.areaId) !==
-                    String(branch.areaId)
-            ) {
+        if (isSupervisor) {
+            if (!(await isBranchInSupervisorScope(currentUser._id, branch_id))) {
                 return res.status(403).json({
                     error: true,
                     message:
-                        "You can only view transactions from branches assigned to your area.",
+                        "You can only view transactions from branches within your assigned area, region or division.",
                 });
             }
         } else if (isBranchManager || isLoanOfficer) {

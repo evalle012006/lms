@@ -1,5 +1,5 @@
 //src/pages/transactions/daily-collection-sheet/index.js
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import moment from "moment";
 import { toast } from "react-toastify";
@@ -18,9 +18,19 @@ import Select from "react-select";
 import Layout from "@/components/Layout";
 import Spinner from "@/components/Spinner";
 import { fetchWrapper } from "@/lib/fetch-wrapper";
+import { dcsGet, clearDcsCache } from "@/lib/dcs-request-cache";
+import { parseRow, calculateTotals } from "@/lib/dcs-totals";
 import { getApiBaseUrl, mapSummaryData } from "@/lib/constants";
 import { DropdownIndicator, borderStyles } from "@/styles/select";
 import { setBranchList } from "@/redux/actions/branchActions";
+import {
+  isDcsSupervisor,
+  isDcsFinance,
+  canSelectDcsBranch,
+  canEditDcsBeginningBalanceRole,
+  isBranchInDcsScope,
+} from "@/lib/dcs-access";
+import { getNonWorkingReason } from "@/lib/date-utils";
 
 import DCSTable from "@/components/transactions/daily-collection-sheet/DCSTable";
 import SummaryPanel from "@/components/transactions/daily-collection-sheet/SummaryPanel";
@@ -29,6 +39,7 @@ import TransactionPanel from "@/components/transactions/daily-collection-sheet/T
 import OtherReceiptPayment from "@/components/transactions/daily-collection-sheet/OtherReceipt&Payment";
 import MngtExpenses from "@/components/transactions/daily-collection-sheet/MngtExpenses";
 import Cashbook from "@/components/transactions/daily-collection-sheet/Cashbook";
+import useCashbookRows from "@/hooks/useCashbookRows";
 import Payroll from "@/components/transactions/daily-collection-sheet/Payroll";
 import OtherIncomeMiscIncome from "@/components/transactions/daily-collection-sheet/OtherIncomeMiscIncome";
 import MIS from "@/components/transactions/daily-collection-sheet/MIS";
@@ -69,148 +80,6 @@ const selectStyles = {
   }),
 };
 
-const parseRow = (item) => {
-  const d = item.data || item;
-
-  return {
-    loId: item.lo_id || item.loId,
-    loName: item.lo_name || item.loName,
-    groupId: item.group_id || item.groupId,
-    groupName: item.group_name || item.groupName,
-
-    releaseWithoutSCNo: Number(
-      d.releaseWithoutSCNo ??
-        d.release_without_sc_no ??
-        d.releaseWithoutSCCount ??
-        d.release_without_sc_count ??
-        0
-    ),
-
-    releaseWithoutSC: Number(d.releaseWithoutSC ?? d.release_without_sc ?? 0),
-
-    morningRemittance:
-      parseFloat(item.morning_remittance || item.morningRemittance) || 0,
-    afternoonRemittance:
-      parseFloat(item.afternoon_remittance || item.afternoonRemittance) || 0,
-    denomNetCollection:
-      parseFloat(item.denom_net_collection || item.denomNetCollection) || 0,
-    mcbuTarget: parseFloat(d.mcbuTarget || d.mcbu_target) || 0,
-    mcbuActual: parseFloat(d.mcbuActual || d.mcbu_actual) || 0,
-    csfCollection:
-      Number(item.csf_collection ?? d.csfCollection ?? d.csf_collection ?? 0) ||
-      0,
-
-    csfIn: Number(item.csf_in ?? item.csfIn ?? d.csfIn ?? d.csf_in ?? 0) || 0,
-
-    regularLoanTarget:
-      parseFloat(d.regularLoanTarget || d.regular_loan_target) || 0,
-    regularLoanAdvance:
-      parseFloat(d.regularLoanAdvance || d.regular_loan_advance) || 0,
-    regularLoanActual:
-      parseFloat(d.regularLoanActual || d.regular_loan_actual) || 0,
-    otherLoanTarget: parseFloat(d.otherLoanTarget || d.other_loan_target) || 0,
-    otherLoanAdvance:
-      parseFloat(d.otherLoanAdvance || d.other_loan_advance) || 0,
-    otherLoanActual: parseFloat(d.otherLoanActual || d.other_loan_actual) || 0,
-    // Weekly (12 Weeks)
-    weekly12Target: Number(d.weekly12Target ?? d.weekly12_target ?? 0),
-
-    weekly12Advance: Number(d.weekly12Advance ?? d.weekly12_advance ?? 0),
-
-    weekly12Actual: Number(d.weekly12Actual ?? d.weekly12_actual ?? 0),
-    admissionNo: parseInt(d.admissionNo || d.admission_no) || 0,
-    admissionAmount: parseFloat(d.admissionAmount || d.admission_amount) || 0,
-    lrfCollection: parseFloat(d.lrfCollection || d.lrf_collection) || 0,
-    cbhbNo: parseInt(d.cbhbNo || d.cbhb_no) || 0,
-    cbhbAmount: parseFloat(d.cbhbAmount || d.cbhb_amount) || 0,
-    addHospitalization:
-      parseFloat(d.addHospitalization || d.add_hospitalization) || 0,
-    otherIncome: parseFloat(d.otherIncome || d.other_income) || 0,
-    totalCollection:
-      parseFloat(
-        item.total_collection ?? d.totalCollection ?? d.total_collection
-      ) || 0,
-    mcbuWithdrawal: parseFloat(d.mcbuWithdrawal || d.mcbu_withdrawal) || 0,
-    mcbuReturnNo: parseInt(d.mcbuReturnNo || d.mcbu_return_no) || 0,
-    mcbuReturnAmount:
-      parseFloat(d.mcbuReturnAmount || d.mcbu_return_amount) || 0,
-    csfWithdrawal:
-      parseFloat(item.csf_withdrawal || d.csfWithdrawal || d.csf_withdrawal) ||
-      0,
-    csfReturnNo:
-      parseInt(item.csf_return_no || d.csfReturnNo || d.csf_return_no) || 0,
-    csfReturnAmount:
-      parseFloat(
-        item.csf_return_amount || d.csfReturnAmount || d.csf_return_amount
-      ) || 0,
-    netCollection:
-      parseFloat(item.net_collection ?? d.netCollection ?? d.net_collection) ||
-      0,
-    renewalNo: parseInt(d.renewalNo || d.renewal_no) || 0,
-    renewalAmount: parseFloat(d.renewalAmount || d.renewal_amount) || 0,
-    offsetNo: parseInt(d.offsetNo || d.offset_no) || 0,
-    offsetAmount: parseFloat(d.offsetAmount || d.offset_amount) || 0,
-    fullPaymentClients:
-      parseInt(d.fullPaymentClients || d.full_payment_clients) || 0,
-    activeClients: parseInt(d.activeClients || d.active_clients) || 0,
-    activeBorrowers: parseInt(d.activeBorrowers || d.active_borrowers) || 0,
-    totalLoanBalance:
-      parseFloat(d.totalLoanBalance || d.total_loan_balance) || 0,
-    mcbuBalance: parseFloat(d.mcbuBalance || d.mcbu_balance) || 0,
-    csfBalance:
-      parseFloat(item.csf_balance || d.csfBalance || d.csf_balance) || 0,
-    pastDueNo: parseInt(d.pastDueNo || d.past_due_no) || 0,
-    pastDueAmount: parseFloat(d.pastDueAmount || d.past_due_amount) || 0,
-    mispayCount: parseInt(d.mispayCount || d.mispay_count) || 0,
-    pendingClients: parseInt(d.pendingClients || d.pending_clients) || 0,
-    transferClients: parseInt(d.transferClients || d.transfer_clients) || 0,
-  };
-};
-
-const calculateTotals = (rows) => {
-  const num = (k) => rows.reduce((s, r) => s + (r[k] || 0), 0);
-  const int = (k) => rows.reduce((s, r) => s + (r[k] || 0), 0);
-  return {
-    releaseWithoutSCNo: int("releaseWithoutSCNo"),
-    releaseWithoutSC: num("releaseWithoutSC"),
-
-    mcbuTarget: num("mcbuTarget"),
-    mcbuActual: num("mcbuActual"),
-
-    csfCollection: num("csfCollection"),
-    csfIn: num("csfIn"),
-    regularLoanTarget: num("regularLoanTarget"),
-    regularLoanAdvance: num("regularLoanAdvance"),
-    regularLoanActual: num("regularLoanActual"),
-    otherLoanTarget: num("otherLoanTarget"),
-    otherLoanAdvance: num("otherLoanAdvance"),
-    otherLoanActual: num("otherLoanActual"),
-    weekly12Target: num("weekly12Target"),
-    weekly12Advance: num("weekly12Advance"),
-    weekly12Actual: num("weekly12Actual"),
-    admissionNo: int("admissionNo"),
-    admissionAmount: num("admissionAmount"),
-    lrfCollection: num("lrfCollection"),
-    cbhbNo: int("cbhbNo"),
-    cbhbAmount: num("cbhbAmount"),
-    addHospitalization: num("addHospitalization"),
-    otherIncome: num("otherIncome"),
-    totalCollection: num("totalCollection"),
-    mcbuWithdrawal: num("mcbuWithdrawal"),
-    mcbuReturnNo: int("mcbuReturnNo"),
-    mcbuReturnAmount: num("mcbuReturnAmount"),
-    csfWithdrawal: num("csfWithdrawal"),
-    csfReturnNo: int("csfReturnNo"),
-    csfReturnAmount: num("csfReturnAmount"),
-    netCollection: num("netCollection"),
-    renewalNo: int("renewalNo"),
-    renewalAmount: num("renewalAmount"),
-    offsetNo: int("offsetNo"),
-    offsetAmount: num("offsetAmount"),
-    fullPaymentClients: int("fullPaymentClients"),
-  };
-};
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Main component
 // ─────────────────────────────────────────────────────────────────────────────
@@ -220,6 +89,31 @@ const DailyCollectionSheet = () => {
   const currentUser = useSelector((state) => state.user.data);
   const currentBranch = useSelector((state) => state.branch.data);
   const branchList = useSelector((state) => state.branch.list);
+  const holidayList = useSelector((state) => state.holidays?.list);
+
+  // AM / RM / OD only see branches inside their own area / region / division.
+  const selectableBranches = React.useMemo(
+    () =>
+      (branchList || []).filter(
+        (b) => !currentUser || isBranchInDcsScope(currentUser, b)
+      ),
+    [branchList, currentUser]
+  );
+  // Ids only: branches/list re-sets the redux list with a new array identity, which must not refetch totals.
+  const selectableBranchesKey = React.useMemo(
+    () => (selectableBranches || []).map((b) => b._id).join(","),
+    [selectableBranches]
+  );
+
+  const transactionSettings = useSelector((state) => state.transactionsSettings?.data);
+  const passbookFee = Number(transactionSettings?.otherPassbookFee ?? NaN);
+  const pictureFee = Number(transactionSettings?.otherPictureFee ?? NaN);
+
+  const feesReady =
+    Number.isFinite(passbookFee) &&
+    Number.isFinite(pictureFee) &&
+    passbookFee >= 0 &&
+    pictureFee >= 0;
 
   const currentUserId = currentUser?._id;
   const designatedBranchId = currentUser?.designatedBranchId;
@@ -232,6 +126,9 @@ const DailyCollectionSheet = () => {
   const [selectedDate, setSelectedDate] = useState(
     moment().format("YYYY-MM-DD")
   );
+  // Until the user picks a date themselves, default to the latest working day
+  // (today, or the last business day when today is a weekend / holiday).
+  const dateTouchedRef = useRef(false);
   const [selectedLo, setSelectedLo] = useState(null);
   const [loanOfficers, setLoanOfficers] = useState([]);
   const [selectedBranch, setSelectedBranch] = useState(null);
@@ -241,34 +138,19 @@ const DailyCollectionSheet = () => {
 
   const [cashbookData, setCashbookData] = useState({});
   const [cashbookLoading, setCashbookLoading] = useState(false);
-
-  const [cashbookBeginningBalance, setCashbookBeginningBalance] =
-    useState(null);
-  const handleCashbookBeginningBalance = useCallback((amount) => {
-    setCashbookBeginningBalance((previous) => {
-      if (previous === amount) {
-        return previous;
-      }
-
-      return amount;
-    });
-  }, []);
-
   const [otherIncomeRefreshKey, setOtherIncomeRefreshKey] = useState(0);
 
   const [activeTab, setActiveTab] = useState("dcs");
   const roleRep = Number(currentUser?.role?.rep);
   const isAdmin = roleRep === 1;
 
+  // "Supervisor" = AM / RM / OD (own area / region / division) or Finance (all branches, view only): they pick a branch.
   const isAreaManager =
-    roleRep === 2 &&
-    String(currentUser?.role?.shortCode || "")
-      .trim()
-      .toLowerCase() === "area_admin";
+    !isAdmin && (isDcsSupervisor(currentUser) || isDcsFinance(currentUser));
 
   const isLoanOfficer = roleRep === 4;
   const isBranchManager = roleRep === 3;
-  const canSelectBranch = isAdmin || isAreaManager;
+  const canSelectBranch = isAdmin || canSelectDcsBranch(currentUser);
   const isAdminAllBranches = isAdmin && !selectedBranch;
 
   const transactionBranchId =
@@ -277,6 +159,52 @@ const DailyCollectionSheet = () => {
       : canSelectBranch
       ? selectedBranch?._id
       : currentBranch?._id;
+
+  const {
+    rows: sharedCashbookRows,
+    selectedDayBeginningBalance: sharedCashbookBeginningBalance,
+    otherIncomeTransactions: sharedOtherIncome,
+    otherReceiptsTransactions: sharedOtherReceipts,
+    loading: sharedCashbookLoading,
+  } = useCashbookRows({
+    branchId: transactionBranchId,
+    selectedDate,
+    cashbookData,
+    otherIncomeRefreshKey,
+    passbookFee,
+    feesReady,
+  });
+
+  const selectedCashbookRow = React.useMemo(() => {
+    if (!selectedDate || !Array.isArray(sharedCashbookRows)) {
+      return null;
+    }
+
+    return (
+      sharedCashbookRows.find(
+        (row) => row.dateKey === selectedDate
+      ) || null
+    );
+  }, [sharedCashbookRows, selectedDate]);
+
+  // ── Default date: latest working day ─────────────────────────────────────
+  // Holidays load asynchronously (Layout), so this re-runs when they arrive.
+  useEffect(() => {
+    if (dateTouchedRef.current) return;
+
+    const holidays = holidayList || [];
+    const day = moment();
+    for (let i = 0; i < 31 && getNonWorkingReason(day.format("YYYY-MM-DD"), holidays); i++) {
+      day.subtract(1, "day");
+    }
+
+    const resolved = day.format("YYYY-MM-DD");
+    setSelectedDate((prev) => {
+      if (prev === resolved) return prev;
+      setCashbookData({});
+      return resolved;
+    });
+  }, [holidayList]);
 
   // ── Branch list ──────────────────────────────────────────────────────────
   const getListBranch = useCallback(async () => {
@@ -359,7 +287,7 @@ const DailyCollectionSheet = () => {
       if (loId) params.append("lo_id", loId);
       params.set("_name", "get_daily_collection_summary");
 
-      const response = await fetchWrapper.get(
+      const response = await dcsGet(
         getApiBaseUrl() + "dcs?" + params.toString()
       );
       const item = Array.isArray(response.data)
@@ -374,10 +302,17 @@ const DailyCollectionSheet = () => {
     }
   }, []);
 
+  // Only the latest Cashbook month request may write state (date / branch / tab can change mid-flight).
+  const cashbookRequestRef = useRef(0);
+
   const fetchCashbookMonth = useCallback(
     async (branchId, selectedMonthDate, loId = null) => {
-      if (!branchId || !selectedMonthDate) {
+      const requestId = ++cashbookRequestRef.current;
+      const isStale = () => requestId !== cashbookRequestRef.current;
+
+      if (!branchId || !selectedMonthDate || !feesReady) {
         setCashbookData({});
+        setCashbookLoading(false);
         return;
       }
 
@@ -386,22 +321,55 @@ const DailyCollectionSheet = () => {
 
         const monthStart = moment(selectedMonthDate).startOf("month");
         const monthEnd = moment(selectedMonthDate);
-
         const workingDates = [];
-
         const cursor = monthStart.clone();
 
         while (cursor.isSameOrBefore(monthEnd, "day")) {
           const dayOfWeek = cursor.day();
 
-          // Skip Sunday = 0
-          // Skip Saturday = 6
           if (dayOfWeek !== 0 && dayOfWeek !== 6) {
             workingDates.push(cursor.format("YYYY-MM-DD"));
           }
 
           cursor.add(1, "day");
         }
+
+        // One request for the whole month (summary, loan releases, sheet rows, Beginning Balance per day).
+        // If it fails, fall back to the old per-day calls so the Cashbook still loads.
+        let monthPayload = null;
+
+        if (!loId && workingDates.length > 0) {
+          try {
+            const monthParams = new URLSearchParams({
+              branch_id: branchId,
+              dates: workingDates.join(","),
+            });
+
+            const monthResponse = await dcsGet(
+              getApiBaseUrl() + "dcs/cashbook-month?" + monthParams.toString(),
+              { ttl: 10000 }
+            );
+
+            if (monthResponse?.success && monthResponse.days) {
+              monthPayload = monthResponse.days;
+            }
+          } catch (error) {
+            console.error("Cashbook month request failed, using per-day requests:", error);
+          }
+        }
+
+        if (isStale()) return;
+
+        // Returns the same response the single-purpose endpoint would have; throws like a failed call.
+        const fromMonth = (date, key) => {
+          const piece = monthPayload?.[date]?.[key];
+
+          if (!piece?.ok) {
+            throw new Error(piece?.message || `Unable to load ${key} for ${date}`);
+          }
+
+          return piece.response;
+        };
 
         const entries = await Promise.all(
           workingDates.map(async (date) => {
@@ -417,28 +385,17 @@ const DailyCollectionSheet = () => {
 
               params.set("_name", "get_daily_collection_summary");
 
-              const response = await fetchWrapper.get(
-                getApiBaseUrl() + "dcs?" + params.toString()
-              );
+              const response = monthPayload
+                ? fromMonth(date, "summary")
+                : await dcsGet(getApiBaseUrl() + "dcs?" + params.toString());
 
               const raw = Array.isArray(response.data)
                 ? response.data[0]
                 : response.data;
 
               const mappedSummary = mapSummaryData(raw);
-              // =========================================================
-              // CASHBOOK - OTHER INCOME (PICTURE)
-              // ₱50 PER LOAN RELEASE
-              // =========================================================
-
-              const pictureLoanReleaseCount =
-                Number(mappedSummary?.payLoanReleaseNo) || 0;
-
-              const cashbookOtherIncomePicture = pictureLoanReleaseCount * 50;
-
-              // =========================================================
-              // CASHBOOK - AUTOMATIC LOAN RELEASES
-              // =========================================================
+              const pictureLoanReleaseCount = Number(mappedSummary?.payLoanReleaseNo) || 0;
+              const cashbookOtherIncomePicture = pictureLoanReleaseCount * pictureFee;
 
               let cashbookLoanReleases = {
                 regularLoanReleasePersons: 0,
@@ -455,9 +412,11 @@ const DailyCollectionSheet = () => {
 
                 loanReleaseParams.set("_name", "get_cashbook_loan_releases");
 
-                const loanReleaseResponse = await fetchWrapper.get(
-                  getApiBaseUrl() + "dcs?" + loanReleaseParams.toString()
-                );
+                const loanReleaseResponse = monthPayload
+                  ? fromMonth(date, "loanReleases")
+                  : await dcsGet(
+                      getApiBaseUrl() + "dcs?" + loanReleaseParams.toString()
+                    );
 
                 const loanReleaseRaw = Array.isArray(loanReleaseResponse?.data)
                   ? loanReleaseResponse.data[0]
@@ -477,17 +436,10 @@ const DailyCollectionSheet = () => {
                 }
 
                 cashbookLoanReleases = {
-                  regularLoanReleasePersons:
-                    Number(loanReleaseRaw.regular_loan_release_persons) || 0,
-
-                  regularLoanReleasePrincipal:
-                    Number(loanReleaseRaw.regular_loan_release_principal) || 0,
-
-                  otherLoanReleasePersons:
-                    Number(loanReleaseRaw.other_loan_release_persons) || 0,
-
-                  otherLoanReleasePrincipal:
-                    Number(loanReleaseRaw.other_loan_release_principal) || 0,
+                  regularLoanReleasePersons: Number(loanReleaseRaw.regular_loan_release_persons) || 0,
+                  regularLoanReleasePrincipal: Number(loanReleaseRaw.regular_loan_release_principal) || 0,
+                  otherLoanReleasePersons: Number(loanReleaseRaw.other_loan_release_persons) || 0,
+                  otherLoanReleasePrincipal: Number(loanReleaseRaw.other_loan_release_principal) || 0,
                 };
               } catch (error) {
                 console.error(
@@ -518,9 +470,11 @@ const DailyCollectionSheet = () => {
 
                 dcsParams.set("_name", "get_daily_collection_sheet_v2");
 
-                const dcsResponse = await fetchWrapper.get(
-                  getApiBaseUrl() + "dcs?" + dcsParams.toString()
-                );
+                const dcsResponse = monthPayload
+                  ? fromMonth(date, "sheet")
+                  : await dcsGet(
+                      getApiBaseUrl() + "dcs?" + dcsParams.toString()
+                    );
 
                 if (
                   dcsResponse?.success === false ||
@@ -544,6 +498,7 @@ const DailyCollectionSheet = () => {
 
               let effectiveBeginningBalance = null;
               let beginningBalanceSource = "historical";
+              let beginningBalanceError = null;
 
               if (mappedSummary) {
                 try {
@@ -552,38 +507,57 @@ const DailyCollectionSheet = () => {
                     selected_date: date,
                   });
 
-                  const balanceResponse = await fetchWrapper.get(
-                    `${getApiBaseUrl()}dcs/beginning-balance?${balanceParams.toString()}`
-                  );
+                  const balanceResponse = monthPayload
+                    ? fromMonth(date, "beginningBalance")
+                    : await dcsGet(
+                        `${getApiBaseUrl()}dcs/beginning-balance?${balanceParams.toString()}`
+                      );
 
-                  if (!balanceResponse?.success) {
-                    throw new Error(
-                      balanceResponse?.message ||
-                        `Unable to load Beginning Balance for ${date}`
-                    );
-                  }
-
-                  beginningBalanceSource =
-                    balanceResponse.source || "historical";
-
-                  if (
-                    balanceResponse.beginningBalance !== null &&
-                    balanceResponse.beginningBalance !== undefined
-                  ) {
-                    const parsedBalance = Number(
-                      balanceResponse.beginningBalance
-                    );
-
-                    if (!Number.isFinite(parsedBalance)) {
-                      throw new Error(`Invalid Beginning Balance for ${date}`);
+                  if (balanceResponse?.code === "DCS_CARRY_FORWARD_LIMIT") {
+                    effectiveBeginningBalance = null;
+                    beginningBalanceSource = "carry_forward_limit";
+                    beginningBalanceError =
+                      balanceResponse.message ||
+                      "A more recent verified manual Beginning Balance is required.";
+                  } else {
+                    if (!balanceResponse?.success) {
+                      throw new Error(
+                        balanceResponse?.message ||
+                          `Unable to load Beginning Balance for ${date}`
+                      );
                     }
 
-                    effectiveBeginningBalance = parsedBalance;
+                    beginningBalanceSource =
+                      balanceResponse.source || "historical";
+
+                    if (
+                      balanceResponse.beginningBalance !== null &&
+                      balanceResponse.beginningBalance !== undefined
+                    ) {
+                      const parsedBalance = Number(
+                        balanceResponse.beginningBalance
+                      );
+
+                      if (!Number.isFinite(parsedBalance)) {
+                        throw new Error(
+                          `Invalid Beginning Balance for ${date}`
+                        );
+                      }
+
+                      effectiveBeginningBalance = parsedBalance;
+                    }
                   }
                 } catch (error) {
-                  console.error(`Beginning Balance error for ${date}:`, error);
+                  console.error(
+                    `Beginning Balance error for ${date}:`,
+                    error
+                  );
 
-                  return [date, null];
+                  effectiveBeginningBalance = null;
+                  beginningBalanceSource = "error";
+                  beginningBalanceError =
+                    error?.message ||
+                    `Unable to load Beginning Balance for ${date}`;
                 }
               }
 
@@ -593,68 +567,57 @@ const DailyCollectionSheet = () => {
                   ? {
                       ...mappedSummary,
 
-                      // Automatically calculated Picture income
                       rcptOtherReceiptsPicture: cashbookOtherIncomePicture,
-
-                      // CASHBOOK LOAN RELEASES
                       ...cashbookLoanReleases,
 
-                      // Cashbook Receipts - Other Income CSF
                       rcptOtherIncomeCsf:
                         Number(mappedSummary.rcptOtherIncomeCsf) || 0,
 
-                      // Cashbook Receipts - Fund Transfer
-                      // Source: DCS Summary Panel Receipts #15
                       rcptFundTransferIn:
                         Number(mappedSummary.rcptFundTransferIn) || 0,
 
-                      // CASHBOOK - ADMISSION COUNT
-                      // Number of new members for this specific date
                       admissionNo:
                         cashbookCollectionTotals !== null
                           ? Number(cashbookCollectionTotals.admissionNo) || 0
                           : Number(mappedSummary.rcptAdminFeesNo) || 0,
 
-                      // MCBU Collection
+                      // Info only: shown in the Cashbook Other Receipts cell, NOT added to receipts totals
+                      mcbuInterest:
+                        cashbookCollectionTotals !== null
+                          ? Number(cashbookCollectionTotals.mcbuInterest) || 0
+                          : 0,
+
                       rcptMcbu:
                         cashbookCollectionTotals !== null
                           ? cashbookCollectionTotals.mcbuActual
                           : mappedSummary.rcptMcbu,
 
-                      // CSF Collection
                       rcptCsf:
                         cashbookCollectionTotals !== null
                           ? cashbookCollectionTotals.csfCollection
                           : mappedSummary.rcptCsf,
 
-                      // Regular Loan Collection (Daily / 60 Days)
                       rcptRegularLoan:
                         cashbookCollectionTotals !== null
                           ? cashbookCollectionTotals.regularLoanActual
                           : mappedSummary.rcptRegularLoan,
 
-                      // Other Loan Collection (Weekly)
-                      // Includes both 24 Weeks and 12 Weeks
-                      // Weekly Collection (24 Weeks)
                       rcptOtherLoan:
                         cashbookCollectionTotals !== null
                           ? Number(cashbookCollectionTotals.otherLoanActual) ||
                             0
                           : Number(mappedSummary.rcptOtherLoan) || 0,
 
-                      // Weekly Collection (12 Weeks)
                       rcptWeekly12:
                         cashbookCollectionTotals !== null
                           ? Number(cashbookCollectionTotals.weekly12Actual) || 0
                           : Number(mappedSummary.rcptWeekly12) || 0,
 
-                      // MCBU Withdrawal
                       payMcbuWithdrawal:
                         cashbookCollectionTotals !== null
                           ? Number(cashbookCollectionTotals.mcbuWithdrawal) || 0
                           : Number(mappedSummary.payMcbuWithdrawal) || 0,
 
-                      // CSF Withdrawal
                       payCsfWithdrawal:
                         cashbookCollectionTotals !== null
                           ? Number(cashbookCollectionTotals.csfWithdrawal) || 0
@@ -662,11 +625,9 @@ const DailyCollectionSheet = () => {
 
                       payMcbuReturn:
                         cashbookCollectionTotals !== null
-                          ? Number(cashbookCollectionTotals.mcbuReturnAmount) ||
-                            0
-                          : mappedSummary.payMcbuReturn,
+                          ? Number(cashbookCollectionTotals.mcbuReturnAmount) || 0
+                          : null,
 
-                      // MCBU Return - Number of Persons
                       payMcbuReturnNo:
                         cashbookCollectionTotals !== null
                           ? Number(cashbookCollectionTotals.mcbuReturnNo) || 0
@@ -674,18 +635,20 @@ const DailyCollectionSheet = () => {
 
                       payCsfReturn:
                         cashbookCollectionTotals !== null
-                          ? Number(cashbookCollectionTotals.csfReturnAmount) ||
-                            0
-                          : mappedSummary.payCsfReturn,
+                          ? Number(cashbookCollectionTotals.csfReturnAmount) || 0
+                          : null,
 
                       beginningBalance:
-                        effectiveBeginningBalance !== null
+                      beginningBalanceError
+                        ? null
+                        : effectiveBeginningBalance !== null
                           ? effectiveBeginningBalance
                           : mappedSummary.beginningBalance,
 
-                      beginningBalanceSource,
+                    beginningBalanceSource,
+                    beginningBalanceError,
 
-                      rawLoanReleaseData: raw,
+                    rawLoanReleaseData: raw,
                     }
                   : null,
               ];
@@ -697,6 +660,8 @@ const DailyCollectionSheet = () => {
           })
         );
 
+        if (isStale()) return;
+
         const monthData = {};
 
         entries.forEach(([date, summary]) => {
@@ -706,12 +671,12 @@ const DailyCollectionSheet = () => {
         setCashbookData(monthData);
       } catch (error) {
         console.error("Error fetching Cashbook month:", error);
-        setCashbookData({});
+        if (!isStale()) setCashbookData({});
       } finally {
-        setCashbookLoading(false);
+        if (!isStale()) setCashbookLoading(false);
       }
     },
-    []
+    [pictureFee, passbookFee, feesReady]
   );
 
   useEffect(() => {
@@ -755,6 +720,8 @@ const DailyCollectionSheet = () => {
   ]);
 
   // ── Main DCS data fetch ──────────────────────────────────────────────────
+  const dcsRequestRef = useRef(0);
+
   useEffect(() => {
     const fetchData = async () => {
       if (!currentUser) return;
@@ -769,32 +736,42 @@ const DailyCollectionSheet = () => {
       setLoading(true);
       setSummaryData(null);
 
+      // Only the latest request may write state (date / branch can change while one is in flight).
+      const requestId = ++dcsRequestRef.current;
+      const isStale = () => requestId !== dcsRequestRef.current;
+
       try {
         if (isAdmin && !selectedBranch && branchList?.length > 0) {
+          // One request: the server runs every branch (concurrently) and returns only the totals,
+          // instead of ~300 sequential browser calls that each returned the full group rows.
+          const branchIds = (selectableBranches || []).map((b) => b._id);
+          const branchMeta = new Map(
+            (selectableBranches || []).map((b) => [b._id, b])
+          );
           const branchResults = [];
-          for (const branch of branchList) {
-            try {
-              const params = new URLSearchParams({
-                branch_id: branch._id,
-                selected_date: selectedDate,
-              });
-              params.set("_name", "get_daily_collection_sheet_v2");
 
-              const response = await fetchWrapper.get(
-                getApiBaseUrl() + "dcs?" + params.toString()
-              );
-              if (response.data?.length > 0) {
-                const t = calculateTotals(response.data.map(parseRow));
-                branchResults.push({
-                  branchId: branch._id,
-                  branchCode: branch.code || "-",
-                  branchName: branch.name,
-                  ...t,
-                });
-              }
-            } catch {
-              /* skip failed branch */
+          if (branchIds.length > 0) {
+            const response = await fetchWrapper.post(
+              getApiBaseUrl() + "dcs/branches-summary",
+              { selected_date: selectedDate, branch_ids: branchIds }
+            );
+
+            if (isStale()) return;
+
+            if (!response?.success) {
+              throw new Error(response?.message || "Unable to load branch totals");
             }
+
+            (response.branches || []).forEach((item) => {
+              const branch = branchMeta.get(item.branchId);
+              if (!branch) return;
+              branchResults.push({
+                branchId: item.branchId,
+                branchCode: branch.code || "-",
+                branchName: branch.name,
+                ...item.totals,
+              });
+            });
           }
           branchResults.sort((a, b) =>
             (a.branchCode || "").localeCompare(b.branchCode || "")
@@ -835,9 +812,11 @@ const DailyCollectionSheet = () => {
 
           params.set("_name", "get_daily_collection_sheet_v2");
 
-          const response = await fetchWrapper.get(
+          const response = await dcsGet(
             getApiBaseUrl() + "dcs?" + params.toString()
           );
+          if (isStale()) return;
+
           fetchSummary(branchId, selectedDate, loId);
 
           if (response.data?.length > 0) {
@@ -874,13 +853,14 @@ const DailyCollectionSheet = () => {
           }
         }
       } catch (error) {
+        if (isStale()) return;
         console.error("Error fetching DCS data:", error);
         toast.error("Error fetching daily collection data");
         setData([]);
         setBranchData([]);
         setTotals(null);
       } finally {
-        setLoading(false);
+        if (!isStale()) setLoading(false);
       }
     };
 
@@ -894,7 +874,7 @@ const DailyCollectionSheet = () => {
     selectedBranch?._id,
     isAdmin,
     canSelectBranch,
-    branchList,
+    selectableBranchesKey,
     fetchSummary,
   ]);
 
@@ -908,19 +888,14 @@ const DailyCollectionSheet = () => {
       );
     }
 
-    if (isAdmin) {
-      return selectedBranch?.name || "All Branches";
-    }
-
-    if (isAreaManager) {
-      return selectedBranch?.name || "Select a Branch";
-    }
+    if (isAdmin) {return selectedBranch?.name || "All Branches";}
+    if (isAreaManager) {return selectedBranch?.name || "Select a Branch";}
 
     return currentBranch?.name || "Branch";
   };
 
   const handleDateChange = (e) => {
-    setCashbookBeginningBalance(null);
+    dateTouchedRef.current = true;
     setCashbookData({});
     setSelectedDate(e.target.value);
   };
@@ -928,7 +903,6 @@ const DailyCollectionSheet = () => {
   const handleLoChange = (lo) => setSelectedLo(lo);
   const handleBranchChange = (branch) => {
     setSelectedBranch(branch);
-    setCashbookBeginningBalance(null);
     setCashbookData({});
     setLoanOfficers([]);
     setSelectedLo(null);
@@ -984,12 +958,22 @@ const DailyCollectionSheet = () => {
   );
 
   // ── Render ───────────────────────────────────────────────────────────────
+  // After the first load, keep the page mounted behind the spinner. Unmounting it on every date / branch change
+  // remounted every child and re-ran all of their fetches (SummaryPanel called other-income / other-receipts twice).
+  const [pageReady, setPageReady] = useState(false);
+  useEffect(() => {
+    if (!loading) setPageReady(true);
+  }, [loading]);
+  const showPage = pageReady || !loading;
+
   return (
     <Layout header={false} noPad={true}>
-      {loading ? (
-        <Spinner />
-      ) : (
-        <div className="h-[calc(100vh-64px)] flex flex-col bg-gray-50">
+      {loading && <Spinner />}
+      {showPage && (
+        <div
+          className="h-[calc(100vh-64px)] flex flex-col bg-gray-50"
+          style={loading ? { display: "none" } : undefined}
+        >
           {/* ── Header ── */}
           <div className="bg-white px-6 py-4 shadow-sm border-b border-gray-200 flex-shrink-0">
             <div className="flex items-center justify-between mb-4">
@@ -1049,7 +1033,7 @@ const DailyCollectionSheet = () => {
                   <div className="w-52">
                     <Select
                       options={
-                        branchList?.map((b) => ({
+                        selectableBranches.map((b) => ({
                           ...b,
                           value: b._id,
                           label: b.name,
@@ -1211,22 +1195,6 @@ const DailyCollectionSheet = () => {
                         {moment(selectedDate).format("ddd")})
                       </div>
 
-                      {!selectedLo && transactionBranchId && (
-                        <div style={{ display: "none" }}>
-                          <Cashbook
-                            key={`${transactionBranchId}-${selectedDate}`}
-                            branchId={transactionBranchId}
-                            selectedDate={selectedDate}
-                            cashbookData={cashbookData}
-                            loading={cashbookLoading}
-                            otherIncomeRefreshKey={otherIncomeRefreshKey}
-                            onBeginningBalanceCalculated={
-                              handleCashbookBeginningBalance
-                            }
-                          />
-                        </div>
-                      )}
-
                       <SummaryPanel
                         summaryData={
                           summaryData
@@ -1238,31 +1206,28 @@ const DailyCollectionSheet = () => {
                             : summaryData
                         }
                         dcsTotals={totals}
+                        passbookFee={passbookFee}
+                        pictureFee={pictureFee}
+                        feesReady={feesReady}
+                        cashbookRow={selectedCashbookRow}
                         branchId={transactionBranchId}
                         selectedDate={selectedDate}
                         otherIncomeRefreshKey={otherIncomeRefreshKey}
+                        monthOtherIncome={sharedOtherIncome}
+                        monthOtherReceipts={sharedOtherReceipts}
                         cashbookBeginningBalance={
-                          !selectedLo && !cashbookLoading
-                            ? cashbookBeginningBalance
-                            : null
+                          cashbookLoading || sharedCashbookLoading
+                            ? null
+                            : sharedCashbookBeginningBalance
                         }
-                        canEditBeginningBalance={
-                          isAdmin && Boolean(transactionBranchId) && !selectedLo
-                        }
+
+                        canEditBeginningBalance={canEditDcsBeginningBalanceRole(currentUser) && Boolean(transactionBranchId) && !selectedLo}
                         onBeginningBalanceSaved={() => {
                           if (!transactionBranchId) return;
 
-                          fetchSummary(
-                            transactionBranchId,
-                            selectedDate,
-                            selectedLo?._id || null
-                          );
-
-                          fetchCashbookMonth(
-                            transactionBranchId,
-                            selectedDate,
-                            null
-                          );
+                          clearDcsCache();
+                          fetchSummary(transactionBranchId, selectedDate, selectedLo?._id || null);
+                          fetchCashbookMonth(transactionBranchId, selectedDate, null);
                         }}
                       />
                     </div>
@@ -1293,26 +1258,30 @@ const DailyCollectionSheet = () => {
 
                     if (!transactionBranchId) return;
 
-                    fetchSummary(
-                      transactionBranchId,
-                      selectedDate,
-                      selectedLo?._id || null
-                    );
-
+                    clearDcsCache();
+                    fetchSummary(transactionBranchId, selectedDate, selectedLo?._id || null);
                     fetchCashbookMonth(transactionBranchId, selectedDate, null);
                   }}
                 />
               </div>
             ) : activeTab === "cashbook" ? (
               <div className="p-6">
+                {!feesReady ? (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                    Transaction fee settings are unavailable.
+                    Cashbook calculations cannot be displayed.
+                  </div>
+                ) : (
                 <Cashbook
                   branchId={transactionBranchId}
                   selectedDate={selectedDate}
                   cashbookData={cashbookData}
-                  loading={cashbookLoading}
+                  loading={cashbookLoading || sharedCashbookLoading}
                   otherIncomeRefreshKey={otherIncomeRefreshKey}
-                />
-              </div>
+                      rows={sharedCashbookRows}
+              />
+              )}
+            </div>
             ) : activeTab === "mis" ? (
               <div className="p-6">
                 <MIS

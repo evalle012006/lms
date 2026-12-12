@@ -337,6 +337,8 @@ async function saveWithProtection(req, res) {
                 mcbu: cc.mcbu,
                 mcbuCol: cc.mcbuCol,
                 mcbuWithdrawal: cc.mcbuWithdrawal,
+                mcbuInterest: cc.mcbuInterest,
+                prevLoanId: cc.prevLoanId,
                 mcbuReturnAmt: cc.mcbuReturnAmt,
                 csfCollection: cc.csfCollection,
                 paymentCollection: cc.paymentCollection,
@@ -753,18 +755,36 @@ async function executeSave(req, user_id, transactionId, user) {
                     logger.error({ user_id, transactionId, page: 'Cash Collection SaveV2', message: 'Delinquent alert failed', error: alertErr.message });
                 }
 
-                const loan_history = {
-                    loan_id: loan._id,
-                    client_id: loan.clientId,
-                    user_id: user_id,
-                    data: loan
-                };
+                // Rollback restores the NEWEST snapshot, so the snapshot must be the loan as it was BEFORE the
+                // first finalizing save. Re-sending a row that is already finalized (draft = false) would capture
+                // the post-submit loan instead, and a revert would then restore that one ("never goes back").
+                // A draft save never touches the loan, so its snapshot would equal the loan as it already is and
+                // would only add rows: snapshots are written by finalizing (draft = false) saves only.
+                let alreadyFinalized = false;
+                let priorFinalizedCc = null;   // the stored values of a row that already updated the loan (re-send)
+                if (!collection.draft && collection._id) {
+                    const snapAlias = 'snap_cc_' + String(collection._id).replace(/[^a-zA-Z0-9]/g, '_');
+                    const [existingCc] = await graph.query(
+                        queryQl(createGraphType('cashCollections', '_id draft origin mcbuCol csfCollection csfWithdrawal csfReturnAmt csfIn mcbuWithdrawal mispayment')(snapAlias), { where: { _id: { _eq: collection._id } }, limit: 1 })
+                    ).then(res => res.data?.[snapAlias] ?? []);
+                    alreadyFinalized = !!existingCc && existingCc.draft === false && existingCc.origin !== 'pre-save';
+                    if (alreadyFinalized) priorFinalizedCc = existingCc;
+                }
 
-                mutationQl.push(
-                    insertQl(createGraphType('loans_history', `_id`)('loans_history_' + (mutationQl.length + 1)), {
-                        objects: [loan_history]
-                    })
-                );
+                if (!collection.draft && !alreadyFinalized) {
+                    const loan_history = {
+                        loan_id: loan._id,
+                        client_id: loan.clientId,
+                        user_id: user_id,
+                        data: loan
+                    };
+
+                    mutationQl.push(
+                        insertQl(createGraphType('loans_history', `_id`)('loans_history_' + (mutationQl.length + 1)), {
+                            objects: [loan_history]
+                        })
+                    );
+                }
 
                 // a completed (green) client was already fully paid earlier: never restamp fullPaymentDate
                 if (collection.loanBalance <= 0 && !collection.fullPaymentDate && collection.status !== 'completed') {
@@ -855,7 +875,7 @@ async function executeSave(req, user_id, transactionId, user) {
                 }
                 
                 if (collection.status !== "tomorrow" && collection.status !== "pending" && !collection.draft) {
-                    await updateLoan(user_id, mutationQl, collection, currentDate);
+                    await updateLoan(user_id, mutationQl, collection, currentDate, priorFinalizedCc);
                     await updateClient(user_id, mutationQl, collection);
                     rowsToVerify.push(collection);
                 } else if (isAdvancePayoffRow(collection, loan)) {
@@ -865,7 +885,7 @@ async function executeSave(req, user_id, transactionId, user) {
                     // to 'completed', which left loanBalance / activeLoan / mcbu / noOfPayments / fullPaymentDate
                     // untouched. Apply the payoff to the loan now, as a normal 'completed' row; the reloan
                     // release (updatePendingLoan) still closes it afterwards.
-                    await updateLoan(user_id, mutationQl, { ...collection, status: 'completed' }, currentDate);
+                    await updateLoan(user_id, mutationQl, { ...collection, status: 'completed' }, currentDate, priorFinalizedCc);
                 }
 
                 // A resubmitted (non-draft) reverted row resolves the revert. updateLoan never writes loans.reverted
@@ -877,7 +897,8 @@ async function executeSave(req, user_id, transactionId, user) {
                     }));
                 }
 
-                if (collection.status == 'tomorrow' && collection.mcbuWithdrawal > 0 && !collection.hasMcbuWithdrawal) {
+                // a draft never changes a loan (updateLoan is skipped for drafts too)
+                if (!collection.draft && collection.status == 'tomorrow' && collection.mcbuWithdrawal > 0 && !collection.hasMcbuWithdrawal) {
                     await updateLoanMcbuWithdrawal(user_id, mutationQl, collection);
                 }
             }
@@ -1196,7 +1217,11 @@ async function updateCollection(mutationQL, collections) {
     });
 }
 
-async function updateLoan(user_id, mutationQL, collection, currentDate) {
+// `prior` = the stored cashCollections values of a row that is ALREADY finalized (draft = false) and is being re-sent.
+// The loan accumulators (mcbuCollection, mcbuWithdrawal, csf*) are running totals: adding the full row again would
+// count the same transaction twice, so for a re-sent row only the DIFFERENCE to what was stored is added.
+async function updateLoan(user_id, mutationQL, collection, currentDate, prior = null) {
+    const delta = (field) => safeNumber(collection[field]) - (prior ? safeNumber(prior[field]) : 0);
     let loan = await graph.query(queryQl(LOAN_TYPE('loans'), { where: { _id: { _eq: collection.loanId } } })).then(res => res.data.loans);
     logger.debug({user_id, page: `Saving Cash Collection - Updating Loan: ${collection.loanId}`});
     
@@ -1233,7 +1258,8 @@ async function updateLoan(user_id, mutationQL, collection, currentDate) {
         if (!loan.mcbuCollection || loan.mcbuCollection < 0) {
             loan.mcbuCollection = 0;
         }
-        loan.mcbuCollection = loan.mcbuCollection ? loan.mcbuCollection + parseFloat(collection.mcbuCol) : parseFloat(collection.mcbuCol);
+        const mcbuColAdd = prior ? delta('mcbuCol') : parseFloat(collection.mcbuCol);
+        loan.mcbuCollection = loan.mcbuCollection ? loan.mcbuCollection + mcbuColAdd : mcbuColAdd;
 
         if (!collection?.hasMcbuWithdrawal) {
             if (loan.occurence == 'daily' && collection.remarks) {
@@ -1243,7 +1269,9 @@ async function updateLoan(user_id, mutationQL, collection, currentDate) {
                     loan.mcbuWithdrawal = 0;
                 }
             } else {
-                loan.mcbuWithdrawal = loan.mcbuWithdrawal ? loan.mcbuWithdrawal + parseFloat(collection.mcbuWithdrawal) : collection.mcbuWithdrawal ? parseFloat(collection.mcbuWithdrawal) : 0;
+                loan.mcbuWithdrawal = prior
+                    ? safeNumber(loan.mcbuWithdrawal) + delta('mcbuWithdrawal')
+                    : (loan.mcbuWithdrawal ? loan.mcbuWithdrawal + parseFloat(collection.mcbuWithdrawal) : collection.mcbuWithdrawal ? parseFloat(collection.mcbuWithdrawal) : 0);
             }
 
             if (collection.mcbuWithdrawalFlag) {
@@ -1252,17 +1280,17 @@ async function updateLoan(user_id, mutationQL, collection, currentDate) {
         }
 
         loan.csf = safeNumber(collection.csf);
-        loan.csfCollection = safeNumber(loan.csfCollection) + safeNumber(collection.csfCollection);
-        loan.csfWithdrawal = safeNumber(loan.csfWithdrawal) + safeNumber(collection.csfWithdrawal);
-        loan.csfReturnAmt = safeNumber(loan.csfReturnAmt) + safeNumber(collection.csfReturnAmt);
-        loan.csfIn = safeNumber(loan.csfIn) + safeNumber(collection.csfIn);
+        loan.csfCollection = safeNumber(loan.csfCollection) + delta('csfCollection');
+        loan.csfWithdrawal = safeNumber(loan.csfWithdrawal) + delta('csfWithdrawal');
+        loan.csfReturnAmt = safeNumber(loan.csfReturnAmt) + delta('csfReturnAmt');
+        loan.csfIn = safeNumber(loan.csfIn) + delta('csfIn');
 
         if (collection.hasOwnProperty('mcbuInterest')) {
             loan.mcbuInterest = loan.mcbuInterest ? loan.mcbuInterest + collection.mcbuInterest : collection.mcbuInterest !== '-' ? collection.mcbuInterest : 0;
         }
         
         if (collection.remarks && collection.remarks.value === "past due") {
-            loan.noPastDue = loan.noPastDue ? loan.noPastDue + 1 : 1;
+            loan.noPastDue = prior ? safeNumber(loan.noPastDue) : (loan.noPastDue ? loan.noPastDue + 1 : 1);
         } else {
             loan.noPastDue = loan.noPastDue ? loan.noPastDue : 0;
         }
@@ -1282,7 +1310,11 @@ async function updateLoan(user_id, mutationQL, collection, currentDate) {
         delete loan.loanReleaseStr;
         delete loan.reverted;
         
-        if (collection.mispayment) {
+        if (prior) {
+            // re-sent row: it was already counted once
+            const mispayDelta = (collection.mispayment ? 1 : 0) - (prior.mispayment ? 1 : 0);
+            loan.mispayment = Math.max(0, safeNumber(loan.mispayment) + mispayDelta);
+        } else if (collection.mispayment) {
             loan.mispayment = loan.mispayment + 1;
         }
 

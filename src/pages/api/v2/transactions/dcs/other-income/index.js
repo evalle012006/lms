@@ -1,5 +1,7 @@
 //src/pages/api/v2/transactions/dcs/other-income/index.js
 import { apiHandler } from "@/services/api-handler";
+import { isDcsSupervisor, isDcsFinance } from "@/lib/dcs-access";
+import { isBranchInSupervisorScope } from "@/lib/dcs-scope-server";
 import { GraphProvider } from "@/lib/graph/graph.provider";
 
 import {
@@ -194,13 +196,23 @@ async function getOtherIncomeTransactions(req, res) {
 
         const roleRep = Number(currentUser.role?.rep);
 
-        const isAdmin = roleRep === 1;
+        // Finance: read-only view of every branch (this GET handler is read-only)
+        const isAdmin = roleRep === 1 || isDcsFinance(currentUser);
         const isBranchManager = roleRep === 3;
+        const isSupervisor = !isAdmin && isDcsSupervisor(currentUser);
 
-        if (!isAdmin && !isBranchManager) {
+        if (!isAdmin && !isBranchManager && !isSupervisor) {
             return res.status(403).json({
                 error: true,
                 message: "You do not have permission to access these transactions.",
+            });
+        }
+
+        // AM / RM / OD may view (read-only) branches within their own area / region / division
+        if (isSupervisor && !(await isBranchInSupervisorScope(currentUser._id, branch_id))) {
+            return res.status(403).json({
+                error: true,
+                message: "You can only access branches within your assigned area, region or division.",
             });
         }
 

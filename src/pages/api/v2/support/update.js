@@ -5,6 +5,7 @@
 import { apiHandler } from '@/services/api-handler';
 import { MIN_REASON_LENGTH } from '@/lib/support-edit-config';
 import { requireSupportUser, prepareEdit, applyEdit, fail } from '@/lib/support-edit-service';
+import { ownLockMessage, groupIdForRecord } from '@/lib/support-lock';
 
 export default apiHandler({ post: update });
 
@@ -20,13 +21,16 @@ async function update(req, res) {
     const prepared = await prepareEdit({ entity, id, proposed: changes, expected });
     if (prepared.error) return fail(res, prepared.error, prepared.stale ? { stale: true } : {});
 
+    const lockMsg = await ownLockMessage(await groupIdForRecord(entity, prepared.before), user._id);
+    if (lockMsg) return fail(res, lockMsg, { needsLock: true });
+
     const { errors, warnings } = prepared.validation;
     if (errors.length) return fail(res, 'Fix the errors before saving.', { errors, warnings });
     if (warnings.length && acknowledgeWarnings !== true) return fail(res, 'Review and acknowledge the warnings to continue.', { errors, warnings, needsAcknowledgement: true });
 
     const { editId, record } = await applyEdit({
         req, user, entity, id, prepared, reason, ticketRef: ticketRef?.trim() || null,
-        acknowledgedWarnings: warnings.length > 0,
+        acknowledgedWarnings: warnings.length > 0, fix: req.body?.fix,
     });
     return res.status(200).json({ success: true, editId, record, changes: prepared.changes });
 }

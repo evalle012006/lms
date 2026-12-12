@@ -97,6 +97,7 @@ async function getDashboardStatus(req, res) {
     const totalBranches = branchIds.length;
 
     // ── Bank Balance ────────────────────────────────────────
+    const bankBalanceP = (async () => {
     let bankBalance = 0;
 
     if (branchIds.length > 0) {
@@ -160,8 +161,11 @@ async function getDashboardStatus(req, res) {
                 Number(entry.withdrawal ?? 0);
         }
     }
+    return bankBalance;
+    })();
 
     // ── Total Cash on Hand ──────────────────────────────────
+    const cashOnHandP = (async () => {
     let cashOnHand = 0;
 
     if (branchIds.length > 0) {
@@ -212,8 +216,11 @@ async function getDashboardStatus(req, res) {
             latestBranchBalances.values()
         ).reduce((total, balance) => total + balance, 0);
     }
+    return cashOnHand;
+    })();
 
     // ── Total Prospect Clients ───────────────────────────────
+    const totalProspectClientsP = (async () => {
     let totalProspectClients = 0;
 
     if (branchIds.length > 0) {
@@ -241,8 +248,11 @@ async function getDashboardStatus(req, res) {
         totalProspectClients =
             result.data?.prospectClients?.aggregate?.count ?? 0;
     }
+    return totalProspectClients;
+    })();
 
     // ── Closed branches count for the given date ─────────────────
+    const closedInfoP = (async () => {
     let closedBranches = 0;
     // ADDED
     let staleBranches = [];
@@ -261,6 +271,8 @@ async function getDashboardStatus(req, res) {
         closedBranches = closedList.length;
         staleBranches = closedList.filter((b) => b.documentsStale);
     }
+    return { closedBranches, staleBranches };
+    })();
 
     // ── Active users in scope ────────────────────────────────────
     const userAnd = [{ status: { _neq: 'inactive' } }];
@@ -278,7 +290,7 @@ async function getDashboardStatus(req, res) {
                 }
             });
 
-    const activeUsers = await graph
+    const activeUsersP = graph
         .query(
             aggregateQl(
                 ACTIVE_USER_TYPE,
@@ -289,6 +301,12 @@ async function getDashboardStatus(req, res) {
         .then(
             (res) => res.data?.users?.aggregate?.count ?? 0
         );
+
+    // The five lookups above are independent, so run them together instead of one after another.
+    const [bankBalance, cashOnHand, totalProspectClients, closedInfo, activeUsers] = await Promise.all([
+        bankBalanceP, cashOnHandP, totalProspectClientsP, closedInfoP, activeUsersP,
+    ]);
+    const { closedBranches, staleBranches } = closedInfo;
 
     res.status(200)
         .setHeader('Content-Type', 'application/json')

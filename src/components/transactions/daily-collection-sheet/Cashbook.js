@@ -1,16 +1,20 @@
-import React, { useEffect, useState } from "react";
-import { fetchWrapper } from "@/lib/fetch-wrapper";
-import { getApiBaseUrl } from "@/lib/constants";
-import useCashbook from "@/hooks/useCashbook";
-
-/* =========================================================
-   CASHBOOK
-   Connected to Daily Collection Summary data
-   No Hasura
-========================================================= */
+import React from "react";
+import {
+  calculateCashbookReceipts,
+  calculateCashbookPayments,
+  calculateClosingBalance,
+} from "@/lib/dcs-calculations";
 
 const money = (value) => {
-  const number = Number(value || 0);
+  if (
+    value === null ||
+    value === undefined ||
+    !Number.isFinite(Number(value))
+  ) {
+    return "Unavailable";
+  }
+
+  const number = Number(value);
 
   return number.toLocaleString("en-PH", {
     minimumFractionDigits: 2,
@@ -18,190 +22,29 @@ const money = (value) => {
   });
 };
 
-// =========================================================
-// CASHBOOK COMPONENT
-  // =========================================================
-
-  const Cashbook = ({
-    branchId,
-    selectedDate,
-    cashbookData = {},
-    loading = false,
-    otherIncomeRefreshKey = 0,
-    onBeginningBalanceCalculated,
+const Cashbook = ({
+  branchId,
+  selectedDate,
+  cashbookData = {},
+  loading = false,
+  otherIncomeRefreshKey = 0,
+  onBeginningBalanceCalculated,
+  rows = [],
 }) => {
-  const [transactions, setTransactions] = useState([]);
-  const [otherIncomeTransactions, setOtherIncomeTransactions] = useState([]);
-  const [otherReceiptsTransactions, setOtherReceiptsTransactions] = useState([]);
+  const selected = selectedDate
+    ? new Date(`${selectedDate}T00:00:00`)
+    : new Date();
 
-  // =========================================================
-  // LOAD DCS TRANSACTIONS FOR CASHBOOK
-  // =========================================================
+  const year = selected.getFullYear();
 
-  useEffect(() => {
-    if (!branchId) {
-      setTransactions([]);
-      return;
-    }
+  const month = selected
+    .toLocaleDateString("en-US", {
+      month: "long",
+    })
+    .toUpperCase();
 
-    let cancelled = false;
-
-    const loadTransactions = async () => {
-      try {
-        const response = await fetchWrapper.get(
-          `${getApiBaseUrl()}transactions/dcs?branch_id=${encodeURIComponent(
-            branchId
-          )}`
-        );
-
-        if (cancelled) return;
-
-        const data =
-          response?.transactions ||
-          response?.data ||
-          response?.response ||
-          [];
-
-        setTransactions(
-          Array.isArray(data) ? data : []
-        );
-      } catch (error) {
-        console.error(
-          "Failed to load Cashbook transactions:",
-          error
-        );
-
-        if (!cancelled) {
-          setTransactions([]);
-        }
-      }
-    };
-
-    loadTransactions();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [branchId]);
-
-  // =========================================================
-  // LOAD OTHER INCOME TRANSACTIONS FOR CASHBOOK
-  // =========================================================
-
-  useEffect(() => {
-      if (!branchId || !selectedDate) {
-          setOtherIncomeTransactions([]);
-          return;
-      }
-
-      let cancelled = false;
-
-      const loadOtherIncomeTransactions = async () => {
-          try {
-              const selectedMonth = selectedDate.slice(0, 7);
-
-              const response = await fetchWrapper.get(
-                  `${getApiBaseUrl()}transactions/dcs/other-income?branch_id=${encodeURIComponent(
-                      branchId
-                  )}&month=${encodeURIComponent(selectedMonth)}`
-              );
-
-              if (cancelled) return;
-
-              setOtherIncomeTransactions(
-                  Array.isArray(response?.transactions)
-                      ? response.transactions
-                      : []
-              );
-          } catch (error) {
-              console.error(
-                  "Failed to load Cashbook Other Income:",
-                  error
-              );
-
-              if (!cancelled) {
-                  setOtherIncomeTransactions([]);
-              }
-          }
-      };
-
-      loadOtherIncomeTransactions();
-
-      return () => {
-          cancelled = true;
-      };
-  }, [branchId, selectedDate, otherIncomeRefreshKey]);
-
-  useEffect(() => {
-      if (!branchId || !selectedDate) {
-          setOtherReceiptsTransactions([]);
-          return;
-      }
-
-      let cancelled = false;
-
-      const loadOtherReceipts = async () => {
-          try {
-              const selectedMonth = selectedDate.slice(0, 7);
-
-              const params = new URLSearchParams({
-                  branch_id: String(branchId),
-                  month: selectedMonth,
-              });
-
-              const response = await fetchWrapper.get(
-                  `${getApiBaseUrl()}transactions/dcs/other-receipts?${params.toString()}`
-              );
-
-              if (cancelled) return;
-
-              setOtherReceiptsTransactions(
-                  Array.isArray(response?.transactions)
-                      ? response.transactions
-                      : []
-              );
-
-          } catch (error) {
-              console.error(
-                  "Failed to load Cashbook Other Receipts:",
-                  error
-              );
-
-              if (!cancelled) {
-                  setOtherReceiptsTransactions([]);
-              }
-          }
-      };
-
-      loadOtherReceipts();
-
-      return () => {
-          cancelled = true;
-      };
-
-  }, [branchId, selectedDate, otherIncomeRefreshKey]);
-
-  /* =======================================================
-     TEMPORARY UI DATA
-     Later this will come from API / Hasura.
-  ======================================================= */
-
-  const {
-    rows,
-    calculateTotalReceipts,
-    calculateTotalPayments,
-    selectedDayBeginningBalance,
-    month,
-    year,
-  } = useCashbook({
-    selectedDate,
-    cashbookData,
-    loading,
-    onBeginningBalanceCalculated,
-    transactions,
-    otherIncomeTransactions,
-    otherReceiptsTransactions,
-  });
+  const calculateTotalReceipts = (row) => calculateCashbookReceipts(row);
+  const calculateTotalPayments = (row) => calculateCashbookPayments(row);
   const isWeekEnd = (row, index) => {
     const nextRow = rows[index + 1];
 
@@ -217,38 +60,50 @@ const money = (value) => {
   };
 
   const sumField = (sourceRows, field) =>
-    sourceRows.reduce(
-      (total, row) => total + Number(row[field] || 0),
-      0
-    );
+    sourceRows.reduce((total, row) => total + Number(row[field] || 0), 0);
 
   const renderTotalRow = (sourceRows, label, className = "") => {
     const firstRow = sourceRows[0];
     const lastRow = sourceRows[sourceRows.length - 1];
 
-    const beginningBalance = Number(
-        firstRow?.beginningBalance || 0
+    const hasUnavailableBalance = sourceRows.some(
+      (row) =>
+        row.beginningBalanceError ||
+        row.beginningBalance === null ||
+        row.beginningBalance === undefined ||
+        !Number.isFinite(Number(row.beginningBalance))
     );
 
-    const operatingReceipts = sourceRows.reduce(
-        (sum, row) =>
+    const beginningBalance = hasUnavailableBalance
+      ? null
+      : Number(firstRow?.beginningBalance || 0);
+
+    const operatingReceipts = hasUnavailableBalance
+      ? null
+      : sourceRows.reduce(
+          (sum, row) =>
             sum +
             calculateTotalReceipts(row) -
             Number(row.beginningBalance || 0),
-        0
-    );
+          0
+        );
 
-    const totalReceipts =
-        beginningBalance + operatingReceipts;
+    const totalReceipts = hasUnavailableBalance
+      ? null
+      : beginningBalance + operatingReceipts;
 
     const totalPayments = sourceRows.reduce(
-        (sum, row) => sum + calculateTotalPayments(row),
-        0
+      (sum, row) => sum + calculateTotalPayments(row),
+      0
     );
 
-    const closingBalance = lastRow
-        ? calculateTotalReceipts(lastRow) -
-          calculateTotalPayments(lastRow)
+    const closingBalance = hasUnavailableBalance
+      ? null
+      : lastRow
+        ? calculateClosingBalance({
+            totalReceipts: calculateTotalReceipts(lastRow),
+            totalPayments: calculateTotalPayments(lastRow),
+          })
         : 0;
 
     return (
@@ -282,12 +137,10 @@ const money = (value) => {
 
         <td>{money(sumField(sourceRows, "receiptFundTransfer"))}</td>
         <td>{money(sumField(sourceRows, "otherIncome"))}</td>
-        <td>{money(sumField(sourceRows, "otherReceipts"))}</td>
+        <td>{money(sumField(sourceRows, "otherReceipts") + sumField(sourceRows, "mcbuInterest"))}</td>
         <td>{money(sumField(sourceRows, "bankWithdrawal"))}</td>
 
-        <td className="cb-important">
-          {money(totalReceipts)}
-        </td>
+        <td className="cb-important">{money(totalReceipts)}</td>
 
         <td className="cb-expense"></td>
 
@@ -318,13 +171,9 @@ const money = (value) => {
         <td>{money(sumField(sourceRows, "paymentFundTransfer"))}</td>
         <td>{money(sumField(sourceRows, "bankDeposit"))}</td>
 
-        <td className="cb-important">
-          {money(totalPayments)}
-        </td>
+        <td className="cb-important">{money(totalPayments)}</td>
 
-        <td className="cb-closing">
-          {money(closingBalance)}
-        </td>
+        <td className="cb-closing">{money(closingBalance)}</td>
       </tr>
     );
   };
@@ -587,13 +436,9 @@ const money = (value) => {
       =================================================== */}
 
       <div className="cashbook-header">
-        <h2 className="cashbook-company">
-          AmberCash PH Micro Lending Corp
-        </h2>
+        <h2 className="cashbook-company">AmberCash PH Micro Lending Corp</h2>
 
-        <div className="cashbook-title">
-          CASHBOOK
-        </div>
+        <div className="cashbook-title">CASHBOOK</div>
 
         <div className="cashbook-period">
           <div>
@@ -613,21 +458,14 @@ const money = (value) => {
       <div className="cashbook-scroll">
         <table className="cashbook-table">
           <thead>
-
             {/* MAIN GROUPS */}
 
             <tr className="cb-main-group">
-              <th
-                className="cb-receipts-title"
-                colSpan={26}
-              >
+              <th className="cb-receipts-title" colSpan={26}>
                 RECEIPTS / DEBIT
               </th>
 
-              <th
-                className="cb-payments-title"
-                colSpan={22}
-              >
+              <th className="cb-payments-title" colSpan={22}>
                 PAYMENTS / CREDIT
               </th>
             </tr>
@@ -635,18 +473,13 @@ const money = (value) => {
             {/* COLUMN HEADERS */}
 
             <tr>
-              <th className="cb-weekday">
-                Day
-              </th>
+              <th className="cb-weekday">Day</th>
 
-              <th className="cb-date">
-                Date
-              </th>
+              <th className="cb-date">Date</th>
 
               <th className="cb-description">
                 Description of Others Receipts
-                <br />
-                & Other Income
+                <br />& Other Income
               </th>
 
               <th className="cb-beginning">
@@ -674,15 +507,15 @@ const money = (value) => {
               </th>
 
               <th className="cb-collection">
-                  Weekly Collection
-                  <br />
-                  (24 Weeks)
+                Weekly Collection
+                <br />
+                (24 Weeks)
               </th>
 
               <th className="cb-collection">
-                  Weekly Collection
-                  <br />
-                  (12 Weeks)
+                Weekly Collection
+                <br />
+                (12 Weeks)
               </th>
 
               <th className="cb-cbu">
@@ -791,8 +624,7 @@ const money = (value) => {
 
               <th className="cb-expense">
                 Management Expenses
-                <br />
-                & Other Payments
+                <br />& Other Payments
               </th>
 
               <th className="cb-collection">
@@ -925,14 +757,14 @@ const money = (value) => {
 
           <tbody>
             {rows.map((row, index) => {
-              const totalReceipts =
-                calculateTotalReceipts(row);
+              const totalReceipts = calculateTotalReceipts(row);
 
-              const totalPayments =
-                calculateTotalPayments(row);
+              const totalPayments = calculateTotalPayments(row);
 
-              const closingBalance =
-                totalReceipts - totalPayments;
+              const closingBalance = calculateClosingBalance({
+                totalReceipts,
+                totalPayments,
+              });
 
               const weekEnd = isWeekEnd(row, index);
 
@@ -940,12 +772,10 @@ const money = (value) => {
                 <React.Fragment key={row.day}>
                   <tr>
                     <td className="cb-weekday-cell">
-                        {row.dayName.slice(0, 3)}
-                      </td>
+                      {row.dayName.slice(0, 3)}
+                    </td>
 
-                      <td className="cb-date cb-day-cell">
-                        {row.day}
-                      </td>
+                    <td className="cb-date cb-day-cell">{row.day}</td>
 
                     <td
                       className="cb-description-cell"
@@ -955,16 +785,27 @@ const money = (value) => {
                     </td>
 
                     <td
-                        className="cb-beginning"
-                        title={
-                            cashbookData[row.dateKey]?.beginningBalanceSource === 'manual'
-                                ? 'Manual Beginning Balance'
-                                : cashbookData[row.dateKey]?.beginningBalanceSource === 'carried_forward'
-                                    ? 'Automatic Carry-Forward'
-                                    : 'Historical Beginning Balance'
-                        }
+                      className="cb-beginning"
+                      title={
+                        cashbookData[row.dateKey]?.beginningBalanceSource ===
+                        "manual"
+                          ? "Manual Beginning Balance"
+                          : cashbookData[row.dateKey]
+                              ?.beginningBalanceSource === "carried_forward"
+                          ? "Automatic Carry-Forward"
+                          : "Historical Beginning Balance"
+                      }
                     >
-                        {money(row.beginningBalance)}
+                      {row.beginningBalanceError ? (
+                        <span
+                          className="text-red-600 font-semibold"
+                          title={row.beginningBalanceError}
+                        >
+                          Unavailable
+                        </span>
+                      ) : (
+                        money(row.beginningBalance)
+                      )}
                     </td>
 
                     <td className="cb-collection">
@@ -984,76 +825,48 @@ const money = (value) => {
                     </td>
 
                     <td className="cb-collection">
-                        {money(row.weekly12Collection)}
+                      {money(row.weekly12Collection)}
                     </td>
 
-                    <td className="cb-cbu">
-                      {money(row.staffCbuCollection)}
-                    </td>
+                    <td className="cb-cbu">{money(row.staffCbuCollection)}</td>
 
-                    <td className="cb-cbu">
-                      {money(row.cashbondCollection)}
-                    </td>
+                    <td className="cb-cbu">{money(row.cashbondCollection)}</td>
 
                     <td className="cb-cbu">
                       {money(row.salaryAdvanceCollection)}
                     </td>
 
-                    <td className="cb-special">
-                      {money(row.membershipFee)}
-                    </td>
+                    <td className="cb-special">{money(row.membershipFee)}</td>
 
-                    <td className="cb-special">
-                      {money(row.lrfCollection)}
-                    </td>
+                    <td className="cb-special">{money(row.lrfCollection)}</td>
 
-                    <td className="cb-special">
-                      {money(row.cbhbCollection)}
-                    </td>
+                    <td className="cb-special">{money(row.cbhbCollection)}</td>
 
-                    <td className="cb-special">
-                      {money(row.cbhbAdditional)}
-                    </td>
+                    <td className="cb-special">{money(row.cbhbAdditional)}</td>
 
-                    <td className="cb-special">
-                      {money(row.cbhbOther)}
-                    </td>
+                    <td className="cb-special">{money(row.cbhbOther)}</td>
 
                     <td className="cb-special">
                       {money(row.otherIncomePicture)}
                     </td>
 
-                    <td className="cb-special">
-                      {money(row.withholdingTax)}
-                    </td>
+                    <td className="cb-special">{money(row.withholdingTax)}</td>
 
-                    <td className="cb-cbu">
-                      {money(row.mcbuUnclaimReturn)}
-                    </td>
+                    <td className="cb-cbu">{money(row.mcbuUnclaimReturn)}</td>
 
-                    <td className="cb-cbu">
-                      {money(row.csfIn)}
-                    </td>
+                    <td className="cb-cbu">{money(row.csfIn)}</td>
 
                     <td className="cb-special">
                       {money(row.receiptFundTransfer)}
                     </td>
 
-                    <td className="cb-special">
-                      {money(row.otherIncome)}
-                    </td>
+                    <td className="cb-special">{money(row.otherIncome)}</td>
 
-                    <td className="cb-special">
-                      {money(row.otherReceipts)}
-                    </td>
+                    <td className="cb-special">{money(Number(row.otherReceipts || 0) + Number(row.mcbuInterest || 0))}</td>
 
-                    <td className="cb-bank">
-                      {money(row.bankWithdrawal)}
-                    </td>
+                    <td className="cb-bank">{money(row.bankWithdrawal)}</td>
 
-                    <td className="cb-important">
-                      {money(totalReceipts)}
-                    </td>
+                    <td className="cb-important">{money(totalReceipts)}</td>
 
                     {/* PAYMENTS */}
 
@@ -1088,9 +901,7 @@ const money = (value) => {
                       {money(row.csfWithdrawal)}
                     </td>
 
-                    <td className="cb-collection">
-                      {row.mcbuReturnPersons}
-                    </td>
+                    <td className="cb-collection">{row.mcbuReturnPersons}</td>
 
                     <td className="cb-collection">
                       {money(row.mcbuReturnAmount)}
@@ -1100,13 +911,9 @@ const money = (value) => {
                       {money(row.csfReturnAmount)}
                     </td>
 
-                    <td className="cb-cbu">
-                      {money(row.staffCbuWithdrawal)}
-                    </td>
+                    <td className="cb-cbu">{money(row.staffCbuWithdrawal)}</td>
 
-                    <td className="cb-cbu">
-                      {money(row.cashbondRefund)}
-                    </td>
+                    <td className="cb-cbu">{money(row.cashbondRefund)}</td>
 
                     <td className="cb-cbu">
                       {money(row.salaryAdvanceRelease)}
@@ -1120,33 +927,21 @@ const money = (value) => {
                       {money(row.cbhbDisbursement)}
                     </td>
 
-                    <td className="cb-cbu">
-                      {money(row.unclaimReturnOut)}
-                    </td>
+                    <td className="cb-cbu">{money(row.unclaimReturnOut)}</td>
 
-                    <td className="cb-payment">
-                      {money(row.rebatesLoan)}
-                    </td>
+                    <td className="cb-payment">{money(row.rebatesLoan)}</td>
 
-                    <td className="cb-payment">
-                      {money(row.otherPayment)}
-                    </td>
+                    <td className="cb-payment">{money(row.otherPayment)}</td>
 
                     <td className="cb-payment">
                       {money(row.paymentFundTransfer)}
                     </td>
 
-                    <td className="cb-bank">
-                      {money(row.bankDeposit)}
-                    </td>
+                    <td className="cb-bank">{money(row.bankDeposit)}</td>
 
-                    <td className="cb-important">
-                      {money(totalPayments)}
-                    </td>
+                    <td className="cb-important">{money(totalPayments)}</td>
 
-                    <td className="cb-closing">
-                      {money(closingBalance)}
-                    </td>
+                    <td className="cb-closing">{money(closingBalance)}</td>
                   </tr>
 
                   {weekEnd &&
@@ -1171,11 +966,7 @@ const money = (value) => {
               );
             })}
 
-            {renderTotalRow(
-              rows,
-              "Monthly Total",
-              "cb-monthly-total"
-            )}
+            {renderTotalRow(rows, "Monthly Total", "cb-monthly-total")}
           </tbody>
         </table>
       </div>

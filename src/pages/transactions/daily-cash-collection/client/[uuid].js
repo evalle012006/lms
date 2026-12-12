@@ -10,7 +10,9 @@ import { setCashCollectionGroup } from '@/redux/actions/cashCollectionActions';
 import { setGroup, setGroupList } from '@/redux/actions/groupActions';
 import DetailsHeader from '@/components/groups/DetailsHeader';
 import moment from 'moment';
+import { applyDelinquentRemark } from '@/lib/remark-rules';
 import { findHardRuleViolations, hardRuleMessages, maturedPdOffsetBalance, maturedPdOffsetMcbu, isMaturedPdOffsetRow, maturedPdNetPosition } from '@/lib/collection-rules';
+import { mergeReloanRows } from '@/lib/reloan-rows';
 import { containsAnyLetters, formatPricePhp, hasValidGroupLeader, isValidCoMaker, normalizeCoMaker, displayCoMaker, safeNumber, UppercaseFirstLetter, isCoMakerSlotValid } from '@/lib/utils';
 import { ArrowPathIcon, ClockIcon, CurrencyDollarIcon, ExclamationTriangleIcon, ReceiptPercentIcon } from '@heroicons/react/24/outline';
 import { Info } from 'lucide-react';
@@ -63,6 +65,20 @@ const rowEditSig = (cc) => JSON.stringify([
     typeof cc.remarks === 'string' ? cc.remarks : cc.remarks?.value ?? '', cc.closeRemarks ?? '',
     !!cc.mcbuWithdrawFlag, !!cc.offsetTransFlag, !!cc.mcbuInterestFlag,
 ]);
+
+// True when the only edit since the row was loaded is the MCBU interest (a submitted row must not be re-sent for that).
+const onlyInterestChanged = (cc) => {
+    try {
+        const base = JSON.parse(cc._submittedSig || 'null');
+        const cur = JSON.parse(rowEditSig(cc));
+        if (!base) return false;
+        base[5] = cur[5];
+        base[base.length - 1] = cur[cur.length - 1];
+        return JSON.stringify(base) === JSON.stringify(cur);
+    } catch (e) {
+        return false;
+    }
+};
 
 const CashCollectionDetailsPage = () => {
     const isV2TransactionApiEnabled = process.env.NEXT_PUBLIC_TRANSACTION_API_VERSION === 'v2';
@@ -1032,6 +1048,10 @@ const CashCollectionDetailsPage = () => {
                                 collection._dirty = !!current.draft;
                                 // already submitted (draft === false), not a pre-save/QR row: only re-sent if edited
                                 collection._persistedRow = current.draft === false && !current.origin && !collection.qrSourced;
+                                // submitted today (QR-sourced rows included): only the MCBU interest may be saved on it later, see interestOnlyRows
+                                collection._submittedRow = current.draft === false && !current.origin;
+                                // a cashCollections row exists today and is submitted (not a draft / pre-save placeholder): MCBU interest may be calculated
+                                collection._hasSubmittedCc = current.draft === false;
                                 // loans.reverted is only a pending revert until today's collection is resubmitted (non-draft)
                                 // only a SUBMITTED row (draft === false) ends the pending revert; a reverted row comes back as a pre-save row with draft null
                                 if (current.draft === false) collection.reverted = false;
@@ -1174,6 +1194,7 @@ const CashCollectionDetailsPage = () => {
 
                 collection.selected = false;
                 if (collection._persistedRow) collection._baseSig = rowEditSig(collection);
+                if (collection._submittedRow) collection._submittedSig = rowEditSig(collection);
                 cashCollection.push(collection);   
             });
 
@@ -1302,11 +1323,13 @@ const CashCollectionDetailsPage = () => {
 
                         if (currentLoan?.current?.length > 0 && currentLoan.current[0] !== null) {
                             cashCollection[index]._id = currentLoan.current[0]._id;
+                            cashCollection[index]._hasSubmittedCc = cashCollection[index].status === 'tomorrow';   // release row with a cash collection today
                             cashCollection[index].prevData = currentLoan.current[0].prevData;
                             cashCollection[index].mcbuInterest = currentLoan.current[0].mcbuInterest;
                             cashCollection[index].mcbuInterestStr = currentLoan.current[0].mcbuInterest > 0 ? formatPricePhp(currentLoan.current[0].mcbuInterest) : '-';
                         } else if (loan?.current?.length > 0 && loan?.current[0] != null) {
                             cashCollection[index]._id = loan.current[0]._id;
+                            cashCollection[index]._hasSubmittedCc = cashCollection[index].status === 'tomorrow';   // release row with a cash collection today
                             cashCollection[index].prevData = loan.current[0].prevData;
                             cashCollection[index].mcbuCol = loan.current[0].mcbuCol;
                             cashCollection[index].mcbuColStr = loan.current[0].mcbuCol > 0 ? formatPricePhp(loan.current[0].mcbuCol) : '-';
@@ -1390,11 +1413,13 @@ const CashCollectionDetailsPage = () => {
                         };
                         if (currentLoan?.current?.length > 0 && currentLoan.current[0] !== null) {
                             cashCollection[index]._id = currentLoan.current[0]._id;
+                            cashCollection[index]._hasSubmittedCc = cashCollection[index].status === 'tomorrow';   // release row with a cash collection today
                             cashCollection[index].prevData = currentLoan.current[0].prevData;
                             cashCollection[index].mcbuInterest = currentLoan.current[0].mcbuInterest;
                             cashCollection[index].mcbuInterestStr = currentLoan.current[0].mcbuInterest > 0 ? formatPricePhp(currentLoan.current[0].mcbuInterest) : '-';
                         } else if (loan?.current?.length > 0 && loan?.current[0] != null) {
                             cashCollection[index]._id = loan.current[0]._id;
+                            cashCollection[index]._hasSubmittedCc = cashCollection[index].status === 'tomorrow';   // release row with a cash collection today
                             cashCollection[index].prevData = loan.current[0].prevData;
                             cashCollection[index].mcbuCol = loan.current[0].mcbuCol;
                             cashCollection[index].mcbuColStr = loan.current[0].mcbuCol > 0 ? formatPricePhp(loan.current[0].mcbuCol) : '-';
@@ -1494,9 +1519,11 @@ const CashCollectionDetailsPage = () => {
                         };
                         if (currentLoan?.current?.length > 0 && currentLoan.current[0] !== null) {
                             cashCollection[index]._id = currentLoan.current[0]._id;
+                            cashCollection[index]._hasSubmittedCc = cashCollection[index].status === 'tomorrow';   // release row with a cash collection today
                             cashCollection[index].prevData = currentLoan.current[0].prevData;
                         } else if (loan?.current?.length > 0 && loan?.current[0] != null) {
                             cashCollection[index]._id = loan.current[0]._id;
+                            cashCollection[index]._hasSubmittedCc = cashCollection[index].status === 'tomorrow';   // release row with a cash collection today
                             cashCollection[index].prevData = loan.current[0].prevData;
                         }
                     }
@@ -1576,6 +1603,8 @@ const CashCollectionDetailsPage = () => {
                         if (current) {
                             pendingTomorrow.loanId = loan._id;
                             pendingTomorrow._id = current?._id ? current?._id : loan._id;
+                            // release (tomorrow/reloaner) rows never carry `draft`; derive it from today's cc so the interest option can tell submitted from not-yet-submitted
+                            pendingTomorrow._hasSubmittedCc = pendingTomorrow.status === 'tomorrow';   // a release row that already has today's cash collection (a pre-save row is the release row itself, its draft stays null)
                         }
 
                         if (prevLoan) {
@@ -1596,6 +1625,8 @@ const CashCollectionDetailsPage = () => {
                 }
             });
 
+            // reloaner with the new loan already listed: one row (the new loan), previous closed loan row dropped
+            cashCollection = mergeReloanRows(cashCollection);
             const hasGroupLeader = hasValidGroupLeader(cashCollection);
             setHasGroupLeader(hasGroupLeader);
             // totals
@@ -1964,9 +1995,33 @@ const CashCollectionDetailsPage = () => {
                 setLoading(false);
             } else {
                 let prevDraftDate =  null;
+                // Rows already submitted today (persistedClosed, e.g. Reloaner) that only got MCBU interest afterwards.
+                // saveV2 would re-apply every accumulator on them (double count), so the interest is saved on its own.
+                // Full-payment rows are always draft = false, so this also runs on Save Draft.
+                const interestOnlyRows = data.filter(cc => cc._dirty && cc.mcbuInterestFlag && !cc.hasMcbuInterest && safeNumber(cc.mcbuInterest) > 0 && (cc.persistedClosed || (cc._submittedRow && onlyInterestChanged(cc)) || (cc._hasSubmittedCc && cc.status === 'tomorrow')));   // a submitted release (tomorrow) row only ever gets its interest afterwards: saveV2 skips the loan for it
+                let interestSaved = false;
+                if (interestOnlyRows.length > 0) {
+                    try {
+                        const interestResponse = await fetchWrapper.post(getApiBaseUrl() + 'transactions/cash-collections/save-mcbu-interest', {
+                            currentDate,
+                            rows: interestOnlyRows.map(cc => ({ cashCollectionId: cc._id, mcbuInterest: cc.mcbuInterest }))
+                        });
+                        if (!interestResponse?.success) {
+                            const failedRow = interestOnlyRows.find(cc => cc._id === interestResponse?.cashCollectionId);
+                            toast.error(`${failedRow?.fullName ? failedRow.fullName + ': ' : ''}${interestResponse?.message || 'MCBU interest could not be saved.'} Nothing was saved.`);
+                            setLoading(false);
+                            return;
+                        }
+                        interestSaved = true;
+                    } catch (error) {
+                        toast.error(`MCBU interest could not be saved (${error?.message || 'network error'}). Nothing was saved, please try again.`);
+                        setLoading(false);
+                        return;
+                    }
+                }
                 // TEMP DEBUG: which rows are _dirty when Submit builds the payload (remove after diagnosing)
                 // console.log('[LOR submit] dirty rows:', JSON.stringify(data.filter(cc => !!cc._dirty).map(cc => ({ slot: cc.slotNo, name: cc.fullName, status: cc.status, persistedClosed: !!cc.persistedClosed, origin: cc.origin ?? null, draft: cc.draft, persistedRow: !!cc._persistedRow, edited: !!cc._baseSig && rowEditSig(cc) !== cc._baseSig }))));
-                let dataArr = data.filter(cc => cc.status !== 'open').filter(cc => !!cc._dirty && !cc.persistedClosed && !(cc._baseSig && rowEditSig(cc) === cc._baseSig)).map(cc => {
+                let dataArr = data.filter(cc => cc.status !== 'open').filter(cc => !!cc._dirty && !cc.persistedClosed && !interestOnlyRows.includes(cc) && !(cc._baseSig && rowEditSig(cc) === cc._baseSig)).map(cc => {
                     let temp = JSON.parse(JSON.stringify(cc));
                     temp.mcbuCol = temp.mcbuCol ? temp.mcbuCol : 0;
                     if (temp.reverted && !draft) {
@@ -1986,6 +2041,8 @@ const CashCollectionDetailsPage = () => {
                     delete temp.noOfPaymentStr;
                     delete temp._persistedRow;
                     delete temp._baseSig;
+                    delete temp._submittedRow; delete temp._hasSubmittedCc;
+                    delete temp._submittedSig;
                     if (!draft) {
                         delete temp.error;
                         delete temp.dcmc;
@@ -2264,8 +2321,14 @@ const CashCollectionDetailsPage = () => {
                     }
             
                 } else {
-                    toast.error('No active data to be saved.');
-                    setLoading(false);
+                    if (interestSaved) {
+                        setLoading(false);
+                        saveProgress.setSuccess('MCBU interest saved. Reloading page, please wait.');
+                        setTimeout(() => window.location.reload(), 2000);
+                    } else {
+                        toast.error('No active data to be saved.');
+                        setLoading(false);
+                    }
                 }
             }
         }
@@ -2916,108 +2979,11 @@ const CashCollectionDetailsPage = () => {
                                 temp.csfCollectionStr = '-';
                                 temp = removeCsfIn(temp);
                             } else if (remarks.value?.startsWith('delinquent') || remarks.value?.startsWith('excused-')) {
-                                // add no of mispayments / maximum of payments per cycle // change to #of mispay
-                                temp.error = false;
-                                temp.mcbuError = false;
-        
-                                if (remarks.value?.startsWith('delinquent')) {
-                                    if (temp.mcbu >= temp.loanBalance) {
-                                        toast.error("Invalid remarks. MCBU is greater than the loan balance. Please contact admin for assistance.");
-                                        temp.error = true;
-                                    } else {
-                                        temp.delinquent = true;
-                                    }
-                                }
-        
-                                if (remarks.value?.startsWith('excused-')) {
-                                    temp.excused = true;
-                                }
-    
-                                if (remarks?.value === "delinquent-offset") {
-                                    if (temp.paymentCollection > 0 && temp.paymentCollection == temp.activeLoan) {
-                                        // temp.loanBalance -= temp.paymentCollection;
-                                        // temp.loanBalanceStr = formatPricePhp(temp.loanBalance);
-                                        // temp.noOfPayments += 1;
-                                        // temp.noOfPaymentStr = temp.noOfPayments + ' / ' + temp.loanTerms;
-                                        temp = removeCsfIn(temp);
-                                    } else {
-                                        temp.error = true;
-                                        toast.error("Invalid remarks. Delinquent for Offset must be equal to the target collection.");
-                                    }
-                                }
-    
-                                if (remarks.value === 'delinquent-mcbu') {
-                                    if (temp.mcbu >= temp.loanBalance) {
-                                        toast.error("Invalid remarks. MCBU is greater than the loan balance. Please contact admin for assistance.");
-                                        temp.error = true;
-                                    } else {
-                                        temp.dcmc = true;
-                                        if (temp.paymentCollection > 0) {
-                                            temp.loanBalance = temp.loanBalance + temp.paymentCollection;
-                                            temp.loanBalanceStr = formatPricePhp(temp.loanBalance);
-                                        }
-                                        temp.mispayment = true;
-                                        temp.mispaymentStr = 'Yes';
-                                        temp.activeLoan = 0;
-                                        temp.targetCollection = 0;
-                                        temp.targetCollectionStr = '-';
-                                        if (temp.mcbuCol > 0) {
-                                            temp.mcbu = temp.mcbu > 0 ? temp.mcbu - temp.mcbuCol : 0;
-                                            temp.mcbuStr = formatPricePhp(temp.mcbu);
-                                            temp.mcbuCol = 0;
-                                            temp.mcbuColStr = '-';
-                                            temp.noOfPayments = temp.noOfPayments - 1;
-                                            temp.noOfPaymentStr = temp.noOfPayments + ' / ' + temp.loanTerms;
-                                        }
-                                        temp.paymentCollection = 0;
-                                        temp.paymentCollectionStr = '-';
-                                        toast.warning("Please don't forget to add the collection in MCBU Collection field.");   
-                                        temp.allowMcbuCollection = true;
-                                        temp = removeCsfIn(temp);
-                                    }
-                                } else {
-                                    if (remarks.value == 'delinquent-offset') {
-                                        temp.mispayment = false;
-                                        temp.mispaymentStr = 'No';
-                                    } else {
-                                        {
-                                            // Delinquent and Excused both clear the Actual Collection (back to blank), restoring balance and payment count
-                                            if (remarks.value == 'delinquent' || remarks.value?.startsWith('excused-')) {
-                                                if (temp.paymentCollection > 0) {
-                                                    temp.loanBalance += temp.paymentCollection;
-                                                    temp.loanBalanceStr = formatPricePhp(temp.loanBalance);
-                                                    temp.noOfPayments = temp.prevData?.noOfPayments;
-                                                    temp.noOfPaymentStr = temp.noOfPayments + "/" + temp.loanTerms;
-                                                }
-                                                temp.paymentCollection = 0;
-                                                temp.paymentCollectionStr = '-';
-                                            }
-                                            temp.targetCollection = 0;
-                                            temp.activeLoan = 0;
-                                            temp.targetCollectionStr = '-';
-                                            temp.mispayment = true;
-                                            temp.mispaymentStr = 'Yes';
-                                        }
-                                    }
-            
-                                    if (!temp.error) {
-                                        if (temp.mcbuCol && temp.mcbuCol > 0) {
-                                            temp.mcbu = temp.mcbu - temp.mcbuCol;
-                                            temp.mcbuStr = temp.mcbu > 0 ? formatPricePhp(temp.mcbu) : '-';
-                                        }
-
-                                        if (safeNumber(temp.csfCollection) > 0) {
-                                            temp.csf = temp.csf - temp.csfCollection;
-                                            temp.csfStr = temp.csf > 0 ? formatPricePhp(temp.csf) : '-';
-                                        }
-        
-                                        temp.mcbuCol = 0;
-                                        temp.mcbuColStr = '-';
-                                        temp.csfCollection = 0;
-                                        temp.csfCollectionStr = '-';
-                                        temp = removeCsfIn(temp);
-                                    }
-                                }
+                                // Delinquent / Excused rules live in @/lib/remark-rules
+                                const delinquentResult = applyDelinquentRemark(temp, remarks.value, { isDaily: true, removeCsfIn });
+                                temp = delinquentResult.row;
+                                delinquentResult.errors.forEach((msg) => toast.error(msg));
+                                delinquentResult.warnings.forEach((msg) => toast.warning(msg));
                             } else if (remarks.value === "past due collection") {
                                 if (temp.pastDue > 0 && temp.paymentCollection > temp.activeLoan && !temp?.maturedPD && (parseFloat(temp.paymentCollection) > temp.activeLoan && parseFloat(temp.paymentCollection) % parseFloat(temp.activeLoan) === 0)) {
                                     const pastDueCol = temp.paymentCollection - temp.activeLoan;
@@ -3741,6 +3707,24 @@ const CashCollectionDetailsPage = () => {
     // }
 
     const handleMCBUInterest = async (selected, index) => {
+        // Offset returns the client's MCBU, so interest can't be added to an offset row.
+        if (String(selected.remarks?.value ?? selected.remarks ?? '').startsWith('offset')) {
+            toast.error('MCBU Interest cannot be calculated on an offset.');
+            return;
+        }
+
+        // A 'tomorrow' row with loanCycle 1 is a brand-new approved loan (not a reloan): it has no MCBU to earn interest on.
+        if (selected.status === 'tomorrow' && Number(selected.loanCycle) <= 1) {
+            toast.error('MCBU Interest cannot be calculated on a new approved loan.');
+            return;
+        }
+
+        // Interest is only added to a transaction that was already submitted today (draft === false).
+        if (!(selected._hasSubmittedCc || selected.draft === false)) {
+            toast.error('Submit this transaction first. MCBU Interest can only be calculated on a submitted transaction.');
+            return;
+        }
+
         // Validate minimum MCBU requirement
         if (parseFloat(selected.mcbu) < 500) {
             toast.error('Client has not reached the minimum of 500 MCBU to accumulate interest.');
