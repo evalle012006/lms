@@ -41,3 +41,25 @@ export const IdTag = ({ label, value }) => {
         </span>
     );
 };
+
+// A white card with soft shadow: the unit every support page is built from.
+export const Card = ({ title, step, children, className = '', tone = 'white' }) => {
+    const tones = { white: 'border-gray-200 bg-white', info: 'border-blue-200 bg-blue-50', warn: 'border-amber-300 bg-amber-50', ok: 'border-green-300 bg-green-50', bad: 'border-red-200 bg-red-50' };
+    return (
+        <section className={`rounded-xl border p-4 shadow-sm ${tones[tone] ?? tones.white} ${className}`}>
+            {title && (
+                <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-gray-900">
+                    {step != null && <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary-1 text-xs text-white">{step}</span>}
+                    {title}
+                </h2>
+            )}
+            {children}
+        </section>
+    );
+};
+
+// Short coloured message (success / problem / information) instead of loose red text.
+export const Notice = ({ tone = 'info', children, className = '' }) => {
+    const tones = { info: 'bg-blue-50 border-blue-200 text-blue-900', ok: 'bg-green-50 border-green-300 text-green-900', warn: 'bg-amber-50 border-amber-300 text-amber-900', bad: 'bg-red-50 border-red-200 text-red-800' };
+    return <div role={tone === 'bad' ? 'alert' : 'status'} className={`rounded-lg border px-3 py-2 text-sm ${tones[tone] ?? tones.info} ${className}`}>{children}</div>;
+};

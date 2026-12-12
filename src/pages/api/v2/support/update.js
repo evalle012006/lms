@@ -5,7 +5,7 @@
 import { apiHandler } from '@/services/api-handler';
 import { MIN_REASON_LENGTH } from '@/lib/support-edit-config';
 import { requireSupportUser, prepareEdit, applyEdit, fail } from '@/lib/support-edit-service';
-import { ownLockMessage, groupIdForRecord } from '@/lib/support-lock';
+import { ensureEditLock, groupIdsForRecord } from '@/lib/support-lock';
 
 export default apiHandler({ post: update });
 
@@ -21,8 +21,9 @@ async function update(req, res) {
     const prepared = await prepareEdit({ entity, id, proposed: changes, expected });
     if (prepared.error) return fail(res, prepared.error, prepared.stale ? { stale: true } : {});
 
-    const lockMsg = await ownLockMessage(await groupIdForRecord(entity, prepared.before), user._id);
-    if (lockMsg) return fail(res, lockMsg, { needsLock: true });
+    // any group the record belongs to is locked for the save (or must already be locked by this user when autoLock is false)
+    const lock = await ensureEditLock({ groupIds: await groupIdsForRecord(entity, prepared.before), user, res, reason: `Edit ${entity}`, autoLock: req.body?.autoLock === true });
+    if (lock.message) return fail(res, lock.message, lock.needsLock ? { needsLock: true } : {});
 
     const { errors, warnings } = prepared.validation;
     if (errors.length) return fail(res, 'Fix the errors before saving.', { errors, warnings });
