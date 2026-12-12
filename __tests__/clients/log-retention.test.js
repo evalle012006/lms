@@ -30,7 +30,9 @@ beforeEach(() => {
         const dateCol = Object.keys(q.where).find(k => q.where[k]?._lt);
         const old = r => !dateCol || new Date(r[dateCol]) < new Date(q.where[dateCol]._lt);
         const a = q.where.action;
-        const ok = r => !a || (a._in ? a._in.includes(r.action) : a._nin ? !a._nin.includes(r.action) : true);
+        const t = q.where.type, rd = q.where.is_read;
+        const okN = r => (!t || (t._in ? t._in.includes(r.type) : t._nin ? !t._nin.includes(r.type) : true)) && (!rd || r.is_read === rd._eq);
+        const ok = r => okN(r) && (!a || (a._in ? a._in.includes(r.action) : a._nin ? !a._nin.includes(r.action) : true));
         return { data: { batch: (db[q.table] || []).filter(r => !skip.includes(r[idCol]) && ok(r) && old(r)) } };
     });
     mockMutation.mockImplementation(async (m) => {
@@ -47,7 +49,7 @@ beforeEach(() => {
 test('configured windows', () => {
     const { RETENTION } = require('@/lib/log-retention');
     const days = Object.fromEntries(RETENTION.map(c => [c.name ?? c.table, c.days]));
-    expect(days).toEqual({ lms_logs: 7, audit_logs_noise: 30, audit_logs: 365, user_activity_logs: 90, face_verify_attempts: 30 });
+    expect(days).toEqual({ lms_logs: 7, audit_logs_noise: 30, audit_logs: 365, notifications_read: 14, notifications_general: 30, notifications_delinquent: 60, user_activity_logs: 90, face_verify_attempts: 30 });
     const t = '2026-11-22T00:00:00Z';
     expect(cutoffFor(30, t) < cutoffFor(7, t)).toBe(true);
     expect(cutoffFor(365, t) < cutoffFor(90, t)).toBe(true);
@@ -88,4 +90,19 @@ test('face override audit rows for a waiting loan are protected', async () => {
     ];
     await runLogRetention({ scheduledTime: '2026-11-22T00:00:00Z' });
     expect(db.audit_logs.map(r => r._id)).toEqual(['o1']);
+});
+
+test('notifications: read 14d, general 30d, delinquent 60d, no archive, string cutoff in Manila time', async () => {
+    db.notifications = [
+        { _id: 'r-old', type: 'loan_created', is_read: true, date_added: '2026-11-01 10:00:00' },   // read, >14d  -> gone
+        { _id: 'r-new', type: 'loan_created', is_read: true, date_added: '2026-11-15 10:00:00' },   // read, <14d  -> kept
+        { _id: 'u-mid', type: 'loan_created', is_read: false, date_added: '2026-11-01 10:00:00' },  // unread, <30d -> kept
+        { _id: 'u-old', type: 'loan_created', is_read: false, date_added: '2026-10-01 10:00:00' },  // unread, >30d -> gone
+        { _id: 'd-mid', type: 'successive_delinquent_transaction', is_read: true, date_added: '2026-10-01 10:00:00' }, // <60d -> kept
+        { _id: 'd-old', type: 'delinquent_client_as_reloaner', is_read: false, date_added: '2026-09-01 10:00:00' },    // >60d -> gone
+    ];
+    const stats = await runLogRetention({ scheduledTime: '2026-11-22T00:00:00Z' });
+    expect(db.notifications.map(r => r._id).sort()).toEqual(['d-mid', 'r-new', 'u-mid']);
+    expect(mockArchive).not.toHaveBeenCalledWith('notifications', expect.anything(), expect.anything());
+    expect(stats.notifications_delinquent.cutoff).toBe('2026-09-23 00:00:00');
 });
