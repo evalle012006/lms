@@ -101,3 +101,31 @@ describe('getClientInfo', () => {
         expect(mockMutation.mock.calls.map(c => c[0].op)).toEqual(['insert', 'delete']);
     });
 });
+
+describe('withRequestReceipt with a custom key (public offline LAF sync)', () => {
+    beforeEach(() => { mockQuery.mockReset(); mockMutation.mockReset(); mockMutation.mockResolvedValue({}); });
+    const key = (req) => (req.body?.offlineId && req.body?.qrToken ? { requestId: req.body.offlineId, userId: `laf-offline:${req.body.qrToken}` } : null);
+
+    test('no signed-in user, but an offlineId: a resend gets the first answer back', async () => {
+        mockQuery.mockResolvedValueOnce({ data: { request_receipts: [{ status: 'done', http_status: 200, response: { success: true, ciReferenceCode: 'CI-1' } }] } });
+        const handler = jest.fn();
+        const res = mockRes();
+        await withRequestReceipt('laf/sync', handler, { key })({ headers: {}, body: { offlineId: 'o1', qrToken: 'q1' } }, res);
+        expect(handler).not.toHaveBeenCalled();
+        expect(res.body).toEqual({ success: true, ciReferenceCode: 'CI-1', replayed: true });
+    });
+
+    test('no offlineId: passes straight through (old web queue entries)', async () => {
+        const handler = jest.fn(async (req, res) => res.status(200).json({ success: true }));
+        await withRequestReceipt('laf/sync', handler, { key })({ headers: {}, body: { qrToken: 'q1' } }, mockRes());
+        expect(handler).toHaveBeenCalled();
+        expect(mockQuery).not.toHaveBeenCalled();
+    });
+
+    test('a refused sync (e.g. QR expired) is not kept, so a fixed resend runs again', async () => {
+        mockQuery.mockResolvedValueOnce(none);
+        const handler = jest.fn(async (req, res) => res.status(200).json({ success: false, message: 'QR code expired.' }));
+        await withRequestReceipt('laf/sync', handler, { key })({ headers: {}, body: { offlineId: 'o1', qrToken: 'q1' } }, mockRes());
+        expect(mockMutation.mock.calls.map((c) => c[0].op)).toEqual(['insert', 'delete']);
+    });
+});
