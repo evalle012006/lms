@@ -88,9 +88,22 @@ describe('support-lock hooks (every save endpoint calls these)', () => {
         graphRows({ locks: [], ol: [] });
         expect(await lockMessageForBody({ groupId: 'g1' }, 'bm1')).toBeNull();
     });
-    it('fails open on a database error (known trade-off, same as the support lock)', async () => {
+    it('NEGATIVE: the offline check fails CLOSED on a database error', async () => {
         mockGraph.query.mockRejectedValue(new Error('hasura down'));
+        expect(await groupLockMessage('g1', 'bm1')).toMatch(/Could not check/);
+        expect(await lockMessageForBody({ groupId: 'g1' }, 'bm1')).toMatch(/Could not check/);
+    });
+    it('the support lock still fails open: only its query failing lets the save through', async () => {
+        mockGraph.query.mockImplementation(async (q) => {
+            if (q.type.alias === 'lock' || q.type.alias === 'locks') throw new Error('support table down');
+            return { data: { [q.type.alias]: [] } };
+        });
         expect(await groupLockMessage('g1', 'bm1')).toBeNull();
+        expect(await lockMessageForBody({ groupId: 'g1' }, 'bm1')).toBeNull();
+    });
+    it('multi-day: a lock past its expiry stays active while the phone reported unsent entries', async () => {
+        graphRows({ ol: (q) => { expect(q.opts.where._or).toEqual([{ expires_at: { _gt: expect.any(String) } }, { unsent_count: { _gt: 0 } }]); return []; } });
+        await activeLocksExcept('bm1');
     });
 });
 

@@ -4,7 +4,7 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, insertQl, updateQl, deleteQl } from '@/lib/graph/graph.util';
 import moment from 'moment-timezone';
 import { groupIdsFromRecord, planEditLocks } from '@/lib/support-lock-plan';
-import { activeLocksExcept, offlineLockMessageForGroups } from '@/lib/offline-lock';
+import { activeLocksExcept, offlineLockMessageForGroups, OFFLINE_CHECK_FAILED } from '@/lib/offline-lock';
 
 const graph = new GraphProvider();
 export const LOCK_MINUTES = 15;
@@ -18,13 +18,17 @@ export async function getGroupLock(groupId) {
     return active(rows[0]) ? rows[0] : null;
 }
 
-/** For the normal save APIs. Returns a message when the group is locked by support, else null. Fails OPEN on any error. */
+/** For the normal save APIs. Returns a message when the group is locked, else null.
+ *  The support lock fails OPEN on any error; the offline lock fails CLOSED (a save let through
+ *  while an LO is offline would be overwritten or doubled when the phone syncs). */
 export async function groupLockMessage(groupId, userId) {
     try {
         const lock = await getGroupLock(groupId);
         if (lock && lock.locked_by !== userId) return `This group is being repaired by support (${lock.user_name || 'support'}). Please try again in a few minutes.`;
+    } catch (e) { /* support lock: fail open */ }
+    try {
         return await offlineLockMessageForGroups([groupId], userId);
-    } catch (e) { return null; }
+    } catch (e) { return OFFLINE_CHECK_FAILED; }
 }
 
 /** Take or renew the lock. Returns { ok, lock } or { ok:false, lock } when someone else holds it. */
@@ -91,28 +95,33 @@ function collectIds(body, out = { groups: new Set(), loans: new Set(), clients: 
     return out;
 }
 
-/** Message when any group touched by this request is locked by another user, else null. Fails OPEN on any error. */
+/** Message when any group touched by this request is locked by another user, else null.
+ *  Support lock: fails OPEN on any error. Offline lock: fails CLOSED (see groupLockMessage). */
 export async function lockMessageForBody(body, userId, extra = {}) {
+    let offlineLocks;
+    try { offlineLocks = await activeLocksExcept(userId); } catch (e) { return OFFLINE_CHECK_FAILED; }
+    const locks = await graph.query(queryQl(ANY_LOCK_TYPE('locks'), { where: { expires_at: { _gt: moment().toISOString() }, locked_by: { _neq: userId } } }))
+        .then((r) => r.data?.locks ?? []).catch(() => []);
+    if (!locks.length && !offlineLocks.length) return null;
+    const ids = collectIds(body);
+    (extra.groupIds ?? []).forEach((g) => g && ids.groups.add(g));
+    (extra.loanIds ?? []).forEach((g) => g && ids.loans.add(g));
+    (extra.clientIds ?? []).forEach((g) => g && ids.clients.add(g));
     try {
-        const [locks, offlineLocks] = await Promise.all([
-            graph.query(queryQl(ANY_LOCK_TYPE('locks'), { where: { expires_at: { _gt: moment().toISOString() }, locked_by: { _neq: userId } } })).then((r) => r.data?.locks ?? []),
-            activeLocksExcept(userId).catch(() => []),
-        ]);
-        if (!locks.length && !offlineLocks.length) return null;
-        const ids = collectIds(body);
-        (extra.groupIds ?? []).forEach((g) => g && ids.groups.add(g));
-        (extra.loanIds ?? []).forEach((g) => g && ids.loans.add(g));
-        (extra.clientIds ?? []).forEach((g) => g && ids.clients.add(g));
         const [loans, clients] = await Promise.all([
             ids.loans.size ? graph.query(queryQl(LOAN_GROUP_TYPE('l'), { where: { _id: { _in: [...ids.loans] } } })).then((r) => r.data?.l ?? []) : [],
             ids.clients.size ? graph.query(queryQl(CLIENT_GROUP_TYPE('c'), { where: { _id: { _in: [...ids.clients] } } })).then((r) => r.data?.c ?? []) : [],
         ]);
         loans.forEach((l) => l.groupId && ids.groups.add(l.groupId));
         clients.forEach((c) => c.groupId && ids.groups.add(c.groupId));
-        const hit = locks.find((l) => ids.groups.has(l.group_id));
-        if (hit) return `This group is being repaired by support (${hit.user_name || 'support'}). Please try again in a few minutes.`;
-        return offlineLocks.length ? await offlineLockMessageForGroups([...ids.groups], userId) : null;
-    } catch (e) { return null; }
+    } catch (e) {
+        if (offlineLocks.length) return OFFLINE_CHECK_FAILED;
+        return null;
+    }
+    const hit = locks.find((l) => ids.groups.has(l.group_id));
+    if (hit) return `This group is being repaired by support (${hit.user_name || 'support'}). Please try again in a few minutes.`;
+    if (!offlineLocks.length) return null;
+    try { return await offlineLockMessageForGroups([...ids.groups], userId); } catch (e) { return OFFLINE_CHECK_FAILED; }
 }
 
 // ── lock for ANY support edit ───────────────────────────────────────────────────────────────────────

@@ -25,6 +25,13 @@ module.exports = {
       { source: '/settings/duplicate-clients/stats', destination: '/reports/duplicate-clients/stats', permanent: false },
     ];
   },
+  // Staff app passkeys: domain association files, built from env (src/lib/staff-passkey.js).
+  async rewrites() {
+    return [
+      { source: '/.well-known/assetlinks.json', destination: '/api/well-known/assetlinks' },
+      { source: '/.well-known/apple-app-site-association', destination: '/api/well-known/apple-app-site-association' },
+    ];
+  },
   webpack: (config, { isServer }) => {
     if (!isServer) {
       config.resolve.fallback = { ...config.resolve.fallback, fs: false, path: false, os: false };

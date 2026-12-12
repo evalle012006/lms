@@ -10,7 +10,16 @@ export const OFFLINE_LOCK_FIELDS = '_id lo_id branch_id device_name business_dat
 export const OFFLINE_LOCK_TYPE = createGraphType('lo_offline_locks', OFFLINE_LOCK_FIELDS);
 const GROUP_LO_TYPE = createGraphType('groups', '_id loanOfficerId');
 
-const activeWhere = () => ({ released_at: { _is_null: true }, expires_at: { _gt: moment().toISOString() } });
+// Active until released. Past its expiry it stays active while the phone last reported unsent
+// entries (multi-day / phone off overnight): otherwise others could save over the LO's groups
+// before the phone syncs. The BM release is the way out (lost phone).
+const activeWhere = () => ({
+    released_at: { _is_null: true },
+    _or: [{ expires_at: { _gt: moment().toISOString() } }, { unsent_count: { _gt: 0 } }],
+});
+
+/** Shown when the offline-lock check itself fails: blocked, not let through (fail closed). */
+export const OFFLINE_CHECK_FAILED = 'Could not check whether the loan officer is working offline. Please try again in a moment.';
 
 export async function activeLocksExcept(userId) {
     return graph.query(queryQl(OFFLINE_LOCK_TYPE('ol'), { where: userId ? { ...activeWhere(), lo_id: { _neq: userId } } : activeWhere() }))
