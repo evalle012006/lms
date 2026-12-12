@@ -4,6 +4,7 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, insertQl, updateQl, deleteQl } from '@/lib/graph/graph.util';
 import moment from 'moment-timezone';
 import { groupIdsFromRecord, planEditLocks } from '@/lib/support-lock-plan';
+import { activeLocksExcept, offlineLockMessageForGroups } from '@/lib/offline-lock';
 
 const graph = new GraphProvider();
 export const LOCK_MINUTES = 15;
@@ -21,8 +22,8 @@ export async function getGroupLock(groupId) {
 export async function groupLockMessage(groupId, userId) {
     try {
         const lock = await getGroupLock(groupId);
-        if (!lock || lock.locked_by === userId) return null;
-        return `This group is being repaired by support (${lock.user_name || 'support'}). Please try again in a few minutes.`;
+        if (lock && lock.locked_by !== userId) return `This group is being repaired by support (${lock.user_name || 'support'}). Please try again in a few minutes.`;
+        return await offlineLockMessageForGroups([groupId], userId);
     } catch (e) { return null; }
 }
 
@@ -93,8 +94,11 @@ function collectIds(body, out = { groups: new Set(), loans: new Set(), clients: 
 /** Message when any group touched by this request is locked by another user, else null. Fails OPEN on any error. */
 export async function lockMessageForBody(body, userId, extra = {}) {
     try {
-        const locks = await graph.query(queryQl(ANY_LOCK_TYPE('locks'), { where: { expires_at: { _gt: moment().toISOString() }, locked_by: { _neq: userId } } })).then((r) => r.data?.locks ?? []);
-        if (!locks.length) return null;
+        const [locks, offlineLocks] = await Promise.all([
+            graph.query(queryQl(ANY_LOCK_TYPE('locks'), { where: { expires_at: { _gt: moment().toISOString() }, locked_by: { _neq: userId } } })).then((r) => r.data?.locks ?? []),
+            activeLocksExcept(userId).catch(() => []),
+        ]);
+        if (!locks.length && !offlineLocks.length) return null;
         const ids = collectIds(body);
         (extra.groupIds ?? []).forEach((g) => g && ids.groups.add(g));
         (extra.loanIds ?? []).forEach((g) => g && ids.loans.add(g));
@@ -106,7 +110,8 @@ export async function lockMessageForBody(body, userId, extra = {}) {
         loans.forEach((l) => l.groupId && ids.groups.add(l.groupId));
         clients.forEach((c) => c.groupId && ids.groups.add(c.groupId));
         const hit = locks.find((l) => ids.groups.has(l.group_id));
-        return hit ? `This group is being repaired by support (${hit.user_name || 'support'}). Please try again in a few minutes.` : null;
+        if (hit) return `This group is being repaired by support (${hit.user_name || 'support'}). Please try again in a few minutes.`;
+        return offlineLocks.length ? await offlineLockMessageForGroups([...ids.groups], userId) : null;
     } catch (e) { return null; }
 }
 

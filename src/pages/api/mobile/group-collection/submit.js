@@ -10,6 +10,7 @@ import { createGraphType, queryQl, insertQl, updateQl } from '@/lib/graph/graph.
 import { CLIENT_FIELDS, GROUP_FIELDS, LOAN_FIELDS, QR_CASH_COLLECTION_ENTRY_FIELDS } from '@/lib/graph.fields';
 import { loadSettingsSystemDate } from '@/lib/graph.functions';
 import { holidayType } from '@/pages/api/v2/settings/holidays/common';
+import { offlineLockMessageForGroups } from '@/lib/offline-lock';
 import { loadCsfEnabled } from '@/lib/csf-config-server';
 import { buildCollectionPayload, checkCollectionDay } from '@/lib/group-leader-collection';
 import { logAudit } from '@/lib/audit';
@@ -56,6 +57,10 @@ async function submit(req, res) {
         ).then(r => r.data?.clients ?? []);
 
         if (!target) return reject(res, 403, 'NOT_IN_YOUR_GROUP', 'This client is not in your group.');
+
+        // The LO is working offline in the staff app: no other entries for this group until they sync.
+        const offlineMsg = await offlineLockMessageForGroups([target.groupId], null).catch(() => null);
+        if (offlineMsg) return reject(res, 200, 'LO_OFFLINE', offlineMsg);
         if (target.status !== 'active') return reject(res, 200, 'CLIENT_INACTIVE', 'This client is no longer active.');
 
         const loan = target.loans?.[0];

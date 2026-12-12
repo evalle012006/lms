@@ -1,4 +1,5 @@
 import { CASH_COLLECTIONS_FIELDS, BRANCH_APPROVAL_FIELDS } from '@/lib/graph.fields';
+import { OFFLINE_LOCK_TYPE } from '@/lib/offline-lock';
 import { withRequestReceipt } from '@/services/request-receipt-service';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, updateQl, insertQl } from '@/lib/graph/graph.util';
@@ -21,6 +22,13 @@ import { CLOSING_DOC_KEYS } from '@/lib/closing-documents.constants';
 const CASH_COLLECTION_TYPE = createGraphType('cashCollections', `_id`)('collections');
 const BRANCH_APPROVAL_TYPE = createGraphType('branchApprovals', `_id`)('approvals');
 const graph = new GraphProvider();
+
+async function offlineLocksBlockingClose({ branchId, loId }) {
+    if (!branchId && !loId) return [];
+    const where = { released_at: { _is_null: true }, expires_at: { _gt: new Date().toISOString() } };
+    if (loId) where.lo_id = { _eq: loId }; else where.branch_id = { _eq: branchId };
+    return graph.query(queryQl(OFFLINE_LOCK_TYPE('ol'), { where })).then(r => r.data?.ol ?? []);
+}
 
 // Business-rule rejections have historically been returned as HTTP 200 with
 // { error: true }. Kept as-is so the client behaves exactly as before.
@@ -210,6 +218,16 @@ async function dispatchStatusChange(req, body, requestId) {
 
     // Determine if this is a branch-level or LO-level operation
     const isBranchLevel = !!branchId && !loId;
+
+    // Staff app offline mode: closing is blocked while a loan officer is still offline (their phone
+    // may hold unsent entries). The LO ends offline mode after syncing, or a BM/supervisor releases it.
+    if (mode === 'close') {
+        const blocking = await step('check-offline-locks', () => offlineLocksBlockingClose({ branchId: isBranchLevel ? branchId : null, loId }));
+        if (blocking.length) {
+            const names = await Promise.all(blocking.slice(0, MAX_LO_LOOKUPS).map(l => findUserById(l.lo_id).then(u => u ? `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() : l.lo_id).catch(() => l.lo_id)));
+            return fail(VALIDATION_STATUS, 'LO_OFFLINE', `Cannot close: still working offline in the staff app: ${listLabels(names)}. They must sync and turn offline mode off, or a Branch Manager releases the lock.`, { loanOfficers: blocking.map(l => ({ loId: l.lo_id, unsentCount: l.unsent_count, reportedAt: l.reported_at })) });
+        }
+    }
     const isNotificationEnabledFlag = await isNotificationEnabled();
 
     if (isBranchLevel) {
