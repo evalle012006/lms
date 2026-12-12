@@ -52,17 +52,36 @@ async function revert(req, res) {
                 }
             })
         ).then(res => res.data.loans)
-        
+
         if (!!currentLoan && !!currentCC && previousLoan) {
             const currentCCId = currentCC._id;
             const previousLoanId = previousLoan._id;
             delete currentLoan._id;
             delete currentCC._id;
             delete previousLoan._id;
-            
+
             if (newRemarks.value == 'reloaner-wd' && currentCC.remarks.value == 'reloaner-cont') {
-                const mcbuCol = currentCC.mcbuCol;
-                const mcbu = currentLoan.mcbu - mcbuCol;
+                const mcbuCol = Number(currentCC.mcbuCol ?? 0);
+                const currentMcbu = Number(currentLoan.mcbu ?? 0);
+
+                const mcbu = Math.round(
+                    (currentMcbu - mcbuCol) * 100
+                ) / 100;
+
+                if (
+                    !Number.isFinite(mcbuCol) ||
+                    !Number.isFinite(currentMcbu) ||
+                    mcbuCol < 0 ||
+                    currentMcbu < 0 ||
+                    mcbu < 0
+                ) {
+                    return res.status(200).json({
+                        success: false,
+                        error: true,
+                        message:
+                            'Cannot change remarks because the resulting MCBU withdrawal is invalid. Please verify the savings balance first.'
+                    });
+                }
 
                 previousLoan.mcbuCollection = mcbu;
                 previousLoan.mcbuWithdrawal = mcbu;
@@ -73,9 +92,48 @@ async function revert(req, res) {
                 currentCC.mcbuWithdrawal = mcbu;
                 currentCC.remarks = newRemarks;
             } else if  (newRemarks.value == 'reloaner-cont' && currentCC.remarks.value == 'reloaner-wd') {
-                const excessMcbu = currentCC.excess / currentCC.activeLoan;
-                const finalMcbu = (excessMcbu * 10) + 10;
-                const mcbu = currentCC.mcbuWithdrawal + finalMcbu;
+                const excess = Number(currentCC.excess ?? 0);
+                const activeLoan = Number(currentCC.activeLoan ?? 0);
+                const withdrawal = Number(currentCC.mcbuWithdrawal ?? 0);
+
+                if (
+                    !Number.isFinite(excess) ||
+                    !Number.isFinite(activeLoan) ||
+                    !Number.isFinite(withdrawal) ||
+                    activeLoan <= 0 ||
+                    withdrawal < 0
+                ) {
+                    return res.status(200).json({
+                        success: false,
+                        error: true,
+                        message:
+                            'Cannot change remarks because the existing loan or MCBU withdrawal is invalid.'
+                    });
+                }
+
+                const excessMcbu = excess / activeLoan;
+
+                const finalMcbu = Math.round(
+                    ((excessMcbu * 10) + 10) * 100
+                ) / 100;
+
+                const mcbu = Math.round(
+                    (withdrawal + finalMcbu) * 100
+                ) / 100;
+
+                if (
+                    !Number.isFinite(finalMcbu) ||
+                    !Number.isFinite(mcbu) ||
+                    finalMcbu < 0 ||
+                    mcbu < 0
+                ) {
+                    return res.status(200).json({
+                        success: false,
+                        error: true,
+                        message:
+                            'Cannot change remarks because the resulting MCBU balance is invalid.'
+                    });
+                }
 
                 previousLoan.mcbuCollection = mcbu;
                 previousLoan.mcbuWithdrawal = 0;

@@ -26,10 +26,20 @@ import { getSystemDate, getNonWorkingReason } from '@/lib/date-utils';
 import { groupLockMessage } from '@/lib/support-lock';
 import { holidayType } from '@/pages/api/v2/settings/holidays/common';
 import { ENFORCE_CSF_CONFIG, findCsfViolations } from '@/lib/csf-utils';
-import { findHardRuleViolations, sanitizeCompletedRow, refreshPayoffHistory, isMaturedPdOffsetRow } from '@/lib/collection-rules';
+import {
+    findHardRuleViolations,
+    sanitizeCompletedRow,
+    refreshPayoffHistory,
+    isMaturedPdOffsetRow,
+    isOffsetTransaction,
+    hasInvalidOffsetSavings,
+    NEGATIVE_OFFSET_SAVINGS_MESSAGE,
+    CODES
+} from '@/lib/collection-rules';
 import { loadCsfEnabled } from '@/lib/csf-config-server';
 import { NON_MISPAY_REMARKS, NON_DRAFT_TRANSACTION_STATUSES } from '@/lib/constants';
 import { resolveMispayment } from '@/lib/mispayment-utils';
+import { validateUnclaimedOffsetFromLoan } from '@/lib/unclaimed-calculations';
 
 // ============================================
 // CONFIGURATION
@@ -158,6 +168,127 @@ async function getNonWorkingReasonForSave(currentDate) {
         logger.warn({ page: 'saveV2', message: 'Holiday lookup failed, not blocking the save', error: e.message });
         return null;
     }
+}
+
+/**
+ * Prevent offset transactions when the actual database loan
+ * has a negative MCBU or CSF balance.
+ *
+ * Applies to both Save Draft and final Submit.
+ */
+async function findNegativeOffsetSavingsRows(rows) {
+    const candidates = (rows || []).filter(row =>
+        row &&
+        row.status !== 'totals' &&
+        isOffsetTransaction(row)
+    );
+
+    if (candidates.length === 0) return [];
+
+    const loanIds = [
+        ...new Set(
+            candidates
+                .map(row => row.loanId)
+                .filter(Boolean)
+        )
+    ];
+
+    const loans = loanIds.length > 0
+        ? await graph.query(
+            queryQl(
+                createGraphType(
+                    'loans',
+                    '_id mcbu csf status loanBalance'
+                )('offset_savings_loans'),
+                {
+                    where: {
+                        _id: { _in: loanIds }
+                    }
+                }
+            )
+        ).then(result => {
+            if (result.errors?.length ||
+                !Array.isArray(result.data?.offset_savings_loans)) {
+                throw new Error(
+                    'Unable to verify offset savings balances.'
+                );
+            }
+
+            return result.data.offset_savings_loans;
+        })
+        : [];
+
+    const loanById = new Map(
+        loans.map(loan => [loan._id, loan])
+    );
+
+    const violations = [];
+
+    for (const row of candidates) {
+        const loan = loanById.get(row.loanId);
+
+        if (!loan) {
+            violations.push({
+                code: 'OFFSET_LOAN_NOT_FOUND',
+                clientId: row.clientId,
+                loanId: row.loanId,
+                name: row.fullName || row.name,
+                message: 'Unable to verify the client loan. Please refresh the page.'
+            });
+
+            continue;
+        }
+
+        // Validate unclaimed offsets against actual database balances.
+        const remark = typeof row.remarks === 'string'
+            ? row.remarks
+            : row.remarks?.value;
+
+        if (remark === 'offset-unclaimed') {
+            const validation = validateUnclaimedOffsetFromLoan(
+                row,
+                loan
+            );
+
+            if (!validation.valid) {
+                violations.push({
+                    code: validation.code,
+                    clientId: row.clientId,
+                    loanId: row.loanId,
+                    name: row.fullName || row.name,
+                    mcbu: loan.mcbu,
+                    csf: loan.csf,
+                    loanBalance: loan.loanBalance,
+                    unclaimedAmount:
+                        validation.amounts?.unclaimedAmount,
+                    message: validation.message,
+                });
+
+                continue;
+            }
+        }
+
+        if (
+            hasInvalidOffsetSavings(row, loan) ||
+            hasInvalidOffsetSavings(row) ||
+            (
+                row.prevData &&
+                hasInvalidOffsetSavings(row, row.prevData)
+            )
+        ) {
+            violations.push({
+                code: CODES.OFFSET_NEGATIVE_SAVINGS,
+                clientId: row.clientId,
+                loanId: row.loanId,
+                name: row.fullName || row.name,
+                mcbu: loan.mcbu,
+                csf: loan.csf,
+                message: NEGATIVE_OFFSET_SAVINGS_MESSAGE
+            });
+        }
+    }
+
+    return violations;
 }
 
 const PREV_TOLERANCE = 0.005;
@@ -318,6 +449,40 @@ async function saveWithProtection(req, res) {
 
         // Step 1b: CSF config guard (before the retry loop: deterministic, never worth retrying)
         const csfRows = data.collection.filter(cc => cc.status !== 'totals');
+
+        // Prevent offsets with negative MCBU or CSF balances.
+        // Validate before any collection or loan mutations.
+        const negativeOffsetRows =
+            await findNegativeOffsetSavingsRows(csfRows);
+
+        if (negativeOffsetRows.length > 0) {
+            logger.warn({
+                user_id,
+                transactionId,
+                page: 'Cash Collection SaveV2',
+                message: 'Offset blocked due to invalid savings balances',
+                violations: negativeOffsetRows.map(row => ({
+                    code: row.code,
+                    clientId: row.clientId,
+                    loanId: row.loanId,
+                    mcbu: row.mcbu,
+                    csf: row.csf
+                }))
+            });
+
+            return res.status(200).json({
+                success: false,
+                error: true,
+                errorCode: negativeOffsetRows[0].code,
+                message: Array.from(
+                    new Set(
+                        negativeOffsetRows.map(row => row.message)
+                    )
+                ).join('\n'),
+                violations: negativeOffsetRows,
+                transactionId
+            });
+        }
 
         // Audit log of exactly what the client sent (ids and numbers only, no names/personal data).
         // Lets us compare the first vs the second Save Draft when a row changes unexpectedly.
