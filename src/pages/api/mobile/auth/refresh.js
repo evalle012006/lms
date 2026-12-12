@@ -7,6 +7,7 @@ import { clientApiHandler } from '@/services/client-api-handler';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl } from '@/lib/graph/graph.util';
 import { hashToken, issueRefreshToken } from '@/services/refresh-token-service';
+import { buildClientTokenPayload, requiresPasswordChange } from '@/lib/client-password-change';
 
 const { serverRuntimeConfig } = getConfig();
 const graph = new GraphProvider();
@@ -16,7 +17,7 @@ const REFRESH_TOKEN_TYPE = createGraphType('client_refresh_tokens', `
 `)('client_refresh_tokens');
 
 const CLIENT_ACCOUNT_TYPE = createGraphType('client_accounts', `
-  _id client_id status
+  _id client_id status password_is_temporary
 `)('client_accounts');
 
 // Same live check as verify-otp.js's login branch — see the comment there.
@@ -82,13 +83,17 @@ async function refresh(req, res) {
         // smaller cost than letting refresh tokens be reused indefinitely.
         const newRefreshToken = await issueRefreshToken(account._id, { replacesTokenId: stored._id });
 
+        // Re-derived from the live row on every refresh: a session can't shed
+        // the forced-change restriction just by refreshing, and a staff reset
+        // during a live session takes effect at the next refresh.
+        const mustChangePassword = requiresPasswordChange(account);
         const newAccessToken = jwt.sign(
-            { typ: 'client', clientAccountId: account._id, clientId: account.client_id },
+            buildClientTokenPayload(account, { mustChangePassword }),
             serverRuntimeConfig.clientSecret,
             { expiresIn: '30m' }
         );
 
-        return res.status(200).json({ success: true, token: newAccessToken, refreshToken: newRefreshToken });
+        return res.status(200).json({ success: true, token: newAccessToken, refreshToken: newRefreshToken, mustChangePassword });
 
     } catch (error) {
         console.error('refresh error:', error);
