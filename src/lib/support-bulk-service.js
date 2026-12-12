@@ -5,7 +5,8 @@
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl } from '@/lib/graph/graph.util';
 import { findGroups } from '@/lib/graph.functions';
-import { BULK_CHECKS, evalLoanNames, evalLoanIds, evalClientIds, evalRowIds, evalMcbuInterest, isAllowedFix } from '@/lib/support-bulk-checks';
+import { FEE_FIELDS, evalLoanFees } from '@/lib/support-loan-fees';
+import { BULK_CHECKS, evalFundTransfers, evalClientTransfers, evalManagementBalance, evalLoanNames, evalLoanIds, evalClientIds, evalRowIds, evalMcbuInterest, isAllowedFix } from '@/lib/support-bulk-checks';
 import { DEFAULT_RATE } from '@/lib/support-mcbu-interest';
 import { prepareEdit, applyEdit, loadRecord } from '@/lib/support-edit-service';
 import { getGroupLock, acquireGroupLock, releaseGroupLock } from '@/lib/support-lock';
@@ -23,6 +24,21 @@ const CLIENT_TYPE = createGraphType('client', '_id fullName groupId branchId loI
 const ROW_FIELDS = '_id loanId prevLoanId clientId groupId branchId loId dateAdded draft status mcbu mcbuCol mcbuInterest mcbuWithdrawal mcbuReturnAmt remarks';
 const ROW_TYPE = (alias) => createGraphType('cashCollections', ROW_FIELDS)(alias);
 const RATE_TYPE = createGraphType('transactionSettings', 'mcbuInterestRate')('txn_rate');
+const FEE_LOAN_TYPE = createGraphType('loans', `_id clientId fullName groupId groupName slotNo loanCycle principalLoan status dateGranted ${FEE_FIELDS.join(' ')}`)('loans');
+const FEE_ROW_TYPE = createGraphType('cashCollections', `_id loanId dateAdded timeAdded status draft ${FEE_FIELDS.join(' ')}`)('rows');
+const FEE_SETTINGS_TYPE = createGraphType('transactionSettings', 'admissionFee lrfRate cbhbFee addHospitalization otherPassbookFee otherPictureFee')('fee_settings');
+const NOT_REJECTED = { _or: [{ status: { _is_null: true } }, { status: { _neq: 'reject' } }] };
+const nextDay = (d) => new Date(Date.parse(`${d}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+
+/** The release-day row of each loan: its oldest row that is not rejected (one row per loan, found in the database). */
+async function loadReleaseRows(loanIds) {
+    const out = {};
+    for (const part of chunks(loanIds)) {
+        const rows = await graph.query(queryQl(FEE_ROW_TYPE, { where: { _and: [{ loanId: { _in: part } }, NOT_REJECTED] }, distinct_on: ['loanId'], order_by: [{ loanId: 'asc' }, { dateAdded: 'asc' }, { timeAdded: 'asc' }] })).then((r) => r.data?.rows ?? []);
+        rows.forEach((r) => { out[r.loanId] = r; });
+    }
+    return out;
+}
 
 const chunks = (a, n = CHUNK) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
 const byId = (list) => Object.fromEntries(list.map((x) => [x._id, x]));
@@ -44,6 +60,7 @@ export async function scan({ check, branchId, loId = null, groupId = null, from,
     const def = BULK_CHECKS[check];
     if (!def) return { error: 'Unknown check.' };
     if (!branchId) return { error: 'Pick a branch.' };
+    if (def.requiresLo && !loId && !groupId) return { error: 'Pick a loan officer (or a group). This check is run for one loan officer at a time.' };
     if (def.needsDates) {
         if (!isDay(from) || !isDay(to)) return { error: 'This check needs a date range.' };
         if (from > to) return { error: 'The start date is after the end date.' };
@@ -63,7 +80,47 @@ export async function scan({ check, branchId, loId = null, groupId = null, from,
     const scopeFilter = () => (narrowed ? { groupId: { _in: groupIds } } : scopeOr(branchId, groupIds));
     let findings = []; let scanned = 0; let truncated = false;
 
-    if (['loan-name', 'loan-ids', 'client-ids'].includes(check)) {
+    if (def.other) { // fund transfers / client transfers / management lines: list only
+        const OT = {
+            'fund-transfer': { table: 'fund_transfer', fields: '_id transactionCode giverBranchId receiverBranchId amount status giverApprovalStatus receiverApprovalStatus insertedDate deleted', date: 'insertedDate', branchCols: ['giverBranchId', 'receiverBranchId'] },
+            'client-transfer': { table: 'transferClients', fields: '_id selectedClientId sourceBranchId targetBranchId sourceGroupId targetGroupId dateAdded', date: 'dateAdded', branchCols: ['sourceBranchId', 'targetBranchId'], groupCols: ['sourceGroupId', 'targetGroupId'] },
+            'management-balance': { table: 'management_transactions', fields: '_id branch_id account_id transaction_type debit credit total_balance date_added', date: 'date_added', branchCols: ['branch_id'] },
+        }[check];
+        const where = [{ _or: OT.branchCols.map((c) => ({ [c]: { _eq: branchId } })) }, { [OT.date]: { _gte: from, _lt: new Date(Date.parse(`${to}T00:00:00Z`) + 86400000).toISOString().slice(0, 10) } }];
+        if (narrowed && OT.groupCols) where.push({ _or: OT.groupCols.map((c) => ({ [c]: { _in: groupIds.length ? groupIds : ['-'] } })) });
+        let rows = await graph.query(queryQl(createGraphType(OT.table, OT.fields)('rows'), { where: { _and: where }, order_by: [{ [OT.date]: 'asc' }], limit: MAX_LOANS + 1 })).then((r) => r.data?.rows ?? []);
+        truncated = rows.length > MAX_LOANS; if (truncated) rows.length = MAX_LOANS;
+        scanned = rows.length;
+        const bIds = [...new Set(rows.flatMap((r) => ['giverBranchId', 'receiverBranchId', 'sourceBranchId', 'targetBranchId', 'branch_id'].map((c) => r[c]).filter(Boolean)))];
+        const bs = bIds.length ? await graph.query(queryQl(createGraphType('branches', '_id name code')('b'), { where: { _id: { _in: bIds } } })).then((r) => r.data?.b ?? []) : [];
+        const branchName = Object.fromEntries(bs.map((b) => [b._id, `${b.code} ${b.name}`]));
+        if (check === 'fund-transfer') findings = evalFundTransfers({ rows, branchName });
+        else if (check === 'management-balance') {
+            // one line before the range, so the first line in it can be judged too
+            const prev = await graph.query(queryQl(createGraphType(OT.table, OT.fields)('p'), { where: { _and: [{ branch_id: { _eq: branchId } }, { date_added: { _lt: from } }] }, order_by: [{ date_added: 'desc' }], limit: 1 })).then((r) => r.data?.p ?? []);
+            findings = evalManagementBalance({ rows: [...prev, ...rows], branchName }).filter((f) => !prev.some((p) => p._id === f.id));
+        } else {
+            const gIds = [...new Set(rows.flatMap((r) => [r.sourceGroupId, r.targetGroupId]).filter(Boolean))];
+            const gs = []; for (const part of chunks(gIds)) gs.push(...await graph.query(queryQl(GROUP_TYPE, { where: { _id: { _in: part } } })).then((r) => r.data?.groups ?? []));
+            const cIds = [...new Set(rows.map((r) => r.selectedClientId).filter(Boolean))];
+            const cs = []; for (const part of chunks(cIds)) cs.push(...await graph.query(queryQl(CLIENT_TYPE, { where: { _id: { _in: part } } })).then((r) => r.data?.clients ?? []));
+            findings = evalClientTransfers({ rows, groupsById: byId(gs), branchName, clientName: Object.fromEntries(cs.map((c) => [c._id, c.fullName])) });
+        }
+        const total = findings.length;
+        return { check, label: def.label, fixable: false, unit: def.unit, scanned, truncated, total, findings: findings.slice(0, MAX_FINDINGS), groups: Object.fromEntries(scopeGroups.map((g) => [g._id, g.name])) };
+    }
+
+    if (check === 'loan-fees') {
+        const loans = await graph.query(queryQl(FEE_LOAN_TYPE, { where: { _and: [{ groupId: { _in: groupIds } }, { status: { _in: ['active', 'completed'] } }, { dateGranted: { _gte: from, _lt: nextDay(to) } }] }, order_by: [{ groupName: 'asc' }, { slotNo: 'asc' }], limit: MAX_LOANS + 1 })).then((r) => r.data?.loans ?? []);
+        truncated = loans.length > MAX_LOANS; if (truncated) loans.length = MAX_LOANS;
+        scanned = loans.length;
+        const [settings, releaseRows] = await Promise.all([
+            graph.query(queryQl(FEE_SETTINGS_TYPE, { limit: 1 })).then((r) => r.data?.fee_settings?.[0] ?? null),
+            loadReleaseRows(loans.map((l) => l._id)),
+        ]);
+        if (!settings) return { error: 'The fee settings could not be read.' };
+        findings = evalLoanFees({ loans, releaseRows, settings });
+    } else if (['loan-name', 'loan-ids', 'client-ids'].includes(check)) {
         const statuses = check === 'client-ids' ? ['active', 'pending'] : ['active', 'completed', 'pending'];
         const loans = await graph.query(queryQl(LOAN_TYPE('loans'), { where: { _and: [scopeFilter(), { status: { _in: statuses } }] }, limit: MAX_LOANS + 1 })).then((r) => r.data?.loans ?? []);
         truncated = loans.length > MAX_LOANS; if (truncated) loans.length = MAX_LOANS;
@@ -161,6 +218,13 @@ export async function applyBulk({ req, user, check, items, reason, ticketRef }) 
         if (item.entity === 'loans' && item.field === 'fullName') { const c = await client(before.clientId); return { value: c?.fullName ?? null, groupId: before.groupId }; }
         if (item.entity === 'loans') { const g = await group(before.groupId); return { value: g ? idValue(g, item.field) : null, groupId: before.groupId }; }
         if (item.entity === 'client') { const l = await openLoan(before._id); const g = l ? await group(l.groupId) : null; return { value: g ? idValue(g, item.field) : null, groupId: l?.groupId ?? null }; }
+        if (item.entity === 'cashCollections' && check === 'loan-fees') {
+            // the fee must still be the loan's, and the row must still be that loan's release-day row (the oldest, not rejected)
+            const l = await loan(before.loanId);
+            const rel = l ? (await loadReleaseRows([l._id]))[l._id] : null;
+            if (!l || !rel || rel._id !== before._id) return { value: null, groupId: null };
+            return { value: Number(l[item.field] ?? 0), groupId: l.groupId };
+        }
         if (item.entity === 'cashCollections') { const l = await loan(before.loanId); const g = l ? await group(l.groupId) : null; return { value: g ? idValue(g, item.field) : null, groupId: l?.groupId ?? null }; }
         return { value: null, groupId: null };
     }

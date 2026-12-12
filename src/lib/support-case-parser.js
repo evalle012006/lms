@@ -11,16 +11,21 @@ export const CONCERN_TYPES = {
     'missing-record': 'Client account / loan release is missing',
     'loan-fees': 'Loan release fees are wrong (admission, LRF, CBHB, AD HOS)',
     remarks: 'Remark / matured past due cannot be changed',
+    'mcbu-return': 'MCBU return amount is missing / wrong',
+    'active-loan': 'Active loan is missing / wrong',
+    custom: 'Something else: I will choose what to change',
     'revert-offset': 'Revert offset',
+    slots: 'Add slots to a group',
+    reopen: 'Reopen a closed transaction',
     lock: 'Cannot lock / no denomination',
     'branch-money': 'Branch money or report (beginning balance, EE/ER, Wtax, DCS)',
     other: 'Other',
 };
 // concerns the case page can fix on a client row
-export const HANDLED = ['csf-in', 'mcbu', 'csf-adjust', 'revert-offset', 'mcbu-interest'];
+export const HANDLED = ['csf-in', 'mcbu', 'csf-adjust', 'revert-offset', 'mcbu-interest', 'mcbu-return', 'active-loan', 'slots', 'reopen', 'loan-fees', 'custom'];
 export const NOT_HANDLED_MESSAGE = {
-    lock: 'Lock / denomination (day-closing) problems cannot be fixed in this page yet. Pass this case to the developer team.',
-    'branch-money': 'Branch money and report problems (beginning balance, EE/ER, Wtax, DCS) cannot be fixed in this page. Pass this case to the developer team.',
+    lock: 'The day-closing problem cannot be fixed here, but "Check" shows which group blocks the LO. If the data looks fine, log the case for the developers.',
+    'branch-money': 'Branch money problems (beginning balance, EE/ER, Wtax, expenses, fund transfers) are not client rows: use the link below to open them in Other transactions. Log the case if you cannot find the record.',
     'loan-balance': 'Loan balance corrections are not in the case page yet. Use the Transaction editor (Loan tab) or pass this to the developer team.',
     'loan-fees': 'Loan release fee corrections (admission fee, LRF, CBHB, AD HOS, cancelled release) are not handled in the case page yet. Pass this to the developer team.',
     remarks: 'Changing a remark or the matured past due flag is not in the case page yet. Use the Transaction editor (Cash collections tab > Remarks), or pass this to the developer team.',
@@ -33,8 +38,15 @@ const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 export function detectConcern(text) {
     const t = String(text ?? '').toLowerCase();
     if (/(not|can'?t|cannot|unable|hindi).{0,20}lock|denomination|\bno lock/.test(t)) return 'lock';
+    // "pa add po ng slot hanggang #18", "Additional Slot Number", "Gawing 18 slot ang group"
+    if (/(add|dagdag|gawing|increase|additional|extend).{0,30}slots?\b|slots?\b.{0,25}(hanggang|up to|until)|(slots?|sl#?)\s*#?\s*\d+\s*(to|-|hanggang)\s*\d+\s*$/.test(t) && !/csf|mcbu|loan balance/.test(t)) return 'slots';
+    // "pa-open po ng transaction / LMS" (not an LO account or a new LO: those are not a closed day)
+    if (/pa-?\s*open|re-?open|\bi-?open|open\s*(po\s*)?(ng\s*|ang\s*)?(lms|lor|transaction|system)/.test(t) && !/account|lo'?s\b|\blo\s*\d+\s*as\b|create|weekly acc/.test(t)) return 'reopen';
     if (/beginning\s*balance|management\s*expense|\bee\s*\/?\s*er\b|wtax|\bdcs\b/.test(t)) return 'branch-money';
+    if (/\bbbc\b|excess.{0,40}(delinquent|offset)|(manual|system).{0,30}mcbu|mcbu.{0,30}(manual vs|system)/.test(t)) return 'branch-money';
     if (/matured\s*past\s*due|\bremarks?\b/.test(t)) return 'remarks';
+    if (/mcbu\s*return/.test(t)) return 'mcbu-return';
+    if (/active\s*loan/.test(t)) return 'active-loan';
     if (/\b(lfr|lrf|cbhb|ad\s*hos\w*|adhos|admission|addmis\w*)\b/.test(t)) return 'loan-fees';
     if (/mcbu\s*interest/.test(t)) return 'mcbu-interest'; // before "offset": "MCBU interest ran for an offset client" is an interest problem
     if (/revert\s*offset|offset/.test(t)) return 'revert-offset';
@@ -47,6 +59,17 @@ export function detectConcern(text) {
     return 'other';
 }
 
+/** The last slot number a "add slots" report asks for ("hanggang #18", "SL#:16,17,18", "gawing 18 slot"). */
+export function slotTarget(text) {
+    const t = String(text ?? '');
+    const found = [];
+    for (const m of t.matchAll(/(?:hanggang|up to|until|gawing|to)\s*(?:slot\s*)?(?:sl\s*)?#?\s*(\d{1,2})\b/gi)) found.push(Number(m[1]));
+    for (const m of t.matchAll(/(?:slot|sl)\s*(?:no\.?|number)?\s*#?\s*:?\s*([\d][\d ,.\-]*)/gi)) String(m[1]).split(/[^\d]+/).filter(Boolean).forEach((n) => found.push(Number(n)));
+    for (const m of t.matchAll(/(\d{1,2})\s*slots?\b/gi)) found.push(Number(m[1]));
+    const ok = found.filter((n) => n > 0 && n <= 60);
+    return ok.length ? Math.max(...ok) : null;
+}
+
 export function parseReport(text) {
     const raw = String(text ?? '');
     const out = { branchCode: '', branchName: '', lo: '', group: '', slot: '', client: '', date: '', concern: detectConcern(raw) };
@@ -56,7 +79,7 @@ export function parseReport(text) {
     else { const c = raw.match(/\bB\s?0*(\d{1,4})\b/i); if (c) out.branchCode = 'B' + c[1].padStart(3, '0'); }
     const lo = raw.match(/\b(?:LO|L)\s?0*(\d{1,2})\b/i);
     if (lo) out.lo = 'LO' + lo[1];
-    const grp = raw.match(/\bgroup\s*[:#-]?\s*([A-Za-z0-9 _-]{1,25}?)(?=\s*(?:[\n,;|]|SL|slot|client|name|$))/i);
+    const grp = raw.match(/\bgroup\s*[:;#-]?\s*([A-Za-z0-9 _-]{1,25}?)(?=\s*(?:[\n,;|]|SL|slot|client|name|$))/i);
     if (grp) out.group = clean(grp[1]);
     const sl = raw.match(/\b(?:SL|slot)\s*(?:#|no\.?|number)?\s*[:#-]?\s*(\d{1,3})\b/i);
     if (sl) out.slot = sl[1];
@@ -75,7 +98,18 @@ export function normBranchCode(s) {
 
 const RIGHT = '✅✔✓☑'; const WRONG = '❌❎✗×✘'; const MARK = `[${RIGHT}${WRONG}]`;
 const NUM = '(\\d[\\d,]*(?:\\.\\d+)?)';
-const labelOf = (line) => (/loan\s*bal/i.test(line) ? 'loanBalance' : /csf\s*in/i.test(line) ? 'csfIn' : /csf\s*collection/i.test(line) ? 'csfCollection' : /\bcsf\b/i.test(line) ? 'csf' : /mcbu\s*interest/i.test(line) ? 'mcbuInterest' : /mcbu/i.test(line) ? 'mcbu' : null);
+const labelOf = (line) => (/loan\s*bal/i.test(line) ? 'loanBalance' : /mcbu\s*return/i.test(line) ? 'mcbuReturnAmt' : /active\s*loan/i.test(line) ? 'activeLoan' : /csf\s*in/i.test(line) ? 'csfIn' : /csf\s*collection/i.test(line) ? 'csfCollection' : /\bcsf\b/i.test(line) ? 'csf' : /mcbu\s*interest/i.test(line) ? 'mcbuInterest' : /mcbu/i.test(line) ? 'mcbu' : null);
+/** "8 to 11" -> 8..11; "15 at 16" / "1, 14, 15" -> the listed slots; "5" -> 5. */
+export function expandSlots(spec) {
+    const parts = String(spec).split(/\s*(?:,|and|at|&)\s*/i).filter(Boolean);
+    const out = [];
+    for (const part of parts) {
+        const r = part.match(/^(\d{1,3})\s*(?:to|-)\s*(\d{1,3})$/i);
+        if (r && Number(r[2]) >= Number(r[1]) && Number(r[2]) - Number(r[1]) <= 40) for (let n = Number(r[1]); n <= Number(r[2]); n++) out.push(String(n));
+        else { const n = part.match(/\d{1,3}/); if (n) out.push(n[0]); }
+    }
+    return out.length ? [...new Set(out)] : [String(spec).trim()];
+}
 const KEYWORDS = /^(good|thank|lms|manual|mcbu|loan|csf|name|group|slot|sl\b|lo\s?\d|l\d)/i;
 
 /** Pull "label: wrong x / right y" pairs out of a line. Returns [{label, wrong?, right?}] using the tick marks. */
@@ -83,6 +117,12 @@ function readValues(lines, startLabel) {
     const out = {}; let label = startLabel;
     for (const line of lines) {
         label = labelOf(line) ?? label;
+        // no tick marks: "MCBU:3450", "Amount:1485", "Active Loan:9600" = the value that should be there
+        if (!new RegExp(MARK).test(line)) {
+            const u = line.match(new RegExp('^(?:[A-Za-z ]{0,30})[:=\\-]\\s*' + NUM + '\\s*$'));
+            if (u && label && (labelOf(line) || /^amount/i.test(line))) (out[label] ||= {}).right = Number(u[1].replace(/,/g, ''));
+            continue;
+        }
         for (const m of line.matchAll(new RegExp(NUM + '\\s*(' + MARK + ')', 'g'))) {
             if (!label) continue;
             const v = Number(m[1].replace(/,/g, ''));
@@ -115,13 +155,23 @@ export function parseReports(text) {
     for (const line of lines) {
         if (!line) continue;
         if (/^(thank|good (morning|afternoon|evening))/i.test(line)) { if (/^thank/i.test(line)) break; continue; }
-        if (items.length && /^lms\s*concern/i.test(line)) { concernText = line; cur = null; continue; } // a later "LMS concern" line belongs to the clients below it
+        if (items.length && /^(lms\s*concern|nawala|mali|sobra|hindi|ayaw|dis\s*balance|discrepancy|wrong|missing)\b/i.test(line)) { concernText = line; cur = null; continue; } // a later "LMS concern" line belongs to the clients below it
         const loM = line.match(/^(?:lo|l)\s?0*(\d{1,2})\b[\s:.-]*(.*)$/i);
         if (loM) { lo = 'LO' + loM[1]; group = ''; cur = null; const rest = loM[2].trim(); if (rest) group = rest.replace(/\bgroup\b[\s:]*/i, '').trim(); continue; }
-        const gM = line.match(/^(?:group(?:\s*name)?\s*[:\-]?\s*)(.+)$/i) || line.match(/^(.+?)\s+group$/i);
+        const gM = line.match(/^(?:group(?:\s*name)?\s*[:;\-]?\s*)(.+)$/i) || line.match(/^(.+?)\s+group$/i);
         if (gM && !/^(mcbu|loan)/i.test(line)) { group = gM[1].trim(); cur = null; continue; }
-        const sM = line.match(/^(?:slot|sl|#)\s*(?:#|no\.?)?\s*[:#-]?\s*(\d{1,3})\b[\s:.-]*(.*)$/i);
-        if (sM) { startItem(); cur.slot = sM[1]; const rest = sM[2].trim(); if (rest && !labelOf(rest) && !/[✅❌❎✔✓☑✗×✘]/.test(rest)) cur.client = rest; else if (rest) cur.lines.push(rest); continue; }
+        // "Slot 5", "Sl#: 12", "Slot#-8 to 11", "Slot# 15 at 16", "Sl#: 1, 14, 15, 17" (one item per slot)
+        const sM = line.match(/^(?:slot|sl|#)\s*(?:#|no\.?)?\s*[:#-]*\s*(\d{1,3}(?:\s*(?:,|and|at|to|&|-)\s*\d{1,3})*)\b[\s:.-]*(.*)$/i);
+        if (sM) {
+            const slots = expandSlots(sM[1]);
+            slots.forEach((n, k) => { startItem(); cur.slot = n; if (k > 0) cur.client = ''; });
+            const rest = sM[2].trim();
+            if (rest && !labelOf(rest) && !/[✅❌❎✔✓☑✗×✘]/.test(rest) && slots.length === 1) cur.client = rest; else if (rest) cur.lines.push(rest);
+            continue;
+        }
+        // "Mercury # 2" = group name and slot on one line
+        const gsM = line.match(/^([A-Za-z][A-Za-z ]{1,25}?)\s*#\s*:?\s*(\d{1,3})$/);
+        if (gsM && !labelOf(line)) { group = gsM[1].trim(); startItem(); cur.slot = gsM[2]; continue; }
         const nM = line.match(/^(?:name(?:\s*client)?|client)\s*[:\-]\s*(.+)$/i);
         if (nM) { if (cur && !cur.client) cur.client = nM[1].trim(); else pendingClient = nM[1].trim(); continue; }
         if (cur) {
@@ -138,8 +188,14 @@ export function parseReports(text) {
     const prio = ['mcbuInterest', 'mcbu', 'csfIn', 'csfCollection', 'csf', 'loanBalance'];
     const headConcern = (() => { const c = detectConcern(firstConcern); return c !== 'other' ? c : head.concern; })();
     const itemConcern = (txt) => { const c = detectConcern(txt); return c !== 'other' ? c : headConcern; };
+    if (headConcern === 'slots' || headConcern === 'reopen') { // one request for the whole group, not one per slot number in the text
+        const gm = raw.match(/group(?:\s*name)?s?\s*[:\-]?\s*([A-Za-z][A-Za-z0-9 #&,-]{1,40}?)(?=\s*(?:sl\b|sl#|slot|thank|\n|$))/i);
+        const toSlot = headConcern === 'slots' ? slotTarget(firstConcern || raw) : null;
+        return { branchCode: head.branchCode ? normBranchCode(head.branchCode) : '', branchName: head.branchName, date: head.date, reportedBy, concern: headConcern,
+            items: [{ lo: lo || head.lo, group: String(group || head.group || gm?.[1] || '').replace(/^\s*name\s*[:\-]?\s*/i, '').replace(/\s*\bsl\b.*$/i, '').replace(/\s*sl#.*$/i, '').trim(), slot: '', client: '', concern: headConcern, targets: toSlot ? { toSlot: { right: toSlot } } : {}, note: '' }] };
+    }
     const result = items.map((it, i) => {
-        const targets = readValues(it.lines, null);
+        const targets = readValues(it.lines, labelOf(it.concernText ?? ''));
         if (i === 0 && !Object.keys(targets).length) Object.assign(targets, fromHeader);
         const main = prio.find((k) => targets[k]);
         const concern = main === 'mcbuInterest' ? 'mcbu-interest' : main === 'mcbu' ? 'mcbu' : main === 'loanBalance' ? 'loan-balance' : main === 'csfIn' ? 'csf-in' : (main === 'csf' || main === 'csfCollection') ? 'csf-adjust' : itemConcern(it.concernText);

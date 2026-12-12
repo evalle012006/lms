@@ -53,6 +53,7 @@ const SupportTransactionEditorPage = () => {
     const [restoring, setRestoring] = useState(true); // true until the URL state (refresh) has been applied
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
+    const [note, setNote] = useState(null);       // short info line after a save
     const [recon, setRecon] = useState(null);     // { loanId, items, latest } — loan vs its collection rows
     const [analyzeTick, setAnalyzeTick] = useState(0); // bumped after a save so the Analyze result (now stale) is cleared
     const [reloadTick, setReloadTick] = useState(0); // bumped to force the current tab to load again when nothing else it depends on changed
@@ -104,10 +105,12 @@ const SupportTransactionEditorPage = () => {
 
     useEffect(() => { loadTab(); }, [loadTab]);
 
-    async function checkLoan(loanId = loan?._id, afterEdit = false) {
+    async function checkLoan(loanId = loan?._id, afterEdit = false, editedRowId = null) {
         if (!loanId) return;
         const res = await fetchWrapper.get(api('reconcile') + '?loanId=' + encodeURIComponent(loanId));
         if (!res.success) { setError(res.message); return; }
+        // Only the NEWEST saved row is forwarded to the loan. Editing an older day changes that record only, so no loan check.
+        if (afterEdit && editedRowId && res.latest && res.latest._id !== editedRowId) { setRecon(null); setNote('Saved. This is not the latest collection, so only this record was changed and the loan was left alone.'); return; }
         // what the support already skipped for this loan is not offered again until the values change
         const seen = dismissed.current[loanId] ?? new Set();
         const items = res.items.filter((i) => !seen.has(sigOf(i)));
@@ -197,7 +200,7 @@ const SupportTransactionEditorPage = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [client, loan, tab, rowId, mode, restoring]);
 
-    const changeTab = (t) => { if (t === tab) setReloadTick((n) => n + 1); if (prefill && prefill.entity !== t) setPrefill(null); if (t !== 'loans' || !prefill) setRecon(null); setTab(t); setRowId(null); setRows([]); setLoaded(null); setError(null); };
+    const changeTab = (t) => { setNote(null); if (t === tab) setReloadTick((n) => n + 1); if (prefill && prefill.entity !== t) setPrefill(null); if (t !== 'loans' || !prefill) setRecon(null); setTab(t); setRowId(null); setRows([]); setLoaded(null); setError(null); };
 
     if (currentUser && !canUseSupportEditor(currentUser)) return null;
 
@@ -216,7 +219,7 @@ const SupportTransactionEditorPage = () => {
                 <SupportTabs />
                 <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
                     <div>
-                        <h1 className="text-2xl font-semibold text-gray-900">Support Transaction Editor</h1>
+                        <h1 className="text-2xl font-semibold text-gray-900">Manual Editor</h1>
                         <p className="text-sm text-gray-600">Every correction is validated, applied immediately and recorded: who, what, before / after and why.</p>
                     </div>
                 </div>
@@ -318,8 +321,11 @@ const SupportTransactionEditorPage = () => {
                             )}
                         </div>
 
+                        {note && <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 flex justify-between gap-3"><span>{note}</span><button onClick={() => setNote(null)} className="text-blue-700 hover:underline">Dismiss</button></div>}
                         {recon && (
-                            <div className="rounded-xl border border-primary-3 bg-primary-4/30 p-4 text-sm">
+                            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
+                            <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-primary-3 bg-white p-5 text-sm shadow-2xl">
+                                {recon.afterEdit && recon.items.length > 0 && <p className="mb-2 rounded-lg bg-amber-50 border border-amber-200 p-2 text-amber-900">You edited the latest collection, but the loan no longer matches it. Please review and apply the sync below.</p>}
                                 <p className="font-semibold text-primary-2">{recon.afterEdit ? 'Next step: does the loan need updating?' : 'Loan vs. its collection rows'}</p>
                                 {recon.items.length === 0 ? (
                                     <p className="mt-1 text-gray-700">The loan already matches its saved collection rows{recon.latest ? ` (latest ${String(recon.latest.dateAdded).slice(0, 10)})` : ''}. Nothing to update.</p>
@@ -342,12 +348,13 @@ const SupportTransactionEditorPage = () => {
                                         <Btn className="mt-3 mr-2" onClick={applyToLoan}>Review selected in loan editor</Btn>
                                     </>
                                 )}
-                                <Btn variant="secondary" className="mt-3" onClick={skipRecon}>{recon.items.length ? 'Skip' : 'Close'}</Btn>
+                                <Btn variant="secondary" className="mt-3" onClick={skipRecon}>{recon.items.length ? 'Skip for now' : 'Close'}</Btn>
+                            </div>
                             </div>
                         )}
 
                         {loan && <GroupLockBar groupId={loan.groupId} onChange={setLockMine} />}
-                        {loan && <AnalyzePanel key={`${loan._id}:${tab}:${tab === 'cashCollections' ? rowId ?? '' : ''}:${analyzeTick}`} loanId={loan._id} rowId={tab === 'cashCollections' ? rowId : null} locked={lockMine} onRepair={startRepair} />}
+                        {loan && <AnalyzePanel key={`${loan._id}:${tab}:${tab === 'cashCollections' ? rowId ?? '' : ''}:${analyzeTick}`} loanId={loan._id} rowId={tab === 'cashCollections' ? rowId : null} locked={lockMine} onRepair={startRepair} onFixed={() => loadTab()} />}
 
                         {/* editor */}
                         <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
@@ -413,7 +420,7 @@ const SupportTransactionEditorPage = () => {
                                         )}
                                         {rowId && <button onClick={() => { setRowId(null); setLoaded(null); }} className="mb-4 text-sm text-primary-2 hover:underline">← Back to the list</button>}
                                         {loaded && loaded.entity === (tab) && (
-                                            <RecordEditor key={loaded.record._id} entity={loaded.entity} record={loaded.record} fields={loaded.fields} onSaved={() => { setAnalyzeTick((n) => n + 1); setPrefill(null); loadTab(); if (tab === 'loans') { setRecon(null); } else if (tab === 'cashCollections' && loan) checkLoan(loan._id, true); }}
+                                            <RecordEditor key={loaded.record._id} entity={loaded.entity} record={loaded.record} fields={loaded.fields} onSaved={() => { setAnalyzeTick((n) => n + 1); setPrefill(null); loadTab(); if (tab === 'loans') { setRecon(null); } else if (tab === 'cashCollections' && loan) checkLoan(loan._id, true, loaded.record._id); }}
                                                 initialDraft={prefill?.entity === tab ? prefill.draft : undefined} initialReason={prefill?.entity === tab ? prefill.reason : undefined} autoFixed={prefill?.entity === tab ? prefill.auto : undefined} fixMeta={prefill?.entity === tab ? prefill.fix : undefined} />
                                         )}
                                         {tab === 'cashCollections' && rowId && loaded?.entity === 'cashCollections' && loaded.record?.draft !== true && (

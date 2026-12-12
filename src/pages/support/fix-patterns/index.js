@@ -52,7 +52,7 @@ const FixPatternsPage = () => {
             <div className="w-full max-w-[1700px] mx-auto space-y-4">
                 <SupportTabs />
                 <div className="flex flex-wrap items-center gap-3">
-                    <h1 className="text-xl font-semibold text-gray-900">Support fix patterns</h1>
+                    <h1 className="text-2xl font-semibold tracking-tight text-gray-900">Support Summary</h1>
                     <div className="ml-auto flex flex-wrap items-center gap-2 text-sm text-gray-700">
                         <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="border border-gray-300 rounded-lg px-2 py-1.5 text-gray-900" />
                         <span>to</span>

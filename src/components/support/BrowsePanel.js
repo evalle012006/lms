@@ -10,6 +10,7 @@ const api = (qs) => getApiBaseUrl() + 'support/browse?' + qs;
 const peso = (n) => Number(n ?? 0).toLocaleString('en-PH', { minimumFractionDigits: 2 });
 const STATUS_FILTERS = ['active', 'completed', 'closed', 'all'];
 const STORE = 'supportBrowseState';
+const STORE_TTL = 60 * 60 * 1000; // the remembered Branch > LO > Group position is forgotten after 1 hour
 const scheduleChips = (o) => (
     <span className="flex flex-wrap gap-1 mt-1">
         {(o.occurence || o.transactionType) && <Chip tone="teal">{o.occurence || o.transactionType}</Chip>}
@@ -54,7 +55,7 @@ const BrowsePanel = ({ onPickLoan, onGroupChange }) => {
         const res = await call(qs);
         if (res) {
             setTrail(next); setItems(res.items); setFound(null);
-            try { sessionStorage.setItem(STORE, JSON.stringify({ trail: next, status: st })); } catch (e) { /* storage blocked */ }
+            try { sessionStorage.setItem(STORE, JSON.stringify({ trail: next, status: st, at: Date.now() })); } catch (e) { /* storage blocked */ }
         } else { try { sessionStorage.removeItem(STORE); } catch (e) { /* ignore */ } }
     };
 
@@ -62,7 +63,8 @@ const BrowsePanel = ({ onPickLoan, onGroupChange }) => {
     useEffect(() => {
         try {
             const saved = JSON.parse(sessionStorage.getItem(STORE) || 'null');
-            if (saved?.trail?.length) { setStatus(saved.status || 'active'); open(saved.trail, saved.status || 'active'); }
+            if (saved?.at && Date.now() - saved.at > STORE_TTL) sessionStorage.removeItem(STORE);
+            else if (saved?.trail?.length && saved.at) { setStatus(saved.status || 'active'); open(saved.trail, saved.status || 'active'); }
         } catch (e) { /* ignore */ }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
