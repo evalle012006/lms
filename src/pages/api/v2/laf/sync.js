@@ -49,7 +49,16 @@ const GROUP_TYPE = createGraphType('groups', `
     branch { _id name code }
 `)('groups');
 
-export default publicApiHandler({ post: syncEntry });
+import { withRequestReceipt } from '@/services/request-receipt-service';
+
+// Resending the same offline entry (web queue or staff app outbox) returns the first answer
+// instead of inserting the application again. Keyed by the entry's offlineId per QR token.
+const offlineKey = (req) => {
+    const id = req.body?.offlineId || req.headers['x-request-id'];
+    return id && req.body?.qrToken ? { requestId: String(id), userId: `laf-offline:${req.body.qrToken}` } : null;
+};
+
+export default publicApiHandler({ post: withRequestReceipt('laf/sync', syncEntry, { key: offlineKey }) });
 
 async function syncEntry(req, res) {
     const {

@@ -48,9 +48,11 @@ function captureResponse(res) {
  * @param {string} endpoint  name stored on the receipt, e.g. 'cash-collections/saveV2'
  * @param {(req, res) => Promise<any>} handler
  */
-export const withRequestReceipt = (endpoint, handler) => async (req, res) => {
-    const requestId = getClientInfo(req)?.requestId;
-    const userId = req?.auth?.sub;
+// opts.key(req) -> { requestId, userId } for public endpoints with no signed-in user (offline LAF sync).
+export const withRequestReceipt = (endpoint, handler, opts = {}) => async (req, res) => {
+    const custom = opts.key ? opts.key(req) : null;
+    const requestId = custom?.requestId ?? getClientInfo(req)?.requestId;
+    const userId = custom?.userId ?? req?.auth?.sub;
     if (!requestId || !userId) return handler(req, res);
 
     const existing = await findReceipt(requestId, userId);

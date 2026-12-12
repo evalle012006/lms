@@ -47,7 +47,9 @@ async function uploadBase64ToSpaces(base64DataUrl, tempAppId) {
     return key;
 }
 
-export default apiHandler({ post: syncOfflineDrafts });
+import { withRequestReceipt } from '@/services/request-receipt-service';
+
+export default apiHandler({ post: withRequestReceipt('laf/ci/offline-sync', syncOfflineDrafts) });
 
 async function syncOfflineDrafts(req, res) {
     const { drafts } = req.body;
