@@ -1,5 +1,7 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import moment from "moment";
+import { fetchWrapper } from "@/lib/fetch-wrapper";
+import { getApiBaseUrl } from "@/lib/constants";
 
 const money = (value) => {
   const num = Number(value || 0);
@@ -12,14 +14,15 @@ const money = (value) => {
 
 const MIS = ({ branchId, selectedDate }) => {
   const selectedMoment = moment(selectedDate || undefined);
+  const [dailyData, setDailyData] = useState({});
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
 
   const monthName = selectedMoment.format("MMMM").toUpperCase();
   const year = selectedMoment.format("YYYY");
 
-  // ============================================================
-  // TEMPORARY DATA
-  // We will connect every MIS field to transactions one by one.
-  // ============================================================
+  // Values not present in the existing DCS API remain zero until the source
+  // system exposes them. This keeps the MIS from displaying guessed figures.
 
   const previousBalance = {
     newMember: 0,
@@ -116,6 +119,115 @@ const MIS = ({ branchId, selectedDate }) => {
     return result;
   }, [selectedDate]);
 
+  useEffect(() => {
+    let active = true;
+
+    const loadMonth = async () => {
+      if (!branchId || !selectedDate) {
+        setDailyData({});
+        setLoadError("");
+        setLoading(false);
+        return;
+      }
+
+      const monthStart = moment(selectedDate).startOf("month");
+      const monthEnd = moment(selectedDate).endOf("month");
+      const workDates = [];
+
+      for (const cursor = monthStart.clone(); cursor.isSameOrBefore(monthEnd, "day"); cursor.add(1, "day")) {
+        if (cursor.isoWeekday() <= 5) workDates.push(cursor.format("YYYY-MM-DD"));
+      }
+
+      setLoading(true);
+      setLoadError("");
+      setDailyData({});
+
+      try {
+        const monthData = {};
+
+        // Limit each batch so loading a month does not flood the DCS API.
+        for (let index = 0; index < workDates.length; index += 4) {
+          const batch = workDates.slice(index, index + 4);
+          const results = await Promise.all(batch.map(async (date) => {
+            const baseParams = new URLSearchParams({
+              branch_id: branchId,
+              selected_date: date,
+            });
+            const dcsParams = new URLSearchParams(baseParams);
+            dcsParams.set("_name", "get_daily_collection_sheet_v2");
+            const releaseParams = new URLSearchParams(baseParams);
+            releaseParams.set("_name", "get_cashbook_loan_releases");
+
+            const [dcsResponse, releaseResponse] = await Promise.all([
+              fetchWrapper.get(`${getApiBaseUrl()}dcs?${dcsParams.toString()}`),
+              fetchWrapper.get(`${getApiBaseUrl()}dcs?${releaseParams.toString()}`),
+            ]);
+
+            if (dcsResponse?.success === false || !Array.isArray(dcsResponse?.data)) {
+              throw new Error(dcsResponse?.message || `Unable to load MIS data for ${date}.`);
+            }
+            if (releaseResponse?.success === false) {
+              throw new Error(releaseResponse?.message || `Unable to load loan releases for ${date}.`);
+            }
+
+            const rows = dcsResponse.data.map((item) => item?.data || item || {});
+            const sum = (...keys) => rows.reduce((total, row) => {
+              const value = keys.map((key) => row?.[key]).find((item) => item !== undefined && item !== null);
+              const number = Number(value ?? 0);
+              return total + (Number.isFinite(number) ? number : 0);
+            }, 0);
+            const releaseRows = Array.isArray(releaseResponse?.data)
+              ? releaseResponse.data
+              : [];
+            const releases = releaseRows[0] || {};
+
+            return [date, {
+              _hasDcsData: rows.length > 0,
+              newMember: sum("admissionNo", "admission_no"),
+              actualCollection: sum("mcbuActual", "mcbu_actual"),
+              withdrawal: sum("mcbuWithdrawal", "mcbu_withdrawal"),
+              interest: sum("mcbuInterest", "mcbu_interest"),
+              returnPerson: sum("mcbuReturnNo", "mcbu_return_no"),
+              returnAmount: sum("mcbuReturnAmount", "mcbu_return_amount"),
+              mcbuBalanceAmount: sum("mcbuBalance", "mcbu_balance"),
+              csfActualCollection: sum("csfCollection", "csf_collection") + sum("csfIn", "csf_in"),
+              csfWithdrawal: sum("csfWithdrawal", "csf_withdrawal"),
+              csfRefund: sum("csfReturnAmount", "csf_return_amount"),
+              csfBalance: sum("csfBalance", "csf_balance"),
+              regularReleasePerson: Number(releases.regular_loan_release_persons) || 0,
+              regularPrincipal: Number(releases.regular_loan_release_principal) || 0,
+              otherReleasePerson: Number(releases.other_loan_release_persons) || 0,
+              otherPrincipal: Number(releases.other_loan_release_principal) || 0,
+              collectionRegular: sum("regularLoanActual", "regular_loan_actual"),
+              collectionOther: sum("otherLoanActual", "other_loan_actual") + sum("weekly12Actual", "weekly_12_actual"),
+              renewalPerson: sum("renewalNo", "renewal_no"),
+              renewalAmount: sum("renewalAmount", "renewal_amount"),
+              offsetPerson: sum("offsetNo", "offset_no"),
+              offsetAmount: sum("offsetAmount", "offset_amount"),
+              grandTotalPerson: sum("activeBorrowers", "active_borrowers"),
+              grandTotalAmount: sum("totalLoanBalance", "total_loan_balance"),
+            }];
+          }));
+
+          results.forEach(([date, data]) => { monthData[date] = data; });
+        }
+
+        if (active) setDailyData(monthData);
+      } catch (error) {
+        console.error("LOAD MIS MONTH ERROR:", error);
+        if (active) {
+          setDailyData({});
+          setLoadError(error?.message || "Unable to load MIS data.");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    loadMonth();
+    return () => { active = false; };
+  }, [branchId, selectedDate]);
+
   const emptyDay = () => ({
     newMember: 0,
 
@@ -167,8 +279,6 @@ const MIS = ({ branchId, selectedDate }) => {
     grandTotalAmount: 0,
   });
 
-  const dailyData = {};
-
   const getDayData = (date) => {
     return dailyData[date] || emptyDay();
   };
@@ -183,17 +293,39 @@ const MIS = ({ branchId, selectedDate }) => {
 
   const sumWeek = (week) => {
     const total = emptyDay();
+    const balanceFields = new Set([
+      "mcbuBalancePerson", "mcbuBalanceAmount", "csfBalance",
+      "regularBalancePerson", "regularBalanceAmount", "otherBalancePerson",
+      "otherBalanceAmount", "grandTotalPerson", "grandTotalAmount",
+    ]);
 
     week.forEach((row) => {
       const data = getDayData(row.date);
 
       Object.keys(total).forEach((key) => {
-        total[key] += Number(data[key] || 0);
+        if (!balanceFields.has(key)) total[key] += Number(data[key] || 0);
       });
     });
 
+    const lastDataDay = [...week].reverse().find((row) => dailyData[row.date]?._hasDcsData);
+    const lastDay = getDayData(lastDataDay?.date || week[week.length - 1]?.date);
+    balanceFields.forEach((key) => { total[key] = Number(lastDay[key] || 0); });
+
     return total;
   };
+
+  const monthlyTotals = useMemo(() => {
+    const totals = emptyDay();
+
+    weeks.forEach((week) => {
+      const weeklyTotals = sumWeek(week);
+      Object.keys(totals).forEach((key) => {
+        totals[key] += Number(weeklyTotals[key] || 0);
+      });
+    });
+
+    return totals;
+  }, [weeks, dailyData]);
 
   return (
     <div className="mis-wrapper">
@@ -222,6 +354,10 @@ const MIS = ({ branchId, selectedDate }) => {
             <span>{year}</span>
           </div>
         </div>
+
+        {loading && <div className="mis-load-message">Loading MIS data…</div>}
+        {!loading && !branchId && <div className="mis-load-message">Select a branch to load MIS data.</div>}
+        {!loading && loadError && <div className="mis-load-error">{loadError}</div>}
 
         {/* ======================================================
             TABLE
@@ -631,6 +767,14 @@ const MIS = ({ branchId, selectedDate }) => {
                 </React.Fragment>
               );
             })}
+
+            {/* MONTHLY TOTAL: sum of the displayed weekly totals */}
+            <tr className="monthly-row">
+              <td>Monthly total</td>
+              {Object.keys(monthlyTotals).map((key) => (
+                <td key={key}>{numberCell(monthlyTotals[key], true)}</td>
+              ))}
+            </tr>
           </tbody>
         </table>
       </div>
@@ -694,6 +838,15 @@ const MIS = ({ branchId, selectedDate }) => {
           font-size: 10px;
           color: #000;
         }
+
+        .mis-load-message,
+        .mis-load-error {
+          padding: 6px 0;
+          font-size: 12px;
+        }
+
+        .mis-load-message { color: #64748b; }
+        .mis-load-error { color: #b91c1c; }
 
         .mis-table th,
         .mis-table td {
@@ -806,6 +959,19 @@ const MIS = ({ branchId, selectedDate }) => {
         }
 
         .weekly-row td:first-child {
+          text-align: left;
+        }
+
+        .monthly-row td {
+          background: #fff3bf !important;
+          color: red;
+          font-weight: 700;
+          font-style: italic;
+          text-align: right;
+          border-top: 2px solid #111;
+        }
+
+        .monthly-row td:first-child {
           text-align: left;
         }
       `}</style>

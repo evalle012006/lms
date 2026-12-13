@@ -46,6 +46,15 @@ const ALLOWED_TYPES = [
     "cash_advance",
     "special_advance",
     "bad_debt_collection",
+
+    // W/Tax, EE&ER Receipts
+    "employers_contribution_sss_ph_hdmf",
+    "witheld_tax",
+
+    // Other Receipts
+    "office_rental_deposit",
+    "pag_ibig_loan_collection",
+    "sss_loan_collection",
 ];
 
 export default apiHandler({

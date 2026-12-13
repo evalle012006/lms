@@ -99,6 +99,8 @@ const SummaryPanel = ({
                     break;
 
                 case 'passbook':
+                case 'passbook_new_client':
+                case 'passbook_replacement':
                     totals.otherIncomePassbook += amount;
                     break;
 
@@ -116,6 +118,7 @@ const SummaryPanel = ({
         staffLoanCollection,
         staffLoanInterest,
         otherReceiptsCollections,
+        wtaxCollections,
     } = useMemo(() => {
         const totals = {
             staffCbuCollection: 0,
@@ -123,6 +126,7 @@ const SummaryPanel = ({
             staffLoanCollection: 0,
             staffLoanInterest: 0,
             otherReceiptsCollections: 0,
+            wtaxCollections: 0,
         };
 
         if (!branchId || !selectedDate) return totals;
@@ -155,7 +159,16 @@ const SummaryPanel = ({
                     totals.staffLoanInterest += amount;
                     break;
 
+                // 10 - W/Tax, EE&ER
+                case 'employers_contribution_sss_ph_hdmf':
+                case 'witheld_tax':
+                    totals.wtaxCollections += amount;
+                    break;
+
                 // 14 - Other Receipts
+                case 'office_rental_deposit':
+                case 'pag_ibig_loan_collection':
+                case 'sss_loan_collection':
                 case 'bad_debt_collection':
                 case 'salary_advance':
                 case 'motorcycle_loan':
@@ -364,7 +377,7 @@ const SummaryPanel = ({
         rcptLrf: d.rcptLrf,
         rcptCbhb: d.rcptCbhb,
         rcptAddHospi: d.rcptAddHospi,
-        rcptWtax: Number(d.rcptWtax) || 0,
+        rcptWtax: (Number(d.rcptWtax) || 0) + wtaxCollections,
         rcptMcbuUnclaimedIn: Number(d.rcptMcbuUnclaimedIn) || 0,
         rcptOtherIncomePassbook: (Number(dcsTotals?.admissionNo) || 0) * passbookFee + otherIncomePassbook,
         rcptOtherIncome: Number(d.rcptOtherIncome || 0) + otherIncomeReceipts + staffLoanInterest,
@@ -426,10 +439,15 @@ const SummaryPanel = ({
         amounts.payFundTransferOut -
         (Number(d.payFundTransferOut) || 0);
 
+    const otherPaymentsDifference =
+        amounts.payOtherPayments -
+        (Number(d.payOtherPayments) || 0);
+
     const totalPaymentDifference =
         mcbuReturnDifference +
         csfReturnDifference +
-        fundTransferOutDifference;
+        fundTransferOutDifference +
+        otherPaymentsDifference;
 
     // ── UPDATED TOTALS ───────────────────────────────────
 
@@ -444,6 +462,7 @@ const SummaryPanel = ({
             staffLoanCollection +
             staffLoanInterest +
             otherReceiptsCollections +
+            wtaxCollections +
             mcbuInterestReceipt +
             (amounts.rcptOtherIncomePassbook - Number(d.rcptOtherIncomePassbook || 0)) +
             (otherIncomePicture - Number(d.rcptOtherReceiptsPicture || 0))

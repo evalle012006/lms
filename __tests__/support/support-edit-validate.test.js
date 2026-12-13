@@ -1,5 +1,7 @@
+//__tests__/support/support-edit-validate.test.js
 import { validateEdit } from '@/lib/support-edit-validate';
 import { diffFields } from '@/lib/support-edit-config';
+import { NEGATIVE_OFFSET_SAVINGS_MESSAGE } from '@/lib/collection-rules';
 
 const loan = { _id: 'L1', occurence: 'weekly', weeklyScheduleType: 'standard', principalLoan: 10000, amountRelease: 12000, loanBalance: 6000, activeLoan: 500, targetCollection: 500, lrfCollection: 100, loanRelease: 12000, mcbu: 500, csf: 100, status: 'active', loanTerms: 24, noOfPayments: 12, ldfApproved: true };
 const run = (entity, before, proposed, ctx = {}) => validateEdit({ entity, before, changes: diffFields(entity, before, proposed), ctx });
@@ -119,5 +121,222 @@ describe('empty values on required fields', () => {
         expect(run('client', client, { firstName: '' }).errors.map(e => e.field)).toContain('firstName');
         expect(run('client', client, { middleName: '' }).errors).toEqual([]);
         expect(run('loans', loan, { loanBalance: null }).errors.map(e => e.field)).toContain('loanBalance');
+    });
+});
+
+describe('negative savings offset validation', () => {
+    const row = {
+        _id: 'C1',
+        loanId: 'L1',
+        occurence: 'weekly',
+        status: 'active',
+        draft: false,
+        remarks: {
+            label: 'For Close/Offset',
+            value: 'offset-unclaimed'
+        },
+        targetCollection: 500,
+        paymentCollection: 500,
+        loanBalance: 5500,
+        amountRelease: 12000,
+        activeLoan: 500,
+        mcbu: 500,
+        csf: 100,
+        closeRemarks: 'Test offset'
+    };
+
+    const hasOffsetError = result =>
+        result.errors.some(
+            e => e.message === NEGATIVE_OFFSET_SAVINGS_MESSAGE
+        );
+
+    it.each([
+        [-100, 500],
+        [500, -100],
+        [-100, -100],
+        [0, -0.01],
+        [-0.01, 0]
+    ])(
+        'blocks offset with MCBU %s and CSF %s',
+        (mcbu, csf) => {
+            const result = run(
+                'cashCollections',
+                row,
+                { paymentCollection: 1000 },
+                {
+                    loan: {
+                        ...loan,
+                        mcbu,
+                        csf
+                    }
+                }
+            );
+
+            expect(hasOffsetError(result)).toBe(true);
+        }
+    );
+
+    it.each([
+        [0, 0],
+        [500, 100],
+        [0, 100],
+        [500, 0]
+    ])(
+        'allows savings validation with MCBU %s and CSF %s',
+        (mcbu, csf) => {
+            const result = run(
+                'cashCollections',
+                row,
+                { paymentCollection: 1000 },
+                {
+                    loan: {
+                        ...loan,
+                        mcbu,
+                        csf
+                    }
+                }
+            );
+
+            expect(hasOffsetError(result)).toBe(false);
+        }
+    );
+
+    it('blocks negative MCBU on the collection row', () => {
+        const result = run(
+            'cashCollections',
+            { ...row, mcbu: -100 },
+            { paymentCollection: 1000 },
+            { loan }
+        );
+
+        expect(hasOffsetError(result)).toBe(true);
+    });
+
+    it('blocks negative CSF on the collection row', () => {
+        const result = run(
+            'cashCollections',
+            { ...row, csf: -100 },
+            { paymentCollection: 1000 },
+            { loan }
+        );
+
+        expect(hasOffsetError(result)).toBe(true);
+    });
+
+    it('blocks manipulated positive savings', () => {
+        const result = run(
+            'cashCollections',
+            row,
+            {
+                mcbu: 1000,
+                csf: 500,
+                paymentCollection: 1000
+            },
+            {
+                loan: {
+                    ...loan,
+                    mcbu: -100
+                }
+            }
+        );
+
+        expect(hasOffsetError(result)).toBe(true);
+    });
+
+    it('blocks offset when the loan is missing', () => {
+        const result = run(
+            'cashCollections',
+            row,
+            { paymentCollection: 1000 },
+            { loan: null }
+        );
+
+        expect(result.errors).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    field: 'remarks',
+                    message:
+                        'Cannot validate offset savings because the associated loan was not found.'
+                })
+            ])
+        );
+    });
+
+    it('permits savings-only correction', () => {
+        const result = run(
+            'cashCollections',
+            { ...row, mcbu: -100 },
+            { mcbu: 0 },
+            {
+                loan: {
+                    ...loan,
+                    mcbu: -100
+                }
+            }
+        );
+
+        expect(hasOffsetError(result)).toBe(false);
+    });
+
+    it('blocks correction combined with payment changes', () => {
+        const result = run(
+            'cashCollections',
+            { ...row, mcbu: -100 },
+            {
+                mcbu: 0,
+                paymentCollection: 1000
+            },
+            {
+                loan: {
+                    ...loan,
+                    mcbu: -100
+                }
+            }
+        );
+
+        expect(hasOffsetError(result)).toBe(true);
+    });
+
+    it('does not block non-offset transactions', () => {
+        const result = run(
+            'cashCollections',
+            {
+                ...row,
+                remarks: 'paid',
+                mcbu: -100
+            },
+            { paymentCollection: 1000 },
+            {
+                loan: {
+                    ...loan,
+                    mcbu: -100
+                }
+            }
+        );
+
+        expect(hasOffsetError(result)).toBe(false);
+    });
+
+    it('blocks matured PD offset with negative savings', () => {
+        const result = run(
+            'cashCollections',
+            {
+                ...row,
+                maturedPD: true,
+                remarks: {
+                    label: 'For Close/Offset - Matured PD Client',
+                    value: 'offset-matured-pd'
+                }
+            },
+            { paymentCollection: 1000 },
+            {
+                loan: {
+                    ...loan,
+                    csf: -100
+                }
+            }
+        );
+
+        expect(hasOffsetError(result)).toBe(true);
     });
 });

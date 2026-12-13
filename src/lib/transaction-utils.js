@@ -1,3 +1,4 @@
+//src/lib/transaction-utils.js
 /**
  * Cash Collection Save Utility
  * 
@@ -56,8 +57,19 @@ export const ERROR_CODES = {
     TIMEOUT: 'TIMEOUT',
     SERVER_ERROR: 'SERVER_ERROR',
     VALIDATION_ERROR: 'VALIDATION_ERROR',
+    OFFSET_NEGATIVE_SAVINGS: 'OFFSET_NEGATIVE_SAVINGS',
+    OFFSET_UNCLAIMED_NO_SURPLUS: 'OFFSET_UNCLAIMED_NO_SURPLUS',
+    OFFSET_LOAN_NOT_FOUND: 'OFFSET_LOAN_NOT_FOUND',
     PARTIAL_FAILURE: 'PARTIAL_FAILURE',
     UNKNOWN: 'UNKNOWN'
+};
+
+export const isOffsetValidationError = (error) => {
+    return [
+        ERROR_CODES.OFFSET_NEGATIVE_SAVINGS,
+        ERROR_CODES.OFFSET_UNCLAIMED_NO_SURPLUS,
+        ERROR_CODES.OFFSET_LOAN_NOT_FOUND
+    ].includes(error?.code);
 };
 
 // ============================================
@@ -249,16 +261,16 @@ export async function saveCashCollectionWithRetry(data, options = {}) {
                 onRetry(attempt, error);
             },
             shouldRetry: (error) => {
-                // Don't retry date mismatch or validation errors
+                if (isOffsetValidationError(error)) return false;
+
                 if (error.code === ERROR_CODES.DATE_MISMATCH) return false;
                 if (error.code === ERROR_CODES.VALIDATION_ERROR) return false;
                 if (error.code === ERROR_CODES.CSF_CONFIG_MISMATCH) return false;
+
                 return true;
             }
         }
     );
-    
-    // Step 4: Post-save verification
     onProgress({ step: 'verifying', message: 'Verifying transaction...' });
     
     return {

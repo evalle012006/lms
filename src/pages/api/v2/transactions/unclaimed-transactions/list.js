@@ -515,6 +515,23 @@ async function getUnclaimedOffsetTransactions(
     currentSystemDate
 ) {
     const where = {
+        status: {
+            _eq: 'closed'
+        },
+
+        _or: [
+            {
+                draft: {
+                    _eq: false
+                }
+            },
+            {
+                draft: {
+                    _is_null: true
+                }
+            }
+        ],
+
         remarks: {
             _contains: {
                 value: 'offset-unclaimed'

@@ -10,6 +10,7 @@ import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
 import { normalizePhone } from '@/lib/phone-utils';
 import { issueRefreshToken } from '@/services/refresh-token-service';
 import { isPasswordLoginEnabled } from '@/lib/password-login-settings';
+import { buildClientTokenPayload, requiresPasswordChange } from '@/lib/client-password-change';
 
 const { serverRuntimeConfig } = getConfig();
 const graph = new GraphProvider();
@@ -118,9 +119,12 @@ async function loginWithPassword(req, res) {
             })
         );
 
+        const mustChangePassword = requiresPasswordChange(account);
         const refreshToken = await issueRefreshToken(account._id);
         const token = jwt.sign(
-            { typ: 'client', clientAccountId: account._id, clientId: account.client_id },
+            // `pwc` makes the API itself refuse everything but set-password
+            // until the temporary password is replaced (client-jwt-middleware).
+            buildClientTokenPayload(account, { mustChangePassword }),
             serverRuntimeConfig.clientSecret,
             { expiresIn: '30m' }
         );
@@ -134,7 +138,7 @@ async function loginWithPassword(req, res) {
             // screen before granting normal access — set on every
             // staff-generated password (activation or reset), since staff
             // and possibly others present know that password.
-            mustChangePassword: account.password_is_temporary === true,
+            mustChangePassword,
         });
 
     } catch (error) {

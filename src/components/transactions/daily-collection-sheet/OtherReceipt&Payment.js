@@ -5,6 +5,7 @@ import { getApiBaseUrl } from "@/lib/constants";
 const OtherReceiptPayment = ({ branchId, selectedDate }) => {
   const [activeSheet, setActiveSheet] = useState("receipt");
   const [transactions, setTransactions] = useState([]);
+  const [otherReceiptTransactions, setOtherReceiptTransactions] = useState([]);
 
   useEffect(() => {
     if (!branchId) {
@@ -59,6 +60,50 @@ const OtherReceiptPayment = ({ branchId, selectedDate }) => {
       active = false;
     };
   }, [branchId]);
+
+  const monthKey = String(
+    selectedDate || new Date().toISOString().slice(0, 10)
+  ).slice(0, 7);
+
+  useEffect(() => {
+    if (!branchId) {
+      setOtherReceiptTransactions([]);
+      return undefined;
+    }
+
+    let active = true;
+    const params = new URLSearchParams({
+      branch_id: String(branchId),
+      month: monthKey,
+    });
+
+    const loadOtherReceiptTransactions = async () => {
+      try {
+        const response = await fetchWrapper.get(
+          `${getApiBaseUrl()}transactions/dcs/other-receipts?${params.toString()}`
+        );
+
+        if (!active) return;
+        if (response?.error || response?.success === false) {
+          throw new Error(
+            response?.message || "Failed to load Other Receipts transactions."
+          );
+        }
+
+        setOtherReceiptTransactions(
+          Array.isArray(response?.transactions) ? response.transactions : []
+        );
+      } catch (error) {
+        console.error("Load Other Receipts summary error:", error);
+        if (active) setOtherReceiptTransactions([]);
+      }
+    };
+
+    loadOtherReceiptTransactions();
+    return () => {
+      active = false;
+    };
+  }, [branchId, monthKey]);
 
   // =========================================================
   // DATE / MONTH / YEAR
@@ -497,6 +542,14 @@ const OtherReceiptPayment = ({ branchId, selectedDate }) => {
     );
   };
 
+  // The Transaction tab records staff loan repayments as a dedicated type.
+  // Existing Cashbook logic treats these as salary-advance collections, which
+  // correspond to the Cash Advance (Collection) column in this report.
+  const staffLoanCollectionColumnIndex =
+    activeSheet === "receipt"
+      ? allColumns.findIndex((column) => column.transactionCode === "015")
+      : -1;
+
   const rows = useMemo(() => {
     const wantedCategory =
       activeSheet === "receipt"
@@ -588,6 +641,26 @@ const OtherReceiptPayment = ({ branchId, selectedDate }) => {
         });
       });
 
+      if (activeSheet === "receipt" && staffLoanCollectionColumnIndex >= 0) {
+        otherReceiptTransactions.forEach((transaction) => {
+          const transactionDate = String(
+            transaction?.transaction_date || ""
+          ).slice(0, 10);
+          if (
+            transactionDate !== dateKey ||
+            transaction?.transaction_type !== "staff_loan_collection"
+          ) {
+            return;
+          }
+
+          const amount = Number(transaction?.amount || 0);
+          if (!Number.isFinite(amount) || amount <= 0) return;
+
+          values[staffLoanCollectionColumnIndex] =
+            Number(values[staffLoanCollectionColumnIndex] || 0) + amount;
+        });
+      }
+
       return {
         day,
         weekday: date.toLocaleDateString("en-US", {
@@ -598,10 +671,12 @@ const OtherReceiptPayment = ({ branchId, selectedDate }) => {
     });
   }, [
     transactions,
+    otherReceiptTransactions,
     activeSheet,
     currentDate,
     daysInMonth,
     allColumns,
+    staffLoanCollectionColumnIndex,
   ]);
 
   const weekdayRows = useMemo(() => {

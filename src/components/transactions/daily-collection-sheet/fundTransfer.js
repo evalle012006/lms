@@ -1,5 +1,7 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import moment from "moment";
+import { fetchWrapper } from "@/lib/fetch-wrapper";
+import { getApiBaseUrl } from "@/lib/constants";
 
 const money = (value) => {
   const n = Number(value || 0);
@@ -17,13 +19,95 @@ const FundTransfer = ({ branchId, selectedDate }) => {
 
   const monthLabel = reportDate.format("MMMM").toUpperCase();
   const yearLabel = reportDate.format("YYYY");
+  const monthKey = reportDate.format("YYYY-MM");
+  const [transfers, setTransfers] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
 
-  // ============================================================
-  // TEMPORARY EMPTY DATA
-  // We will connect these columns to the database one by one.
-  // ============================================================
+  useEffect(() => {
+    if (!branchId) {
+      setTransfers([]);
+      setLoadError("");
+      setLoading(false);
+      return undefined;
+    }
 
-  const dailyData = {};
+    let cancelled = false;
+    const params = new URLSearchParams({ branch_id: String(branchId), month: monthKey });
+
+    const loadTransfers = async () => {
+      setLoading(true);
+      setLoadError("");
+      try {
+        const response = await fetchWrapper.get(
+          getApiBaseUrl() + "transactions/dcs/fund-transfer?" + params.toString()
+        );
+        if (response?.error || response?.success === false) {
+          throw new Error(response?.message || "Failed to load approved fund transfers.");
+        }
+        if (!cancelled) {
+          setTransfers(Array.isArray(response?.data) ? response.data : []);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setTransfers([]);
+          setLoadError(error?.message || "Failed to load approved fund transfers.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    loadTransfers();
+    return () => {
+      cancelled = true;
+    };
+  }, [branchId, monthKey]);
+
+  const dailyData = useMemo(() => {
+    const result = {};
+    const getRow = (key) => {
+      if (!result[key]) {
+        result[key] = {
+          receiptDescription: "",
+          receiptMainOffice: 0,
+          receiptBranches: 0,
+          paymentDescription: "",
+          paymentMainOffice: 0,
+          paymentBranches: 0,
+        };
+      }
+      return result[key];
+    };
+    const appendDescription = (current, value) =>
+      current ? current + "; " + value : value;
+
+    transfers.forEach((transfer) => {
+      const date = moment(transfer.insertedDate);
+      if (!date.isValid()) return;
+      const row = getRow(date.format("YYYY-MM-DD"));
+      const amount = Number(transfer.amount) || 0;
+      const giverId = String(transfer.giverBranchId || "");
+      const receiverId = String(transfer.receiverBranchId || "");
+      const selectedBranchId = String(branchId || "");
+      const giver = transfer.giverBranch || {};
+      const receiver = transfer.receiverBranch || {};
+      const code = transfer.transactionCode || "";
+      const description = [giver.code || giver.name, code].filter(Boolean).join(" - ");
+
+      if (receiverId === selectedBranchId && giverId !== selectedBranchId) {
+        if (giver.code === "B000") row.receiptMainOffice += amount;
+        else row.receiptBranches += amount;
+        row.receiptDescription = appendDescription(row.receiptDescription, description);
+      } else if (giverId === selectedBranchId && receiverId !== selectedBranchId) {
+        if (receiver.code === "B000") row.paymentMainOffice += amount;
+        else row.paymentBranches += amount;
+        row.paymentDescription = appendDescription(row.paymentDescription, description);
+      }
+    });
+
+    return result;
+  }, [transfers, branchId]);
 
   // ============================================================
   // GENERATE MONDAY-FRIDAY ROWS FOR SELECTED MONTH
@@ -175,81 +259,31 @@ const FundTransfer = ({ branchId, selectedDate }) => {
     return totals;
   };
 
-  const monthlyTotals = useMemo(() => {
-    const totals = {
-      receiptMainOffice: 0,
-      receiptCBHB: 0,
-      receiptBranches: 0,
-      receiptPagibigSSS: 0,
-      receiptStaffAccounts: 0,
-      receiptRemittances: 0,
-      receiptTotal: 0,
-
-      paymentMainOffice: 0,
-      paymentClientDeath: 0,
-      paymentBranches: 0,
-      paymentPagibigSSS: 0,
-      paymentStaffAccounts: 0,
-      paymentTotal: 0,
-    };
-
-    weeks.flat().forEach((date) => {
-      const row = getDayData(date);
-
-      totals.receiptMainOffice += Number(
-        row.receiptMainOffice || 0
-      );
-
-      totals.receiptCBHB += Number(
-        row.receiptCBHB || 0
-      );
-
-      totals.receiptBranches += Number(
-        row.receiptBranches || 0
-      );
-
-      totals.receiptPagibigSSS += Number(
-        row.receiptPagibigSSS || 0
-      );
-
-      totals.receiptStaffAccounts += Number(
-        row.receiptStaffAccounts || 0
-      );
-
-      totals.receiptRemittances += Number(
-        row.receiptRemittances || 0
-      );
-
-      totals.receiptTotal += receiptTotal(row);
-
-      totals.paymentMainOffice += Number(
-        row.paymentMainOffice || 0
-      );
-
-      totals.paymentClientDeath += Number(
-        row.paymentClientDeath || 0
-      );
-
-      totals.paymentBranches += Number(
-        row.paymentBranches || 0
-      );
-
-      totals.paymentPagibigSSS += Number(
-        row.paymentPagibigSSS || 0
-      );
-
-      totals.paymentStaffAccounts += Number(
-        row.paymentStaffAccounts || 0
-      );
-
-      totals.paymentTotal += paymentTotal(row);
+  const monthlyTotals = weeks.reduce((totals, week) => {
+    const weeklyTotals = getWeekTotals(week);
+    Object.keys(totals).forEach((key) => {
+      totals[key] += weeklyTotals[key];
     });
-
     return totals;
-  }, [weeks]);
+  }, getWeekTotals([]));
 
   return (
     <div className="ft-report">
+      {!branchId ? (
+        <div className="p-4 text-sm text-amber-800" role="status">
+          Select a branch to view its approved fund transfers.
+        </div>
+      ) : null}
+      {loading ? (
+        <div className="p-4 text-sm text-gray-600" role="status">
+          Loading approved fund transfers…
+        </div>
+      ) : null}
+      {loadError ? (
+        <div className="p-4 text-sm text-red-700" role="alert">
+          {loadError}
+        </div>
+      ) : null}
       <div className="ft-scroll">
         <div className="ft-sheet">
 
