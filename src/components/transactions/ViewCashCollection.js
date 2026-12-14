@@ -592,6 +592,7 @@ const ViewCashCollectionPage = ({ pageNo, dateFilter, type }) => {
 
                 if (cc.transferGiverDetails.length > 0 || cc.transferReceivedDetails.length > 0) {
                     collection.mcbuStr = formatPricePhp(collection.mcbu);
+                    collection.csfStr = collection.csf > 0 ? formatPricePhp(collection.csf) : '-';
                     collection.totalReleasesStr = formatPricePhp(collection.totalReleases);
                     collection.totalLoanBalanceStr = formatPricePhp(collection.totalLoanBalance);
 
