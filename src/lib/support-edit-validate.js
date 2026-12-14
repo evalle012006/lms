@@ -60,6 +60,7 @@ export function validateEdit({ entity, before = {}, changes = [], ctx = {} }) {
         }
         if (def.type === 'enum' && !def.options.includes(String(v))) err(c.field, `${def.label} must be one of: ${def.options.join(', ')}.`);
         if (def.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(String(v))) err(c.field, `${def.label} must be a date (YYYY-MM-DD).`);
+        if (def.type === 'datetime' && !/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/.test(String(v))) err(c.field, `${def.label} must be a date and time (YYYY-MM-DD HH:mm:ss).`);
     }
     if (errors.length) return { errors, warnings };
 
@@ -258,6 +259,38 @@ export function validateEdit({ entity, before = {}, changes = [], ctx = {} }) {
         if (n('activeLoan') > TOL) err('activeLoan', `A completed loan must have a 0 active loan (currently ${fmt(n('activeLoan'))}).`);
         if (!has(after.fullPaymentDate)) err('fullPaymentDate', 'A completed loan needs a full payment date.');
         else if (String(after.fullPaymentDate).slice(0, 10) > today) err('fullPaymentDate', `Full payment date ${String(after.fullPaymentDate).slice(0, 10)} is in the future (today is ${today}).`);
+    }
+
+    if (entity === 'unclaimed_amount_transactions') {
+        const today = ctx.today ?? new Date().toISOString().slice(0, 10);
+        const manual = before.source_type === 'manual';
+        const entryDay = manual ? (has(after.entry_date) ? String(after.entry_date).slice(0, 10) : null) : (ctx.entryDay ?? null);
+        if (touched('date_added') && after.status !== 'claimed') err('date_added', 'Only a claimed transaction has a claimed date. Set the status to claimed first.');
+        if (after.status === 'claimed' && touched('date_added', 'entry_date', 'status')) {
+            const day = String(after.date_added).slice(0, 10);
+            if (entryDay && day < entryDay) err('date_added', `The claimed date cannot be before the day the amount became unclaimed (${entryDay}).`);
+            if (day > today) err('date_added', `The claimed date ${day} is in the future (today is ${today}).`);
+        }
+        if (touched('entry_date') && manual && !has(after.entry_date)) err('entry_date', 'A manual record needs the date it became unclaimed.');
+        if (touched('entry_date') && has(after.entry_date) && String(after.entry_date).slice(0, 10) > today) err('entry_date', 'The date it became unclaimed is in the future.');
+        if (touched('mcbu_amount', 'csf_amount') && !(n('mcbu_amount') + n('csf_amount') > 0)) warn('mcbu_amount', 'Both amounts are 0, so this record moves no money.');
+        if (touched('status') && after.status === 'unclaimed' && before.status === 'claimed') warn('status', 'Un-claiming puts the amount back on the unclaimed list. The voucher / cash-out already made for it is NOT cancelled: check the DCS voucher.');
+        if (touched('status') && after.status === 'claimed' && before.status === 'unclaimed') warn('status', 'Marking it claimed does not create the cash-out voucher in the DCS. Claim it on the Unclaimed Transactions page if the voucher is needed.');
+        if (touched('mcbu_amount', 'csf_amount')) warn('mcbu_amount', 'Changing the amounts does NOT update the client MCBU / CSF balances or the DCS voucher. Fix those separately.');
+        if (touched('date_added') && after.status === 'claimed') warn('date_added', 'The Claimed list and its date filter will show this record on the new date. The DCS "Unclaimed Return (Out)" comes from the saved DCS voucher, not from this date: check that voucher if the cash-out must also move.');
+    }
+
+    if ((entity === 'cashCollections' || entity === 'badDebtCollections') && touched('dateAdded')) {
+        const today = ctx.today ?? new Date().toISOString().slice(0, 10);
+        const d = String(after.dateAdded).slice(0, 10);
+        if (d > today) err('dateAdded', `Collection date ${d} is in the future (today is ${today}).`);
+        if (entity === 'cashCollections' && ctx.loan?.startDate && d < String(ctx.loan.startDate).slice(0, 10) && after.status !== 'pending') warn('dateAdded', `This is before the loan start date (${String(ctx.loan.startDate).slice(0, 10)}).`);
+        warn('dateAdded', 'This moves the row to another day: the LOR, the DCS and the day-closing of BOTH days change. Rows after it are not recalculated and the loan\'s newest row may change. Lock the group and check both days afterwards.');
+    }
+    if (entity === 'dcs_beginning_balances' && touched('balance_date')) warn('balance_date', 'A branch has one opening balance per day. If that day already has one, the DCS may read the wrong row. Check the day you move it to.');
+    if (['fund_transfer', 'transferClients', 'otherIncomeMiscTransactions', 'management_transactions', 'mcbu_withdrawals'].includes(entity)) {
+        const f = { fund_transfer: 'insertedDate', transferClients: 'dateAdded', otherIncomeMiscTransactions: 'transactionDate', management_transactions: 'date_added', mcbu_withdrawals: 'inserted_date' }[entity];
+        if (touched(f)) warn(f, 'The DCS / cashbook reads this date to decide which day the amount belongs to. Both the old and the new day change.');
     }
 
     if (entity === 'dcs_transaction_items') {

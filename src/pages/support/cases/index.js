@@ -5,6 +5,7 @@ import { useSelector } from 'react-redux';
 import { useRouter } from 'next/router';
 import Layout from '@/components/Layout';
 import Spinner from '@/components/Spinner';
+import { buildReply } from '@/lib/support-case-reply';
 import SupportTabs from '@/components/support/SupportTabs';
 import GroupLockBar from '@/components/support/GroupLockBar';
 import AnalyzePanel from '@/components/support/AnalyzePanel';
@@ -40,6 +41,7 @@ const FIELD_LABEL = { mcbu: 'MCBU balance after that day', csf: 'CSF balance aft
 
 // short guide shown next to the form: what the problem usually is, what to check, what the page changes
 const GUIDE = {
+    'claimed-date': ['The Claimed list shows the day a transaction was claimed. The branch claimed it late (or on the wrong day) and wants the list to show the day the amount really became unclaimed.', 'Find the client\'s record by loan id or client id. Check that it is claimed, and that the new day is not before the day the amount became unclaimed. The ✅/❌ dates in the report are only hints.', 'Changes only the claimed date/time of that one record (the time of day is kept). Amounts, balances and the saved DCS are not touched.'],
     slots: ['The branch needs more slot numbers in a group (more clients than the group allows).', 'Check the group and the last slot number the branch asks for. Slots are only added, never removed.', 'Raises the group capacity, opens the new slot numbers, keeps the free slots it already had and sets the group to available.'],
     reopen: ['The branch closed the day (or the LO closed it) and still needs to add or change transactions.', 'Make sure the date is the day that was closed and the group is the one the branch means.', 'Sets the closed rows of that group on that day back to pending, the same as the LO "open" button.'],
     'csf-in': ['CSF In shows an amount when it should not (CSF turned off, no group leader, or MCBU rule).', 'Check the group: is CSF on? who is the group leader? If the whole group has an extra amount, use "Check the whole group".', 'Sets CSF In on the chosen day to 0 (you can type another value).'],
@@ -80,6 +82,9 @@ export default function CasesPage() {
     const loadRecent = async () => { try { const r = await fetchWrapper.get(api('cases') + '?list=open'); if (r.success) setRecent(r.cases); } catch (e) { /* list is optional */ } };
     const [showOpen, setShowOpen] = useState(false);
     const [findNote, setFindNote] = useState(null);
+    const [view, setView] = useState('fix');          // 'fix' | 'stats'
+    const [dupe, setDupe] = useState(null);            // a case that looks like one already logged: { matches, l?, over?, group? }
+    const [recentCases, setRecentCases] = useState([]); // the same problem reported in the last two weeks (a repeat, not a block)
     useEffect(() => { loadRecent(); }, []);
     const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
 
@@ -130,24 +135,27 @@ export default function CasesPage() {
     }
 
     // the case is opened when a client is chosen (so every edit has a reference)
-    async function choose(l, over = {}) {
-        setBusy(true); setError(null);
+    async function choose(l, over = {}, force = false) {
+        setBusy(true); setError(null); setDupe(null);
         try {
             if (resume) { setCaseId(resume); setLoan(l); setStep('fix'); return; }
-            const r = await fetchWrapper.post(api('cases'), { ...f, ...over, branchCode: normBranchCode(f.branchCode), reportText: report, clientId: l.clientId, loanId: l._id, branchName: '' });
+            const r = await fetchWrapper.post(api('cases'), { ...f, ...over, branchCode: normBranchCode(f.branchCode), reportText: report, clientId: l.clientId, loanId: l._id, branchName: '', force });
+            if (r.duplicate) { setDupe({ matches: r.matches, l, over }); return; }
             if (!r.success) { setError(r.message || 'Could not open the case.'); return; }
+            setRecentCases(r.recent ?? []);
             setCaseId(r.caseId); setLoan(l); setStep('fix');
         } finally { setBusy(false); }
     }
 
     // slots / reopen are about the group, not one client: find the group, open the case, show the group panel
-    async function findGroup() {
-        setBusy(true); setError(null);
+    async function findGroup(force = false) {
+        setBusy(true); setError(null); setDupe(null);
         try {
             const qs = new URLSearchParams({ groupcheck: '1', branchCode: normBranchCode(f.branchCode), lo: f.lo, group: f.group, date: f.date });
             const r = await fetchWrapper.get(api('cases') + '?' + qs.toString());
             if (!r.success) { setError(r.message); return; }
-            const c = resume ? { success: true, caseId: resume } : await fetchWrapper.post(api('cases'), { ...f, slot: '', client: '', branchCode: normBranchCode(f.branchCode), reportText: report, branchName: '' });
+            const c = resume ? { success: true, caseId: resume } : await fetchWrapper.post(api('cases'), { ...f, slot: '', client: '', branchCode: normBranchCode(f.branchCode), reportText: report, branchName: '', force });
+            if (c.duplicate) { setDupe({ matches: c.matches, group: r.group }); return; }
             if (!c.success) { setError(c.message || 'Could not open the case.'); return; }
             setCaseId(c.caseId); setGrp(r.group); setStep('group-fix');
         } finally { setBusy(false); }
@@ -174,7 +182,7 @@ export default function CasesPage() {
     const reset = (finished) => {
         if (finished === false && caseId) { fetchWrapper.post(api('cases'), { id: caseId, status: 'cancelled', note: 'Cancelled before anything was changed.' }).catch(() => {}); }
         setResume(null);
-        setLoan(null); setCaseId(null); setError(null); setStep('enter'); loadRecent();
+        setLoan(null); setCaseId(null); setError(null); setDupe(null); setRecentCases([]); setStep('enter'); loadRecent();
         if (items && itemIdx != null) {
             const next = items.map((it, i) => (i === itemIdx && finished === true ? { ...it, done: true } : it));
             setItems(next);
@@ -193,7 +201,35 @@ export default function CasesPage() {
         <Layout>
             <div className="w-full px-4 lg:px-8 py-4">
                 <SupportTabs />
-                <h1 className="text-2xl font-semibold tracking-tight text-gray-900">Fix a reported case</h1>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h1 className="text-2xl font-semibold tracking-tight text-gray-900">{view === 'stats' ? 'Reported cases: statistics' : 'Fix a reported case'}</h1>
+                    <div className="flex gap-1 rounded-lg border border-gray-200 bg-white p-1 text-sm">
+                        {[['fix', 'Fix a case'], ['stats', 'Statistics']].map(([k, label]) => <button key={k} onClick={() => setView(k)} className={`rounded-md px-3 py-1.5 font-medium ${view === k ? 'bg-primary-1 text-white' : 'text-gray-700 hover:bg-gray-50'}`}>{label}</button>)}
+                    </div>
+                </div>
+                {view === 'stats' && <CaseStats />}
+                <div className={view === 'stats' ? 'hidden' : ''}>
+                {dupe && (
+                    <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+                        <p className="font-semibold">This looks like a case that was already logged.</p>
+                        <ul className="mt-2 space-y-1">
+                            {dupe.matches.map((m) => (
+                                <li key={m._id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-white/70 px-2 py-1.5">
+                                    <span><b>{m._id}</b> · {m.status} · {day(m.case_date)} · by {m.created_by_name || '—'} · {m.editCount ? `${m.editCount} change(s) already saved` : 'nothing saved yet'}{m.note ? <span className="block text-xs text-amber-800">{m.note}</span> : null}</span>
+                                    <Btn variant="secondary" onClick={() => { const d = dupe; setDupe(null); setCaseId(m._id); if (d.group) { setGrp(d.group); setStep('group-fix'); } else { setLoan(d.l); setStep('fix'); } }}>Continue this case</Btn>
+                                </li>
+                            ))}
+                        </ul>
+                        <p className="mt-2">Fixing the same thing twice can double an amount. Continue the existing case, or open a new one only if this is a different problem.</p>
+                        <div className="mt-2 flex gap-2">
+                            <Btn onClick={() => (dupe.group ? findGroup(true) : choose(dupe.l, dupe.over, true))} disabled={busy}>It is a different problem: open a new case</Btn>
+                            <Btn variant="secondary" onClick={() => setDupe(null)}>Cancel</Btn>
+                        </div>
+                    </div>
+                )}
+                {step === 'fix' && recentCases.length > 0 && (
+                    <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">Reported before: this client had {recentCases.length} similar case(s) in the last two weeks ({recentCases.map((m) => `${m._id} ${m.status}`).join(', ')}). If the same problem keeps coming back, the cause may not be the data.</div>
+                )}
 
                 {step === 'enter' && (
                     <div className="mt-4 grid grid-cols-1 gap-4 items-start lg:grid-cols-5">
@@ -287,7 +323,7 @@ export default function CasesPage() {
                             </div>
                         )}
                         {handled ? (
-                            <button type="button" onClick={groupFix ? findGroup : find} disabled={busy || !f.branchCode.trim() || (groupFix && !f.group.trim() && !f.lo.trim())} className="rounded-lg bg-primary-1 px-5 py-2.5 text-sm font-semibold text-white shadow hover:opacity-90 disabled:opacity-40">{busy ? 'Searching…' : groupFix ? '3. Find the group' : '3. Find the client'}</button>
+                            <button type="button" onClick={() => (groupFix ? findGroup() : find())} disabled={busy || !f.branchCode.trim() || (groupFix && !f.group.trim() && !f.lo.trim())} className="rounded-lg bg-primary-1 px-5 py-2.5 text-sm font-semibold text-white shadow hover:opacity-90 disabled:opacity-40">{busy ? 'Searching…' : groupFix ? '3. Find the group' : '3. Find the client'}</button>
                         ) : (
                             <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
                                 <p>{NOT_HANDLED_MESSAGE[f.concern] ?? NOT_HANDLED_MESSAGE.other}</p>
@@ -356,14 +392,91 @@ export default function CasesPage() {
                         <Btn className="mt-3" onClick={() => reset(true)}>{items && items.some((it, i) => !it.done && i !== itemIdx) ? 'Next client in this report' : 'New case'}</Btn>
                     </div>
                 )}
+                </div>
             </div>
         </Layout>
     );
 }
 
+// cases per branch (click one for its loan officers) over a period: how many, what kind, how fast they close, who keeps coming back
+function CaseStats() {
+    const [from, setFrom] = useState(moment().subtract(30, 'days').format('YYYY-MM-DD'));
+    const [to, setTo] = useState(today());
+    const [by, setBy] = useState('branch');
+    const [branchCode, setBranchCode] = useState('');
+    const [data, setData] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const [err, setErr] = useState(null);
+    useEffect(() => {
+        let off = false;
+        (async () => {
+            setBusy(true); setErr(null);
+            try {
+                const qs = new URLSearchParams({ stats: '1', from, to, by, ...(branchCode ? { branchCode } : {}) });
+                const r = await fetchWrapper.get(api('cases') + '?' + qs.toString());
+                if (off) return;
+                if (!r.success) { setErr(r.message || 'Could not load the statistics.'); setData(null); } else setData(r);
+            } catch (e) { if (!off) setErr(e?.message || 'Could not load the statistics.'); } finally { if (!off) setBusy(false); }
+        })();
+        return () => { off = true; };
+    }, [from, to, by, branchCode]);
+    const preset = (d) => { setFrom(moment().subtract(d, 'days').format('YYYY-MM-DD')); setTo(today()); };
+    const concernChips = (m) => Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k, n]) => <span key={k} className="mr-1 inline-block rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-700">{CONCERN_TYPES[k] ?? k} {n}</span>);
+    return (
+        <div className="mt-4 space-y-4">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white p-3 text-sm text-gray-800">
+                <span className="font-medium">Period</span>
+                <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="border border-gray-300 rounded-lg px-2 py-1.5 text-gray-900" />
+                <span>to</span>
+                <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} className="border border-gray-300 rounded-lg px-2 py-1.5 text-gray-900" />
+                {[7, 30, 90].map((d) => <button key={d} onClick={() => preset(d)} className="rounded-full border border-gray-300 px-3 py-1 text-xs hover:bg-gray-50">Last {d} days</button>)}
+                <span className="ml-3 flex gap-1">{[['branch', 'Per branch'], ['lo', 'Per loan officer']].map(([k, label]) => <button key={k} onClick={() => setBy(k)} className={`rounded-full border px-3 py-1 text-xs ${by === k ? 'border-primary-1 bg-primary-4/30' : 'border-gray-300'}`}>{label}</button>)}</span>
+                {branchCode && <span className="rounded-full bg-primary-4 px-3 py-1 text-xs text-primary-2">Branch {branchCode} <button className="ml-1 underline" onClick={() => setBranchCode('')}>clear</button></span>}
+            </div>
+            {err && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
+            {busy && <Spinner />}
+            {data && !busy && (
+                <>
+                    <div className="grid gap-2 sm:grid-cols-5">
+                        {[['Cases', data.totals.total], ['Open', data.totals.open], ['Fixed', data.totals.done], ['Not handled here', data.totals.notHandled], ['Cancelled', data.totals.cancelled]].map(([k, v]) => <div key={k} className="rounded-lg border border-gray-200 bg-white px-3 py-2"><p className="text-[11px] uppercase tracking-wide text-gray-500">{k}</p><p className="text-lg font-semibold tabular-nums text-gray-900">{v}</p></div>)}
+                    </div>
+                    {data.truncated && <p className="text-sm text-amber-800">More than 5,000 cases in this period: only the newest are counted. Use a shorter period.</p>}
+                    <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+                        <table className="w-full text-sm">
+                            <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500"><tr><th className="p-2.5">{by === 'lo' ? 'Loan officer' : 'Branch'}</th><th className="p-2.5 text-right">Cases</th><th className="p-2.5 text-right">Open</th><th className="p-2.5 text-right">Fixed</th><th className="p-2.5 text-right">Not handled</th><th className="p-2.5 text-right">Avg hours to fix</th><th className="p-2.5 text-right">Oldest open</th><th className="p-2.5">What they were about</th></tr></thead>
+                            <tbody className="divide-y divide-gray-100">
+                                {data.rows.length === 0 && <tr><td colSpan={8} className="p-3 text-gray-500">No cases in this period.</td></tr>}
+                                {data.rows.map((r) => (
+                                    <tr key={r.key} className={by === 'branch' && r.branchCode ? 'cursor-pointer hover:bg-primary-4/20' : ''} onClick={() => { if (by === 'branch' && r.branchCode) { setBranchCode(r.branchCode); setBy('lo'); } }} title={by === 'branch' ? 'Click for the loan officers of this branch' : undefined}>
+                                        <td className="p-2.5 font-medium text-gray-900">{r.label}{by === 'lo' && r.branchCode ? <span className="ml-2 text-xs font-normal text-gray-500">{r.branchCode}</span> : null}</td>
+                                        <td className="p-2.5 text-right tabular-nums">{r.total}</td>
+                                        <td className="p-2.5 text-right tabular-nums">{r.open}</td>
+                                        <td className="p-2.5 text-right tabular-nums">{r.done}</td>
+                                        <td className="p-2.5 text-right tabular-nums">{r.notHandled}</td>
+                                        <td className="p-2.5 text-right tabular-nums">{r.avgCloseHours ?? '—'}</td>
+                                        <td className={`p-2.5 text-right tabular-nums ${r.oldestOpenDays >= 2 ? 'font-medium text-red-700' : ''}`}>{r.open ? `${r.oldestOpenDays} d` : '—'}</td>
+                                        <td className="p-2.5">{concernChips(r.byConcern)}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                    {data.repeats.length > 0 && (
+                        <div className="rounded-xl border border-gray-200 bg-white p-3 text-sm">
+                            <p className="font-medium text-gray-900">Clients reported more than once</p>
+                            <ul className="mt-1 divide-y divide-gray-100">{data.repeats.map((p, i) => <li key={i} className="flex flex-wrap justify-between gap-2 py-1.5"><span><b>{p.client}</b> <span className="text-gray-500">{p.branchCode} {p.group}</span></span><span className="text-gray-700">{p.n} cases · {p.concerns.map((c) => CONCERN_TYPES[c] ?? c).join(', ')}</span></li>)}</ul>
+                            <p className="mt-1 text-xs text-gray-500">A client who keeps coming back usually has a cause that fixing the numbers does not remove.</p>
+                        </div>
+                    )}
+                </>
+            )}
+        </div>
+    );
+}
+
 // pick the day, fill the new value(s), reason -> lock the group, save, release
 function FixPanel(props) {
-    return props.concern === 'loan-fees' ? <FeesPanel {...props} /> : <FixPanelInner {...props} />;
+    return props.concern === 'loan-fees' ? <FeesPanel {...props} /> : props.concern === 'claimed-date' ? <ClaimedDatePanel {...props} /> : <FixPanelInner {...props} />;
 }
 
 function FixPanelInner({ caseId, loan, concern, date, onDone, targets }) {
@@ -375,6 +488,7 @@ function FixPanelInner({ caseId, loan, concern, date, onDone, targets }) {
     const [msg, setMsg] = useState(null);
     const [warn, setWarn] = useState(null);
     const [saved, setSaved] = useState(false);
+    const [reply, setReply] = useState(null); // what was really saved, for the message back to the branch
     const [chosen, setChosen] = useState([]); // custom action: the fields support picked
     const [ctx, setCtx] = useState(null);          // the row as it was before its transaction (history, previous row, loan)
     const [lockMine, setLockMine] = useState(false);
@@ -420,6 +534,7 @@ function FixPanelInner({ caseId, loan, concern, date, onDone, targets }) {
             if (res.needsAcknowledgement) { setWarn(res.warnings); return; }
             if (!res.success) { setMsg([res.message, ...(res.errors ?? [])].filter(Boolean).join(' ')); return; }
             await fetchWrapper.post(api('cases'), { id: caseId, status: 'done', note: reason.trim() });
+            setReply({ changes: res.changes ?? [], date: day(row.dateAdded), reason: reason.trim() });
             setSaved(true);
         } catch (e) { setMsg(e?.message || 'Save failed.'); } finally {
             try { await fetchWrapper.post(api('lock'), { groupId: loan.groupId, action: 'release' }); } catch (e) { /* lock expires by itself */ }
@@ -431,6 +546,7 @@ function FixPanelInner({ caseId, loan, concern, date, onDone, targets }) {
     if (saved) return (
         <div className="mt-4 rounded-lg border border-green-300 bg-green-50 p-4 text-sm text-green-900">
             <p>Saved. Case <b>{caseId}</b> is marked done and every change is in the edit trail under that reference.</p>
+            {reply?.changes?.length > 0 && <ReplyBox caseId={caseId} loan={loan} reply={reply} />}
             <Btn className="mt-3" onClick={() => onDone(true)}>Continue</Btn>
         </div>
     );
@@ -438,10 +554,15 @@ function FixPanelInner({ caseId, loan, concern, date, onDone, targets }) {
         <div className="mt-4 rounded-lg border border-gray-200 bg-white p-4 text-sm">
             <p className="text-gray-800"><b>{loan.fullName}</b> · {loan.groupName} · Slot {loan.slotNo} · Case <b>{caseId}</b></p>
             <label className="block mt-3">Which day?
-                <select value={rowId ?? ''} onChange={(e) => setRowId(e.target.value)} className={inputCls}>
-                    {rows.map((x) => <option key={x._id} value={x._id}>{day(x.dateAdded)} · paid ₱{peso(x.paymentCollection)} · MCBU ₱{peso(x.mcbuCol)} · CSF in ₱{peso(x.csfIn)}</option>)}
-                </select>
+                <span className="mt-1 flex items-center gap-2">
+                    <Btn variant="secondary" disabled={!(rows.findIndex((x) => x._id === rowId) < rows.length - 1)} onClick={() => setRowId(rows[rows.findIndex((x) => x._id === rowId) + 1]?._id)} title="The previous day of this loan">‹ Older</Btn>
+                    <select value={rowId ?? ''} onChange={(e) => setRowId(e.target.value)} className="flex-1 border border-gray-300 rounded-lg px-2 py-1.5 text-gray-900">
+                        {rows.map((x) => <option key={x._id} value={x._id}>{day(x.dateAdded)} · paid ₱{peso(x.paymentCollection)} · MCBU ₱{peso(x.mcbuCol)} · CSF in ₱{peso(x.csfIn)}</option>)}
+                    </select>
+                    <Btn variant="secondary" disabled={!(rows.findIndex((x) => x._id === rowId) > 0)} onClick={() => setRowId(rows[rows.findIndex((x) => x._id === rowId) - 1]?._id)} title="The next day of this loan">Newer ›</Btn>
+                </span>
             </label>
+            {row && <p className="mt-1 text-xs"><a className="text-primary-2 hover:underline" target="_blank" rel="noreferrer" href={`/support/transaction-editor?client=${encodeURIComponent(loan.clientId)}&loan=${encodeURIComponent(loan._id)}&tab=cashCollections&row=${encodeURIComponent(row._id)}`}>Open this day in the Manual Editor ↗</a></p>}
             {row && <RowSummary row={row} loan={loan} ctx={ctx} newest={rows?.[0]?._id === row._id} />}
             {row && (
                 <div className="mt-3 space-y-3">
@@ -630,7 +751,10 @@ function RowSummary({ row, loan, newest, ctx }) {
     );
 }
 
+const ageDays = (c) => Math.floor((Date.now() - new Date(c.created_at).getTime()) / 86400000);
 function OpenCases({ cases, onChanged, onContinue }) {
+    const [filter, setFilter] = useState('');
+    const [all, setAll] = useState(false);
     const [openId, setOpenId] = useState(null);
     const [detail, setDetail] = useState(null);
     const [outcome, setOutcome] = useState('done');
@@ -652,15 +776,19 @@ function OpenCases({ cases, onChanged, onContinue }) {
             setOpenId(null); setDetail(null); onChanged();
         } finally { setBusy(false); }
     }
+    const needle = filter.trim().toLowerCase();
+    const shown = cases.filter((c) => !needle || `${c._id} ${c.branch_code} ${c.client_name ?? ''} ${c.group_name ?? ''} ${c.lo_name ?? ''} ${c.reported_by ?? ''}`.toLowerCase().includes(needle));
     const OUTCOME = { done: 'Fixed (the problem is solved)', cancelled: 'Cancel (not needed, wrong or duplicate)', 'not-handled': 'Pass to the developers' };
     return (
         <div className="rounded-lg border border-gray-200 bg-white p-4 text-sm">
             <p className="font-medium text-gray-800">Open cases <span className="font-normal text-gray-500">({cases.length}). A case stays open until you close it.</span></p>
+            <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search open cases: reference, branch code, client, group" className={inputCls} />
+            {shown.length === 0 && <p className="mt-2 text-gray-500">No open case matches.</p>}
             <ul className="mt-2 divide-y">
-                {cases.slice(0, 15).map((c) => (
+                {shown.slice(0, all ? 200 : 15).map((c) => (
                     <li key={c._id} className="py-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span>{c._id} · {c.branch_code} {c.client_name || c.group_name || ''} · {CONCERN_TYPES[c.concern_type] ?? c.concern_type} <span className="text-gray-500">· {day(c.created_at)}</span></span>
+                            <span>{c._id} · {c.branch_code} {c.client_name || c.group_name || ''} · {CONCERN_TYPES[c.concern_type] ?? c.concern_type} <span className="text-gray-500">· {day(c.created_at)}</span>{ageDays(c) >= 2 && <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-800">{ageDays(c)} days open</span>}</span>
                             <span className="flex gap-2">
                                 <Btn variant="secondary" onClick={() => onContinue(c)}>Continue</Btn>
                                 <Btn variant="outline" onClick={() => review(c._id)}>{openId === c._id ? 'Hide' : 'Review / close'}</Btn>
@@ -690,10 +818,131 @@ function OpenCases({ cases, onChanged, onContinue }) {
                     </li>
                 ))}
             </ul>
+            {shown.length > 15 && !all && <button className="mt-2 text-primary-2 hover:underline" onClick={() => setAll(true)}>Show all {shown.length}</button>}
         </div>
     );
 }
 
+// the message to post back in the branch chat, built from what was really saved (English or Tagalog, editable, one click to copy)
+function ReplyBox({ caseId, loan, reply, defs = ENTITIES.cashCollections.fields }) {
+    const [lang, setLang] = useState('tl');
+    const make = (l) => buildReply({ lang: l, client: loan.fullName, group: loan.groupName, slot: loan.slotNo, date: reply.date, changes: reply.changes, defs, reason: reply.reason, caseId });
+    const [text, setText] = useState(() => make('tl'));
+    const [copied, setCopied] = useState(false);
+    const copy = async () => { try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch (e) { /* clipboard blocked: select the text by hand */ } };
+    return (
+        <div className="mt-3 rounded-lg border border-green-300 bg-white p-3 text-gray-900">
+            <p className="font-medium">Message to post back <span className="font-normal text-gray-500">(edit it if you like, then paste it in the branch chat)</span></p>
+            <div className="mt-1 flex gap-2 text-xs">{[['tl', 'Tagalog'], ['en', 'English']].map(([k, label]) => <button key={k} onClick={() => { setLang(k); setText(make(k)); }} className={`rounded-full border px-3 py-1 ${lang === k ? 'border-primary-1 bg-primary-4/30' : 'border-gray-300'}`}>{label}</button>)}</div>
+            <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} className="mt-2 w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm" />
+            <Btn variant="outline" onClick={copy}>{copied ? 'Copied' : 'Copy message'}</Btn>
+        </div>
+    );
+}
+
+
+// "Pa bago po ng date sa Claimed list": the date of a claimed record (unclaimed_amount_transactions.date_added) is the day it was
+// claimed. Records are found by loan id OR client id; the new day cannot be before the day the amount became unclaimed.
+function ClaimedDatePanel({ caseId, loan, targets, onDone }) {
+    const [data, setData] = useState(null);
+    const [pickId, setPickId] = useState(null);
+    const [day0, setDay0] = useState('');
+    const [reason, setReason] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [msg, setMsg] = useState(null);
+    const [warn, setWarn] = useState(null);
+    const [reply, setReply] = useState(null);
+    const [lockMine, setLockMine] = useState(false);
+    useEffect(() => {
+        fetchWrapper.get(api('cases') + `?claimed=1&clientId=${encodeURIComponent(loan.clientId ?? '')}&loanId=${encodeURIComponent(loan._id ?? '')}`).then((r) => {
+            if (!r.success) { setMsg(r.message); setData({ records: [], notClaimedYet: [] }); return; }
+            setData(r);
+            const claimed = r.records.filter((x) => x.status === 'claimed');
+            if (claimed.length === 1) setPickId(claimed[0]._id);
+        }).catch((e) => { setMsg(e?.message || 'Could not load the records.'); setData({ records: [], notClaimedYet: [] }); });
+    }, [loan._id, loan.clientId]);
+    if (!data) return <div className="mt-6"><Spinner /></div>;
+    const rec = data.records.find((x) => x._id === pickId);
+    const today0 = moment().format('YYYY-MM-DD');
+    const wantsRight = targets?.date?.right; const wantsWrong = targets?.date?.wrong;
+    const timePart = rec ? (String(rec.claimedAt ?? '').replace('T', ' ').slice(11, 19) || '00:00:00') : '00:00:00';
+
+    async function save(ack = false) {
+        setBusy(true); setMsg(null);
+        try {
+            const lock = await fetchWrapper.post(api('lock'), { groupId: loan.groupId, action: 'acquire', reason: caseId });
+            if (!lock.success) { setMsg(lock.message || 'Could not lock the group. Someone else may be repairing it.'); return; }
+            const next = `${day0} ${timePart}`;
+            const res = await fetchWrapper.post(api('update'), { entity: 'unclaimed_amount_transactions', id: rec._id, changes: { date_added: next }, expected: { date_added: rec.claimedAt }, reason: `${caseId}: ${reason.trim()}`, ticketRef: caseId, acknowledgeWarnings: ack });
+            if (res.needsAcknowledgement) { setWarn(res.warnings); return; }
+            if (!res.success) { setMsg([res.message, ...(res.errors ?? [])].map((x) => (typeof x === 'string' ? x : x?.message)).filter(Boolean).join(' ')); return; }
+            await fetchWrapper.post(api('cases'), { id: caseId, status: 'done', note: reason.trim() });
+            setReply({ changes: res.changes ?? [], date: day0, reason: reason.trim() });
+        } catch (e) { setMsg(e?.message || 'Save failed.'); } finally {
+            try { await fetchWrapper.post(api('lock'), { groupId: loan.groupId, action: 'release' }); } catch (e) { /* lock expires by itself */ }
+            setBusy(false);
+        }
+    }
+    if (reply) return (
+        <div className="mt-4 rounded-lg border border-green-300 bg-green-50 p-4 text-sm text-green-900">
+            <p>Saved. Case <b>{caseId}</b> is marked done and the change is in the edit trail under that reference.</p>
+            <ReplyBox caseId={caseId} loan={loan} reply={reply} defs={ENTITIES.unclaimed_amount_transactions.fields} />
+            <Btn className="mt-3" onClick={() => onDone(true)}>Continue</Btn>
+        </div>
+    );
+    const claimed = data.records.filter((x) => x.status === 'claimed');
+    return (
+        <div className="mt-4 rounded-lg border border-gray-200 bg-white p-4 text-sm">
+            <p className="text-gray-800"><b>{loan.fullName}</b> · {loan.groupName} · Slot {loan.slotNo} · Case <b>{caseId}</b></p>
+            <p className="mt-1 text-gray-600">The Claimed list shows the day a transaction was <b>claimed</b>. Pick the record and the day it should show. Records are matched by this client's loan id or client id.</p>
+            {data.records.length === 0 && <p className="mt-3 text-amber-800">No unclaimed / claimed record was found for this client{data.notClaimedYet.length ? '' : '. If the client is an offset that was never entered in Unclaimed Transactions, it has to be claimed there first'}.</p>}
+            {data.records.length > 0 && (
+                <table className="mt-3 w-full text-xs">
+                    <thead className="bg-gray-50 text-left text-gray-500"><tr><th className="p-2 w-8" /><th className="p-2">Type</th><th className="p-2">Status</th><th className="p-2">Unclaimed since</th><th className="p-2">Date in the Claimed list</th><th className="p-2 text-right">Amount</th><th className="p-2">Matched by</th></tr></thead>
+                    <tbody>
+                        {data.records.map((x) => (
+                            <tr key={x._id} className="border-t border-gray-100">
+                                <td className="p-2"><input type="radio" name="claimedRec" disabled={x.status !== 'claimed'} checked={pickId === x._id} onChange={() => { setPickId(x._id); setWarn(null); setMsg(null); }} /></td>
+                                <td className="p-2 capitalize">{x.source}</td>
+                                <td className="p-2"><span className={`rounded-full px-2 py-0.5 ${x.status === 'claimed' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{x.status}</span></td>
+                                <td className="p-2 tabular-nums">{x.entryDay || '—'}</td>
+                                <td className="p-2 tabular-nums font-medium">{x.status === 'claimed' ? day(x.claimedAt) : '—'}</td>
+                                <td className="p-2 text-right tabular-nums">{x.amount == null ? '—' : `₱${peso(x.amount)}`}</td>
+                                <td className="p-2 text-gray-500">{x.matchedBy === 'loan' ? 'loan id' : 'client id'}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            )}
+            {data.notClaimedYet.length > 0 && <p className="mt-2 text-xs text-amber-800">Still unclaimed (not in the Claimed list at all): {data.notClaimedYet.map((c) => `${c.entryDay} · ₱${peso(c.amount)}`).join('; ')}. Claim these on the Unclaimed Transactions page.</p>}
+            {claimed.length === 0 && data.records.length > 0 && <p className="mt-2 text-amber-800">None of these is claimed yet, so there is no claimed date to change.</p>}
+            {rec && (
+                <>
+                    <div className="mt-4"><GroupLockBar groupId={loan.groupId} onChange={setLockMine} /></div>
+                    <label className="block mt-3">Which day should the Claimed list show?
+                        <input type="date" value={day0} min={rec.entryDay || undefined} max={today0} onChange={(e) => { setDay0(e.target.value); setWarn(null); }} className={inputCls} />
+                    </label>
+                    {(wantsRight || wantsWrong) && (
+                        <span className="mt-1 block text-xs text-gray-600">
+                            The report mentions {wantsWrong && <><b>{wantsWrong}</b> (marked wrong)</>}{wantsWrong && wantsRight ? ' and ' : ''}{wantsRight && <><button type="button" className="font-semibold text-primary-1 underline" onClick={() => setDay0(wantsRight)}>use {wantsRight}</button> (marked right)</>}. The marks are only a hint: check the day the amount really became unclaimed ({rec.entryDay || 'unknown'}).
+                        </span>
+                    )}
+                    {day0 && day(rec.claimedAt) === day0 && <span className="mt-1 block text-xs text-amber-800">This is the date it already shows.</span>}
+                    <label className="block mt-3">What was wrong? (min 10 characters)
+                        <input value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} placeholder="e.g. Claimed late on Dec 14, should show Dec 3 as reported by the BM" />
+                    </label>
+                    {warn && <ul className="mt-2 text-amber-800 list-disc pl-5">{warn.map((w, i) => <li key={i}>{typeof w === 'string' ? w : w.message}</li>)}</ul>}
+                    {msg && <p className="mt-2 text-red-700">{msg}</p>}
+                    <div className="mt-3 flex gap-2">
+                        <Btn onClick={() => save(!!warn)} disabled={busy || !day0 || day(rec.claimedAt) === day0 || reason.trim().length < 10}>{busy ? 'Saving…' : warn ? 'Save anyway' : 'Save'}</Btn>
+                        <Btn variant="secondary" onClick={() => onDone(false)}>Cancel</Btn>
+                    </div>
+                </>
+            )}
+            {!rec && <div className="mt-3 flex gap-2">{msg && <p className="text-red-700">{msg}</p>}<Btn variant="secondary" onClick={() => onDone(false)}>Cancel</Btn></div>}
+        </div>
+    );
+}
 
 // loan release fees: loan vs release-day row vs the fee rules. Both fixes use the normal validated + audited update.
 function FeesPanel({ caseId, loan, onDone }) {

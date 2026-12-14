@@ -153,3 +153,31 @@ test('"Group; Woodpecker" (semicolon typo) gives the group name without the semi
     expect(it.slot).toBe('10');
     expect(it.client).toBe('Mayla Lopez');
 });
+
+import { readDates } from '@/lib/support-case-parser';
+const CLAIMED = `B0243 Himamaylan 
+Good afternoon maam/sir
+December 14, 2026
+
+LMS Concern: Pa bago po nang date sa Claimed list Kay Orpiada Marybeth
+Date:  12/3/26 ✅.   12/14/26 ❌
+
+unclaimed po sya nkalimutan namin etransact sa unclaimed transaction ng Dec 3.
+L04
+Group: Lunamoth 
+sl#1 Orpiada Marybeth 
+
+Thank You 😊 
+
+Banessa G. Latoza 
+Acting Branch Manager`;
+test('a "change the date in the Claimed list" report is its own concern, with the two dates as a hint', () => {
+    const r = parseBatch(CLAIMED);
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0]).toMatchObject({ concern: 'claimed-date', lo: 'LO4', group: 'Lunamoth', slot: '1', client: 'Orpiada Marybeth', branchCode: 'B243', date: '2026-12-14' });
+    expect(r.items[0].targets).toEqual({ date: { right: '2026-12-03', wrong: '2026-12-14' } });
+});
+test('"unclaimed" alone is not a claimed-date concern, and dates read month/day/year', () => {
+    expect(detectConcern('LMS concern: unclaimed amount of offset client, date of offset 12/3')).not.toBe('claimed-date');
+    expect(readDates(['Date: 12/3/26'])).toEqual({ date: { right: '2026-12-03' } });
+});

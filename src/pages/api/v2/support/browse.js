@@ -19,6 +19,7 @@ const BRANCH_TYPE = createGraphType('branches', '_id name code')('branches');
 const LO_TYPE = (alias) => createGraphType('users', '_id firstName lastName email loNo designatedBranchId designatedBranch transactionType weeklyScheduleType')(alias);
 const GROUP_TYPE = createGraphType('groups', '_id name groupNo day branchId loanOfficerId loanOfficerName noOfClients capacity occurence weeklyScheduleType time status dayNo')('groups');
 const LOAN_TYPE = createGraphType('loans', '_id clientId fullName ciReferenceCode loanCycle status principalLoan amountRelease loanBalance mcbu csf dateGranted groupName slotNo branchName')('loans');
+const FOUND_GROUP_TYPE = createGraphType('groups', '_id name groupNo branchId loanOfficerId loanOfficerName occurence day noOfClients capacity')('found_groups');
 const COUNT_TYPE = (alias) => createGraphType('loans', '_id')(alias);
 
 export default apiHandler({ get: browse });
@@ -60,11 +61,18 @@ async function browse(req, res) {
             { _or: [{ email: { _ilike: like } }, { firstName: { _ilike: like } }, { lastName: { _ilike: like } }] },
             ...(scope ? [{ designatedBranchId: { _in: scope } }] : []),
         ] };
+        const groupWhere = { _and: [{ name: { _ilike: like } }, ...(scope ? [{ branchId: { _in: scope } }] : [])] };
         const data = await graph.query(
             queryQl(BRANCH_TYPE, { where: branchWhere, order_by: [{ name: 'asc' }], limit: 15 }),
             queryQl(LO_TYPE('los'), { where: loWhere, order_by: [{ lastName: 'asc' }], limit: 15 }),
+            queryQl(FOUND_GROUP_TYPE, { where: groupWhere, order_by: [{ name: 'asc' }], limit: 20 }),
         ).then((r) => r.data ?? {});
-        return res.status(200).json({ success: true, branches: data.branches ?? [], loanOfficers: data.los ?? [] });
+        // groups by name: say which branch each one is in (the same group name exists in many branches)
+        const found = data.found_groups ?? [];
+        const bIds = [...new Set(found.map((g) => g.branchId).filter(Boolean))];
+        const bs = bIds.length ? await graph.query(queryQl(createGraphType('branches', '_id name code')('gb'), { where: { _id: { _in: bIds } } })).then((r) => r.data?.gb ?? []) : [];
+        const bName = Object.fromEntries(bs.map((b) => [b._id, `${b.code ? `${b.code} ` : ''}${b.name}`]));
+        return res.status(200).json({ success: true, branches: data.branches ?? [], loanOfficers: data.los ?? [], groups: found.map((g) => ({ ...g, branchName: bName[g.branchId] ?? '' })) });
     }
 
     // ---- branch -> loan officers ----------------------------------------------------------------

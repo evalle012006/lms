@@ -23,6 +23,7 @@ const LOAN_CTX_TYPE   = createGraphType('loans', '_id clientId status ldfApprove
 const GROUP_CTX_TYPE  = createGraphType('groups', '_id occurence csfEnabled')('ctx_group');
 const CLIENT_CTX_TYPE = createGraphType('client', '_id fullName status')('ctx_client');
 const OPEN_LOANS_TYPE = createGraphType('loans', '_id')('open_loans');
+const CC_DATE_TYPE    = createGraphType('cashCollections', '_id dateAdded')('cc_date');
 const SETTINGS_TYPE   = createGraphType('transactionSettings', 'serviceChargeRate lrfRate')('txn_settings');
 const EDIT_TYPE       = createGraphType('support_edits', `
     _id edited_at user_id user_name entity_type entity_id client_id loan_id branch_id reason ticket_ref changes warnings fix_source fix_meta
@@ -62,7 +63,17 @@ export async function loadContext(entity, row) {
     queries.push(queryQl(SETTINGS_TYPE, { limit: 1 }));
     if (clientId) queries.push(queryQl(OPEN_LOANS_TYPE, { where: { clientId: { _eq: clientId }, status: { _in: ['active', 'pending', 'completed'] } } }));
     const data = await graph.query(...queries).then((r) => r.data ?? {});
+    // the day an unclaimed amount arose: a manual record carries it, an offset one is the day of its offset row
+    let entryDay = null;
+    if (entity === 'unclaimed_amount_transactions') {
+        entryDay = row.entry_date ? String(row.entry_date).slice(0, 10) : null;
+        if (!entryDay && row.cash_collection_id) {
+            const cc = await graph.query(queryQl(CC_DATE_TYPE, { where: { _id: { _eq: row.cash_collection_id } }, limit: 1 })).then((r) => r.data?.cc_date?.[0] ?? null).catch(() => null);
+            entryDay = cc?.dateAdded ? String(cc.dateAdded).slice(0, 10) : null;
+        }
+    }
     return {
+        entryDay,
         loan: entity === 'loans' ? row : (data.ctx_loan?.[0] ?? null),
         client: data.ctx_client?.[0] ?? null,
         group: data.ctx_group?.[0] ?? null,
@@ -78,7 +89,7 @@ export async function loadContext(entity, row) {
  * Pure-ish pipeline used by BOTH validate (dry run) and update (apply).
  * `proposed` = { field: newValue }  (unknown / non-editable fields are rejected, not ignored).
  */
-export async function prepareEdit({ entity, id, proposed, expected }) {
+export async function prepareEdit({ entity, id, proposed, expected, preloaded = null }) {
     const cfg = ENTITIES[entity];
     if (!cfg) return { error: `Unknown record type "${entity}".` };
     if (typeof id !== 'string' || !id) return { error: 'Record id is required.' };
@@ -87,7 +98,7 @@ export async function prepareEdit({ entity, id, proposed, expected }) {
     const unknown = Object.keys(proposed).filter((f) => !cfg.fields[f]);
     if (unknown.length) return { error: `These fields cannot be edited here: ${unknown.join(', ')}.` };
 
-    const before = await loadRecord(entity, id);
+    const before = preloaded ?? await loadRecord(entity, id);
     if (!before) return { error: 'Record not found.' };
 
     // stale-screen guard: what the editor SAW for the fields they changed must still be what is in the DB
@@ -116,6 +127,7 @@ export async function applyEdit({ req, user, entity, id, prepared, reason, ticke
     if (entity === 'dcs_transaction_items' || entity === 'dcs_beginning_balances') set.updated_at = now;
     if (entity === 'otherIncomeMiscTransactions') Object.assign(set, { modifiedBy: user._id, modifiedByName: actorName, modifiedDateTime: now });
     if (entity === 'mcbu_withdrawals') Object.assign(set, { modified_by: user._id, modified_date: now });
+    if (entity === 'unclaimed_amount_transactions') Object.assign(set, { modified_by: user._id, modified_date: moment(getSystemDate()).format('YYYY-MM-DD HH:mm:ss') });
 
     // history (see lib/support-history): the row keeps the snapshot saveV2 wrote, and the loan copies it when this is its newest saved row
     let historyPlan = null; let loanHistoryUpdate = null;

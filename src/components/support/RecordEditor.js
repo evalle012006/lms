@@ -11,11 +11,13 @@ import SearchSelect from './SearchSelect';
 import { Btn } from './ui';
 
 const api = (p) => getApiBaseUrl() + 'support/' + p;
-const inputType = { money: 'number', int: 'number', date: 'date', text: 'text' };
+const inputType = { money: 'number', int: 'number', date: 'date', datetime: 'datetime-local', text: 'text' };
 
-const toInput = (def, v) => (v === null || v === undefined ? '' : def.type === 'date' ? String(v).slice(0, 10) : v);
+// datetime-local wants YYYY-MM-DDTHH:mm:ss
+const dtInput = (v) => { const s = String(v).replace(' ', 'T').slice(0, 19); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00` : s; };
+const toInput = (def, v) => (v === null || v === undefined ? '' : def.type === 'date' ? String(v).slice(0, 10) : def.type === 'datetime' ? dtInput(v) : v);
 
-export default function RecordEditor({ entity, record, fields, onSaved, initialDraft, initialReason, autoFixed, fixMeta }) {
+export default function RecordEditor({ entity, record, fields, onSaved, initialDraft, initialReason, autoFixed, fixMeta, onDirtyChange }) {
     const [draft, setDraft] = useState(initialDraft ?? {});
     // fields pre-filled by Analyze / loan sync: nothing is saved until support verifies them. A mark goes away when the field is edited or reverted by hand.
     const [auto, setAuto] = useState(() => new Set(autoFixed ?? []));
@@ -40,6 +42,7 @@ export default function RecordEditor({ entity, record, fields, onSaved, initialD
         return out;
     }, [draft, fields, record]);
     const dirty = Object.keys(changedFields).length > 0;
+    useEffect(() => { onDirtyChange?.(dirty); return () => onDirtyChange?.(false); }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const expected = useMemo(() => Object.fromEntries(Object.keys(changedFields).map((f) => [f, record[f] ?? null])), [changedFields, record]);
     const unmark = (f) => setAuto((a) => { if (!a.has(f)) return a; const n = new Set(a); n.delete(f); return n; });
@@ -130,7 +133,7 @@ export default function RecordEditor({ entity, record, fields, onSaved, initialD
                                     <option value="false">No</option><option value="true">Yes</option>
                                 </select>
                             ) : (
-                                <input type={inputType[def.type] ?? 'text'} step={def.type === 'money' ? '0.01' : def.type === 'int' ? '1' : undefined}
+                                <input type={inputType[def.type] ?? 'text'} step={def.type === 'money' ? '0.01' : def.type === 'int' ? '1' : def.type === 'datetime' ? '1' : undefined}
                                     value={val ?? ''} onChange={(e) => setField(f, e.target.value)}
                                     className={`mt-1 w-full border rounded-lg px-3 py-2 tabular-nums text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary-1/40 focus:border-primary-1 ${errs.length ? 'border-red-400 bg-red-50' : isChanged && auto.has(f) ? 'border-violet-400 bg-violet-50' : isChanged ? 'border-amber-400 bg-amber-50' : 'border-gray-300 bg-white'}`} />
                             )}
