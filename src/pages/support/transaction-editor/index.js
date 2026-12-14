@@ -13,6 +13,7 @@ import BrowsePanel from '@/components/support/BrowsePanel';
 import RestoreCollection from '@/components/support/RestoreCollection';
 import AnalyzePanel from '@/components/support/AnalyzePanel';
 import RevertTransaction from '@/components/support/RevertTransaction';
+import AdjustPanel from '@/components/support/AdjustPanel';
 import SupportTabs from '@/components/support/SupportTabs';
 import GroupLockBar from '@/components/support/GroupLockBar';
 import { StatusChip, Btn, IdTag } from '@/components/support/ui';
@@ -21,12 +22,15 @@ import { getApiBaseUrl } from '@/lib/constants';
 import { canUseSupportEditor } from '@/lib/support-edit-config';
 
 const api = (p) => getApiBaseUrl() + 'support/' + p;
+const ROW_TABS = ['cashCollections', 'badDebtCollections', 'mcbu_withdrawals', 'unclaimed_amount_transactions']; // tabs that list a loan's records
+const clientOf = (loan, client) => encodeURIComponent(loan?.clientId ?? client?._id ?? '');
 const TABS = [
     { key: 'client', label: 'Client' },
     { key: 'loans', label: 'Loan' },
     { key: 'cashCollections', label: 'Cash collections' },
     { key: 'badDebtCollections', label: 'Bad debt' },
     { key: 'mcbu_withdrawals', label: 'Withdrawals' },
+    { key: 'unclaimed_amount_transactions', label: 'Unclaimed / claimed' },
 ];
 // remarks is stored either as text or as an object { label, value } (e.g. “Matured Past Due”)
 const remarkText = (v) => (v && typeof v === 'object' ? v.label ?? v.value ?? '—' : v || '—');
@@ -60,6 +64,9 @@ const SupportTransactionEditorPage = () => {
     const dismissed = useRef({}); // loanId -> Set of reconcile suggestions the support chose to skip
     const [prefill, setPrefill] = useState(null); // { entity, draft, reason } handed to an editor (loan sync / Analyze > Repair)
     const [lockMine, setLockMine] = useState(false);
+    const [navRows, setNavRows] = useState(null);   // every row of the open loan (newest first), so the open record can step to the day before / after
+    const [editorDirty, setEditorDirty] = useState(false);
+    const [navMsg, setNavMsg] = useState(null);
     const [browseGroupId, setBrowseGroupId] = useState(null); // the group open in the browser (before any client is picked)
     const [queue, setQueue] = useState(null); // the list the client came from (group's loans / search results): [{ clientId, loanId?, name, client? }]
 
@@ -92,7 +99,7 @@ const SupportTransactionEditorPage = () => {
             } else {
                 if (!loan) return;
                 if (!rowId) {
-                    const res = await fetchWrapper.get(api('record') + `?entity=${tab}&loanId=${encodeURIComponent(loan._id)}${from ? `&from=${from}` : ''}${to ? `&to=${to}` : ''}&limit=${from || to ? 200 : rowLimit}`);
+                    const res = await fetchWrapper.get(api('record') + `?entity=${tab}&loanId=${encodeURIComponent(loan._id)}&clientId=${clientOf(loan, client)}${from ? `&from=${from}` : ''}${to ? `&to=${to}` : ''}&limit=${from || to ? 200 : rowLimit}`);
                     if (res.success) { setRows(res.rows); setHasMore(!!res.hasMore); } else setError(res.message);
                 } else {
                     const res = await fetchWrapper.get(api('record') + `?entity=${tab}&id=${encodeURIComponent(rowId)}`);
@@ -104,6 +111,13 @@ const SupportTransactionEditorPage = () => {
     useEffect(() => { setRowLimit(15); }, [loan?._id, tab]); // a different loan / tab starts from the newest rows again
 
     useEffect(() => { loadTab(); }, [loadTab]);
+    useEffect(() => { // the day list for the Older / Newer buttons, loaded once when a record is opened
+        setNavRows(null); setNavMsg(null);
+        if (!loan || !rowId || !ROW_TABS.includes(tab)) return undefined;
+        let off = false;
+        fetchWrapper.get(api('record') + `?entity=${tab}&loanId=${encodeURIComponent(loan._id)}&clientId=${clientOf(loan, client)}&limit=200`).then((r) => { if (!off && r.success) setNavRows(r.rows); }).catch(() => {});
+        return () => { off = true; };
+    }, [loan?._id, tab, !!rowId]); // eslint-disable-line react-hooks/exhaustive-deps
 
     async function checkLoan(loanId = loan?._id, afterEdit = false, editedRowId = null) {
         if (!loanId) return;
@@ -205,7 +219,14 @@ const SupportTransactionEditorPage = () => {
     if (currentUser && !canUseSupportEditor(currentUser)) return null;
 
     const resetClient = () => { setClient(null); setLoan(null); setLoaded(null); setRecon(null); setRows([]); setRowId(null); };
-    const isRowTab = ['cashCollections', 'badDebtCollections', 'mcbu_withdrawals'].includes(tab);
+    const isRowTab = ROW_TABS.includes(tab);
+    const dayOf = (r) => String(r?.dateAdded ?? r?.inserted_date ?? r?.date_added ?? '').slice(0, 10);
+    const navIdx = navRows && rowId ? navRows.findIndex((r) => r._id === rowId) : -1;
+    const older = navIdx >= 0 ? navRows[navIdx + 1] : null;
+    const newer = navIdx > 0 ? navRows[navIdx - 1] : null;
+    const goRow = (r) => { if (!r) return; setNote(null); setNavMsg(null); setLoaded(null); setRowId(r._id); };
+    const jumpTo = (d) => { const hit = navRows?.find((r) => dayOf(r) === d); if (hit) goRow(hit); else if (d) setNavMsg(`No row on ${d} for this loan.`); };
+    const rowDate = rowId && loaded?.entity === 'cashCollections' ? String(loaded.record?.dateAdded ?? '').slice(0, 10) : '';
     const stat = (label, value) => (
         <div className="rounded-lg bg-gray-50 border border-gray-100 px-3 py-2 min-w-[110px]">
             <p className="text-[11px] uppercase tracking-wide text-gray-500">{label}</p>
@@ -355,6 +376,24 @@ const SupportTransactionEditorPage = () => {
 
                         {loan && <GroupLockBar groupId={loan.groupId} onChange={setLockMine} />}
                         {loan && <AnalyzePanel key={`${loan._id}:${tab}:${tab === 'cashCollections' ? rowId ?? '' : ''}:${analyzeTick}`} loanId={loan._id} rowId={tab === 'cashCollections' ? rowId : null} locked={lockMine} onRepair={startRepair} onFixed={() => loadTab()} />}
+                        {loan && (tab === 'loans' || tab === 'cashCollections') && (
+                            <details className="rounded-xl border border-gray-200 bg-white shadow-sm">
+                                <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-gray-900">Adjust by an amount (+ / − / set), one loan or the whole group <span className="ml-2 font-normal text-gray-500">several fields at once, with a preview</span></summary>
+                                <div className="px-4 pb-4">
+                                    <AdjustPanel
+                                        key={`${loan._id}:${tab}:${rowId ?? ''}:${rowDate}`}
+                                        entity={tab}
+                                        locked={lockMine}
+                                        onDone={() => { setAnalyzeTick((n) => n + 1); loadTab(); }}
+                                        scopes={tab === 'loans'
+                                            ? [{ key: 'loan', label: 'This loan', scope: { kind: 'loan', loanId: loan._id } }, { key: 'group', label: `All loans in this group (${client.groupName ?? loan.groupName ?? 'group'})`, scope: { kind: 'group', groupId: loan.groupId }, needsStatus: true }]
+                                            : [...(rowId ? [{ key: 'row', label: 'The collection I have open', scope: { kind: 'row', rowId } }] : []),
+                                                { key: 'loan-day', label: "This loan's collection on a day", scope: { kind: 'loan', loanId: loan._id }, needsDate: true, defaultDate: rowDate || undefined },
+                                                { key: 'group-day', label: `All loans of this group on a day (${client.groupName ?? loan.groupName ?? 'group'})`, scope: { kind: 'group', groupId: loan.groupId }, needsDate: true, defaultDate: rowDate || undefined }]}
+                                    />
+                                </div>
+                            </details>
+                        )}
 
                         {/* editor */}
                         <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
@@ -386,13 +425,13 @@ const SupportTransactionEditorPage = () => {
                                                             <th className="text-left font-medium p-2.5">Date</th>
                                                             {tab === 'cashCollections' ? (<>
                                                                 <th className="text-right font-medium p-2.5">Payment</th><th className="text-right font-medium p-2.5">MCBU col.</th><th className="text-right font-medium p-2.5">MCBU</th><th className="text-right font-medium p-2.5">Balance</th><th className="text-left font-medium p-2.5">Status</th><th className="text-left font-medium p-2.5">Remarks</th>
-                                                            </>) : tab === 'badDebtCollections' ? <th className="text-right font-medium p-2.5">Payment</th> : (<><th className="text-right font-medium p-2.5">MCBU</th><th className="text-right font-medium p-2.5">CSF</th><th className="text-left font-medium p-2.5">Status</th></>)}
+                                                            </>) : tab === 'unclaimed_amount_transactions' ? (<><th className="text-left font-medium p-2.5">Type</th><th className="text-left font-medium p-2.5">Unclaimed since</th><th className="text-right font-medium p-2.5">MCBU</th><th className="text-right font-medium p-2.5">CSF</th><th className="text-left font-medium p-2.5">Status</th></>) : tab === 'badDebtCollections' ? <th className="text-right font-medium p-2.5">Payment</th> : (<><th className="text-right font-medium p-2.5">MCBU</th><th className="text-right font-medium p-2.5">CSF</th><th className="text-left font-medium p-2.5">Status</th></>)}
                                                             <th className="w-16" />
                                                         </tr></thead>
                                                         <tbody>
                                                             {rows.map((r) => (
                                                                 <tr key={r._id} onClick={() => setRowId(r._id)} className="border-t border-gray-100 cursor-pointer hover:bg-primary-4/30 tabular-nums">
-                                                                    <td className="p-2.5 whitespace-nowrap font-medium text-gray-900">{moment(r.dateAdded ?? r.inserted_date).format('MMM D, YYYY')}{r.draft === true && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">DRAFT</span>}{tab === 'cashCollections' && loan && r.loanId && r.loanId !== loan._id && <span className="ml-2 rounded bg-violet-100 px-1.5 py-0.5 text-[10px] text-violet-800" title="The payoff-day row: it now belongs to the reloan, and names this loan as its previous loan">RELOAN DAY</span>}</td>
+                                                                    <td className="p-2.5 whitespace-nowrap font-medium text-gray-900">{moment(r.dateAdded ?? r.inserted_date ?? r.date_added).format('MMM D, YYYY')}{r.draft === true && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">DRAFT</span>}{tab === 'cashCollections' && loan && r.loanId && r.loanId !== loan._id && <span className="ml-2 rounded bg-violet-100 px-1.5 py-0.5 text-[10px] text-violet-800" title="The payoff-day row: it now belongs to the reloan, and names this loan as its previous loan">RELOAN DAY</span>}</td>
                                                                     {tab === 'cashCollections' ? (<>
                                                                         <td className="p-2.5 text-right text-gray-900">{peso(r.paymentCollection)}</td>
                                                                         <td className="p-2.5 text-right text-gray-700">{peso(r.mcbuCol)}</td>
@@ -400,7 +439,7 @@ const SupportTransactionEditorPage = () => {
                                                                         <td className="p-2.5 text-right text-gray-700">{peso(r.loanBalance)}</td>
                                                                         <td className="p-2.5"><StatusChip status={r.status} /></td>
                                                                         <td className="p-2.5 text-gray-600 max-w-[16rem] truncate">{remarkText(r.remarks)}</td>
-                                                                    </>) : tab === 'badDebtCollections' ? <td className="p-2.5 text-right text-gray-900">{peso(r.paymentCollection)}</td> : (<>
+                                                                    </>) : tab === 'unclaimed_amount_transactions' ? (<><td className="p-2.5 capitalize">{r.source_type}</td><td className="p-2.5">{String(r.entry_date ?? '').slice(0, 10) || '—'}</td><td className="p-2.5 text-right">{peso(r.mcbu_amount)}</td><td className="p-2.5 text-right">{peso(r.csf_amount)}</td><td className="p-2.5"><StatusChip status={r.status} /></td></>) : tab === 'badDebtCollections' ? <td className="p-2.5 text-right text-gray-900">{peso(r.paymentCollection)}</td> : (<>
                                                                         <td className="p-2.5 text-right">{peso(r.mcbu_withdrawal_amount)}</td><td className="p-2.5 text-right">{peso(r.csf_withdrawal_amount)}</td><td className="p-2.5"><StatusChip status={r.status} /></td>
                                                                     </>)}
                                                                     <td className="p-2.5 text-right text-primary-2 text-xs">Edit →</td>
@@ -418,9 +457,19 @@ const SupportTransactionEditorPage = () => {
                                                 <span className="text-xs text-gray-500">Looking for an older day? Use the date filter above.</span>
                                             </div>
                                         )}
-                                        {rowId && <button onClick={() => { setRowId(null); setLoaded(null); }} className="mb-4 text-sm text-primary-2 hover:underline">← Back to the list</button>}
+                                        {rowId && <button onClick={() => { setRowId(null); setLoaded(null); }} className="mb-3 text-sm text-primary-2 hover:underline">← Back to the list</button>}
+                                        {rowId && isRowTab && navRows && navIdx >= 0 && (
+                                            <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm">
+                                                <Btn variant="secondary" disabled={!older || editorDirty} onClick={() => goRow(older)} title="The previous collection day of this loan">‹ Older{older ? ` · ${moment(dayOf(older)).format('MMM D')}` : ''}</Btn>
+                                                <span className="px-2 tabular-nums text-gray-700">{moment(dayOf(navRows[navIdx])).format('ddd, MMM D, YYYY')} <span className="text-gray-500">· {navIdx + 1} of {navRows.length}</span></span>
+                                                <Btn variant="secondary" disabled={!newer || editorDirty} onClick={() => goRow(newer)} title="The next collection day of this loan">{newer ? `${moment(dayOf(newer)).format('MMM D')} · ` : ''}Newer ›</Btn>
+                                                <label className="ml-2 flex items-center gap-2 text-gray-700">Jump to <input type="date" value="" onChange={(e) => jumpTo(e.target.value)} disabled={editorDirty} className="border border-gray-300 rounded-lg px-2 py-1 text-gray-900" /></label>
+                                                {editorDirty && <span className="text-xs text-amber-800">You have unsaved changes: save or discard them to move to another day.</span>}
+                                                {navMsg && <span className="text-xs text-red-700">{navMsg}</span>}
+                                            </div>
+                                        )}
                                         {loaded && loaded.entity === (tab) && (
-                                            <RecordEditor key={loaded.record._id} entity={loaded.entity} record={loaded.record} fields={loaded.fields} onSaved={() => { setAnalyzeTick((n) => n + 1); setPrefill(null); loadTab(); if (tab === 'loans') { setRecon(null); } else if (tab === 'cashCollections' && loan) checkLoan(loan._id, true, loaded.record._id); }}
+                                            <RecordEditor key={loaded.record._id} onDirtyChange={setEditorDirty} entity={loaded.entity} record={loaded.record} fields={loaded.fields} onSaved={() => { setAnalyzeTick((n) => n + 1); setPrefill(null); loadTab(); if (tab === 'loans') { setRecon(null); } else if (tab === 'cashCollections' && loan) checkLoan(loan._id, true, loaded.record._id); }}
                                                 initialDraft={prefill?.entity === tab ? prefill.draft : undefined} initialReason={prefill?.entity === tab ? prefill.reason : undefined} autoFixed={prefill?.entity === tab ? prefill.auto : undefined} fixMeta={prefill?.entity === tab ? prefill.fix : undefined} />
                                         )}
                                         {tab === 'cashCollections' && rowId && loaded?.entity === 'cashCollections' && loaded.record?.draft !== true && (

@@ -26,6 +26,8 @@ const BrowsePanel = ({ onPickLoan, onGroupChange }) => {
     const [trail, setTrail] = useState([]);        // [{ level, id, label }]
     const [items, setItems] = useState(null);
     const [status, setStatus] = useState('active');
+    const [groupFilter, setGroupFilter] = useState(''); // narrows the group list of a loan officer
+    const [loanFilter, setLoanFilter] = useState('');   // narrows the loans of a group: client name, slot or CI reference
 
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
@@ -54,6 +56,7 @@ const BrowsePanel = ({ onPickLoan, onGroupChange }) => {
             : `level=group&groupId=${encodeURIComponent(last.id)}&status=${st}`;
         const res = await call(qs);
         if (res) {
+            if (last.level !== 'group' || trail[trail.length - 1]?.id !== last.id) { setLoanFilter(''); setGroupFilter(''); }
             setTrail(next); setItems(res.items); setFound(null);
             try { sessionStorage.setItem(STORE, JSON.stringify({ trail: next, status: st, at: Date.now() })); } catch (e) { /* storage blocked */ }
         } else { try { sessionStorage.removeItem(STORE); } catch (e) { /* ignore */ } }
@@ -75,13 +78,15 @@ const BrowsePanel = ({ onPickLoan, onGroupChange }) => {
     useEffect(() => { onGroupChange?.(lastLevel === 'group' ? trail[trail.length - 1].id : null); }, [lastLevel, trail]); // eslint-disable-line react-hooks/exhaustive-deps
     const loName = (u) => `${u.lastName ?? ''}, ${u.firstName ?? ''}`.replace(/^, |, $/g, '');
 
+    const needle = loanFilter.trim().toLowerCase();
+    const shownLoans = !items || lastLevel !== 'group' ? [] : items.filter((l) => !needle || `${l.fullName ?? ''} ${l.slotNo ?? ''} ${l.ciReferenceCode ?? ''}`.toLowerCase().includes(needle));
     const card = 'text-left border border-gray-200 rounded-lg p-3 hover:border-primary-1 hover:bg-primary-4/20 transition-colors';
     const count = (x) => <span className="block text-xs text-gray-600 mt-0.5">{x.active} active · {x.total} total loans</span>;
 
     return (
         <div>
             <form onSubmit={search} className="flex gap-2 mb-3">
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Branch name / code, or loan officer name / email (min. 2 characters)"
+                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Branch name / code, group name, or loan officer name / email (min. 2 characters)"
                     className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary-1/40 focus:border-primary-1" />
                 <Btn type="submit" disabled={q.trim().length < 2 || loading}>Find</Btn>
             </form>
@@ -105,12 +110,21 @@ const BrowsePanel = ({ onPickLoan, onGroupChange }) => {
 
             {found && !loading && (
                 <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-                    {found.branches.length === 0 && found.loanOfficers.length === 0 && <p className="text-sm text-gray-500">No branch or loan officer found.</p>}
+                    {found.branches.length === 0 && found.loanOfficers.length === 0 && !(found.groups?.length) && <p className="text-sm text-gray-500">No branch, group or loan officer found.</p>}
                     {found.branches.map((b) => (
                         <button key={b._id} onClick={() => open([{ level: 'branch', id: b._id, label: b.name }])} className={card}>
                             <span className="text-[11px] uppercase tracking-wide text-primary-2 font-semibold">Branch</span>
                             <span className="block font-medium text-gray-900">{b.name}</span>
                             <span className="block text-xs text-gray-600">{b.code}</span>
+                        </button>
+                    ))}
+                    {(found.groups ?? []).map((g) => (
+                        <button key={g._id} onClick={() => open([...(g.loanOfficerId ? [{ level: 'lo', id: g.loanOfficerId, label: g.loanOfficerName || 'Loan officer' }] : []), { level: 'group', id: g._id, label: g.name || `Group ${g.groupNo}` }])} className={card}>
+                            <span className="text-[11px] uppercase tracking-wide text-primary-2 font-semibold">Group</span>
+                            <span className="block font-medium text-gray-900">{g.name || `Group ${g.groupNo}`}</span>
+                            <span className="block text-xs text-gray-600">{g.branchName}{g.loanOfficerName ? ` · ${g.loanOfficerName}` : ''}</span>
+                            {scheduleChips(g)}
+                            <span className="block text-xs text-gray-600 mt-1">{g.noOfClients ?? 0} / {g.capacity ?? '-'} clients</span>
                         </button>
                     ))}
                     {found.loanOfficers.map((u) => (
@@ -141,12 +155,13 @@ const BrowsePanel = ({ onPickLoan, onGroupChange }) => {
             {items && !loading && lastLevel === 'lo' && (
                 <div>
                     {items.length === 0 && <p className="text-sm text-gray-500">No groups for this loan officer.</p>}
+                    {items.length > 6 && <input value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} placeholder="Filter these groups by name" className="mb-3 w-full max-w-sm border border-gray-300 rounded-lg px-3 py-1.5 text-sm text-gray-900" />}
                     {[
                         [1, 'Same type as the loan officer, with clients'],
                         [2, 'Same type as the loan officer, no clients'],
                         [3, 'Other groups'],
                     ].map(([sec, title]) => {
-                        const part = items.filter((g) => (g.section ?? 3) === sec);
+                        const part = items.filter((g) => (g.section ?? 3) === sec && (!groupFilter.trim() || `${g.name ?? ''} ${g.groupNo ?? ''}`.toLowerCase().includes(groupFilter.trim().toLowerCase())));
                         if (!part.length) return null;
                         return (
                             <div key={sec} className="mb-4">
@@ -175,17 +190,18 @@ const BrowsePanel = ({ onPickLoan, onGroupChange }) => {
                             <button key={s} onClick={() => { setStatus(s); open(trail, s); }}
                                 className={`px-3 py-1 rounded-full text-xs font-medium border capitalize ${status === s ? 'bg-primary-1 text-white border-primary-1' : 'border-gray-300 text-gray-700 hover:bg-gray-50'}`}>{s}</button>
                         ))}
-                        <span className="ml-auto text-xs text-gray-500">{items.length} loan(s) — click a row to edit</span>
+                        <input value={loanFilter} onChange={(e) => setLoanFilter(e.target.value)} placeholder="Find a client: name, slot or CI ref" className="ml-3 w-64 border border-gray-300 rounded-lg px-3 py-1.5 text-sm text-gray-900" />
+                        <span className="ml-auto text-xs text-gray-500">{shownLoans.length}{shownLoans.length !== items.length ? ` of ${items.length}` : ''} loan(s) — click a row to edit</span>
                     </div>
-                    {items.length === 0 ? <p className="text-sm text-gray-500">No {status === 'all' ? '' : status} loans in this group.</p> : (
+                    {items.length === 0 ? <p className="text-sm text-gray-500">No {status === 'all' ? '' : status} loans in this group.</p> : shownLoans.length === 0 ? <p className="text-sm text-gray-500">No client in this group matches “{loanFilter}”.</p> : (
                         <div className="overflow-x-auto border border-gray-200 rounded-lg">
                             <table className="w-full text-sm">
                                 <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
                                     <tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Client</th><th className="px-3 py-2">CI reference</th><th className="px-3 py-2">Cycle</th><th className="px-3 py-2">Status</th><th className="px-3 py-2 text-right">Released</th><th className="px-3 py-2 text-right">Balance</th><th className="px-3 py-2 text-right">MCBU</th><th className="px-3 py-2 text-right">CSF</th></tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-100">
-                                    {items.map((l) => (
-                                        <tr key={l._id} onClick={() => onPickLoan(l, items)} className="cursor-pointer hover:bg-primary-4/30">
+                                    {shownLoans.map((l) => (
+                                        <tr key={l._id} onClick={() => onPickLoan(l, shownLoans)} className="cursor-pointer hover:bg-primary-4/30">
                                             <td className="px-3 py-2 text-gray-500">{l.slotNo ?? '-'}</td>
                                             <td className="px-3 py-2 font-medium text-gray-900">{l.fullName}</td>
                                             <td className="px-3 py-2 font-mono text-xs text-gray-600">{l.ciReferenceCode || <span className="text-gray-400">no CI ref</span>}</td>

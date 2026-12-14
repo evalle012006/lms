@@ -19,10 +19,11 @@ export const CONCERN_TYPES = {
     reopen: 'Reopen a closed transaction',
     lock: 'Cannot lock / no denomination',
     'branch-money': 'Branch money or report (beginning balance, EE/ER, Wtax, DCS)',
+    'claimed-date': 'Change the date of a claimed transaction (Claimed list)',
     other: 'Other',
 };
 // concerns the case page can fix on a client row
-export const HANDLED = ['csf-in', 'mcbu', 'csf-adjust', 'revert-offset', 'mcbu-interest', 'mcbu-return', 'active-loan', 'slots', 'reopen', 'loan-fees', 'custom'];
+export const HANDLED = ['claimed-date', 'csf-in', 'mcbu', 'csf-adjust', 'revert-offset', 'mcbu-interest', 'mcbu-return', 'active-loan', 'slots', 'reopen', 'loan-fees', 'custom'];
 export const NOT_HANDLED_MESSAGE = {
     lock: 'The day-closing problem cannot be fixed here, but "Check" shows which group blocks the LO. If the data looks fine, log the case for the developers.',
     'branch-money': 'Branch money problems (beginning balance, EE/ER, Wtax, expenses, fund transfers) are not client rows: use the link below to open them in Other transactions. Log the case if you cannot find the record.',
@@ -38,6 +39,8 @@ const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 export function detectConcern(text) {
     const t = String(text ?? '').toLowerCase();
     if (/(not|can'?t|cannot|unable|hindi).{0,20}lock|denomination|\bno lock/.test(t)) return 'lock';
+    // "Pa bago po nang date sa Claimed list": a claimed (not "unclaimed") record whose date is wrong
+    if (/\bclaimed\b.{0,60}\bdate\b|\bdate\b.{0,60}\bclaimed\b/.test(t)) return 'claimed-date';
     // "pa add po ng slot hanggang #18", "Additional Slot Number", "Gawing 18 slot ang group"
     if (/(add|dagdag|gawing|increase|additional|extend).{0,30}slots?\b|slots?\b.{0,25}(hanggang|up to|until)|(slots?|sl#?)\s*#?\s*\d+\s*(to|-|hanggang)\s*\d+\s*$/.test(t) && !/csf|mcbu|loan balance/.test(t)) return 'slots';
     // "pa-open po ng transaction / LMS" (not an LO account or a new LO: those are not a closed day)
@@ -111,6 +114,20 @@ export function expandSlots(spec) {
     return out.length ? [...new Set(out)] : [String(spec).trim()];
 }
 const KEYWORDS = /^(good|thank|lms|manual|mcbu|loan|csf|name|group|slot|sl\b|lo\s?\d|l\d)/i;
+
+/** "Date: 12/3/26 ✅  12/14/26 ❌" -> { date: { right: '2026-12-03', wrong: '2026-12-14' } } (month/day/year; the marks are only a hint). */
+export function readDates(lines) {
+    const out = {};
+    for (const line of lines) {
+        for (const m of String(line).matchAll(new RegExp('(\\d{1,2})[/-](\\d{1,2})[/-](\\d{2,4})\\s*(' + MARK + ')?', 'g'))) {
+            const [mo, d] = [Number(m[1]), Number(m[2])]; if (mo < 1 || mo > 12 || d < 1 || d > 31) continue;
+            const y = m[3].length === 2 ? `20${m[3]}` : m[3];
+            const iso = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+            (out.date ||= {})[!m[4] ? 'right' : RIGHT.includes(m[4]) ? 'right' : 'wrong'] = iso;
+        }
+    }
+    return out;
+}
 
 /** Pull "label: wrong x / right y" pairs out of a line. Returns [{label, wrong?, right?}] using the tick marks. */
 function readValues(lines, startLabel) {
@@ -193,6 +210,12 @@ export function parseReports(text) {
         const toSlot = headConcern === 'slots' ? slotTarget(firstConcern || raw) : null;
         return { branchCode: head.branchCode ? normBranchCode(head.branchCode) : '', branchName: head.branchName, date: head.date, reportedBy, concern: headConcern,
             items: [{ lo: lo || head.lo, group: String(group || head.group || gm?.[1] || '').replace(/^\s*name\s*[:\-]?\s*/i, '').replace(/\s*\bsl\b.*$/i, '').replace(/\s*sl#.*$/i, '').trim(), slot: '', client: '', concern: headConcern, targets: toSlot ? { toSlot: { right: toSlot } } : {}, note: '' }] };
+    }
+    if (headConcern === 'claimed-date') { // one date change per client; the dates are in the lines under the client or in the header
+        const fromHead = readDates(headerLines);
+        const out = items.map((it, i) => { const t = readDates(it.lines); return { lo: it.lo, group: it.group, slot: it.slot, client: it.client, concern: 'claimed-date', targets: Object.keys(t).length ? t : (i === 0 ? fromHead : {}), note: '' }; });
+        if (!out.length) out.push({ lo: lo || head.lo, group: group || head.group, slot: head.slot, client: head.client, concern: 'claimed-date', targets: fromHead, note: '' });
+        return { branchCode: head.branchCode ? normBranchCode(head.branchCode) : '', branchName: head.branchName, date: head.date, reportedBy, concern: headConcern, items: out };
     }
     const result = items.map((it, i) => {
         const targets = readValues(it.lines, labelOf(it.concernText ?? ''));
