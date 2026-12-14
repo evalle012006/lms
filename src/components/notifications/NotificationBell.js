@@ -10,6 +10,7 @@ import {
     markAllNotificationsAsRead
 } from '@/redux/actions/notificationActions';
 import NotificationItem from './NotificationItem';
+import { notifData } from '@/components/tickets/ticket-ui';
 
 const NotificationBell = () => {
     const dispatch = useDispatch();
@@ -19,9 +20,9 @@ const NotificationBell = () => {
     
     const [isOpen, setIsOpen] = useState(false);
 
-    // Check if notifications are enabled from SYSTEM settings (not transaction settings)
-    const systemSettings = useSelector(state => state.systemSettings?.data);
-    const isNotificationEnabled = systemSettings?.enableNotifications !== false;
+    // The bell is always shown: support-ticket updates are always on. While the general notifications switch
+    // (System settings) is off, the list API only returns ticket updates, so nothing else shows up here.
+    const isNotificationEnabled = true;
 
 
     // Support both 'notification' (singular) and 'notifications' (plural) state keys
@@ -136,6 +137,13 @@ const NotificationBell = () => {
             case 'transaction_closed':
             case 'branch_transaction_approved':
                 router.push('/transactions/cash-collection');
+                break;
+            case 'ticket_created':
+            case 'ticket_assigned':
+            case 'ticket_status':
+            case 'ticket_comment':
+            case 'ticket_duplicate':
+                router.push(notifData(notification).url || '/tickets');
                 break;
             case 'successive_delinquent_transaction':
             case 'delinquent_client_as_reloaner':

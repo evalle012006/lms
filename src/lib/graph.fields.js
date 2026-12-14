@@ -791,6 +791,7 @@ export const NOTIFICATION_FIELDS = `
   is_read
   date_added
   date_modified
+  recipient_id
 `;
 
 export const UNCLAIMED_AMOUNT_TRANSACTIONS_FIELDS = `

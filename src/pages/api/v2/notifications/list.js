@@ -4,15 +4,11 @@ import { apiHandler } from '@/services/api-handler';
 import logger from '@/logger';
 import { NOTIFICATION_FIELDS } from '@/lib/graph.fields';
 import { findUserById } from '@/lib/graph.functions';
+import { isGeneralNotificationsOn, scopeWhere, allowedTypes } from '@/lib/notification-scope';
 import moment from 'moment-timezone';
 
 const graph = new GraphProvider();
 const NOTIFICATION_TYPE = createGraphType('notifications', NOTIFICATION_FIELDS);
-
-const COMPLIANCE_TYPES = new Set([
-    'successive_delinquent_transaction',
-    'delinquent_client_as_reloaner',
-]);
 
 const TIMEZONE = 'Asia/Manila';
 
@@ -42,42 +38,18 @@ async function list(req, res) {
             return res.status(200).json({ success: true, notifications: [], total: 0, unreadCount: 0 });
         }
 
-        const role = currentUser.role;
+        const requestedTypes = types ? types.split(',').map(t => t.trim()).filter(Boolean) : [];
 
-        const requestedTypes = types ? types.split(',').map(t => t.trim()) : [];
-        const allCompliance  = requestedTypes.length > 0 && requestedTypes.every(t => COMPLIANCE_TYPES.has(t));
-
-        if (!allCompliance) {
-            try {
-                const settingsResult = await graph.query(
-                    queryQl(createGraphType('settings', 'enableNotifications')('systemSettings'), { limit: 1 })
-                );
-                const settings = settingsResult?.data?.systemSettings?.[0];
-                const enabled  = !settings || settings.enableNotifications === undefined || settings.enableNotifications === null
-                    ? true
-                    : settings.enableNotifications === true;
-
-                if (!enabled) {
-                    return res.status(200).json({ success: true, notifications: [], total: 0, unreadCount: 0 });
-                }
-            } catch (e) {
-                logger.warn({ user_id, page: 'Notifications List', message: 'Could not check notification settings', error: e.message });
-            }
+        // General switch OFF: only the always-on types (support tickets) come back; delinquent alerts are still read by the dashboard modal.
+        const generalOn = await isGeneralNotificationsOn();
+        const typeFilter = allowedTypes({ generalOn, requested: requestedTypes });
+        if (Array.isArray(typeFilter) && typeFilter.length === 0) {
+            return res.status(200).json({ success: true, notifications: [], total: 0, unreadCount: 0 });
         }
 
-        const where = buildWhereClause({
-            role,
-            userId:     currentUser._id,
-            branchId:   currentUser.designatedBranchId || currentUser.branchId,
-            areaId:     currentUser.areaId,
-            regionId:   currentUser.regionId,
-            divisionId: currentUser.divisionId,
-            unreadOnly: unreadOnly === 'true' || unreadOnly === true
-        });
-
-        if (requestedTypes.length > 0) {
-            where.type = { _in: requestedTypes };
-        }
+        const where = scopeWhere(currentUser);
+        if (unreadOnly === 'true' || unreadOnly === true) where.is_read = { _eq: false };
+        if (Array.isArray(typeFilter)) where.type = { _in: typeFilter };
 
         if (date) {
             const startOfDay = moment.tz(date, TIMEZONE).startOf('day').format('YYYY-MM-DD HH:mm:ss');
@@ -143,37 +115,4 @@ async function list(req, res) {
     res.status(statusCode)
         .setHeader('Content-Type', 'application/json')
         .end(JSON.stringify(response));
-}
-
-function buildWhereClause({ role, userId, branchId, areaId, regionId, divisionId, unreadOnly }) {
-    let where = {};
-
-    if (!role) {
-        return { _id: { _eq: '' } };
-    }
-
-    const rep       = role.rep;
-    const shortCode = role.shortCode;
-
-    if (rep === 1) {
-        where = {};
-    } else if (rep === 4) {
-        where = { lo_id: { _eq: userId } };
-    } else if (rep === 3) {
-        where = { branch_id: { _eq: branchId } };
-    } else if (shortCode === 'area_admin') {
-        where = { area_id: { _eq: areaId } };
-    } else if (shortCode === 'regional_manager') {
-        where = { region_id: { _eq: regionId } };
-    } else if (shortCode === 'deputy_director') {
-        where = { division_id: { _eq: divisionId } };
-    } else {
-        where = { _id: { _eq: '' } };
-    }
-
-    if (unreadOnly) {
-        where.is_read = { _eq: false };
-    }
-
-    return where;
 }

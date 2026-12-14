@@ -4,6 +4,8 @@ import { apiHandler } from '@/services/api-handler';
 import logger from '@/logger';
 import moment from 'moment';
 import { NOTIFICATION_FIELDS } from '@/lib/graph.fields';
+import { findUserById } from '@/lib/graph.functions';
+import { isGeneralNotificationsOn, scopeWhere, allowedTypes } from '@/lib/notification-scope';
 
 const graph = new GraphProvider();
 const NOTIFICATION_TYPE = createGraphType('notifications', NOTIFICATION_FIELDS);
@@ -33,41 +35,27 @@ async function markRead(req, res) {
     let response = {};
 
     try {
-        const {
-            notificationIds,
-            userId,
-            markAll = false,
-            userRole,
-            branchId,
-            areaId,
-            regionId,
-            divisionId
-        } = req.body;
+        const { notificationIds, markAll = false } = req.body;
 
-        if (!userId) {
-            return res.status(400).json({
-                success: false,
-                error: true,
-                message: 'userId is required'
-            });
+        // Who is marking, and what they may mark, comes from the session. The userId / userRole / branchId the browser
+        // sends are ignored (they used to decide the scope, so a loan officer could claim an admin role).
+        const currentUser = await findUserById(user_id);
+        if (!currentUser) {
+            return res.status(200).json({ success: false, error: true, message: 'User not found' });
         }
+        const userId = currentUser._id;
 
         const currentDateTime = moment().format('YYYY-MM-DD HH:mm:ss');
+        const scope = scopeWhere(currentUser);
         let where = {};
 
         if (markAll) {
-            // Build where clause based on role for mark all
-            where = buildWhereClauseForMarkAll({
-                role: userRole,
-                userId,
-                branchId,
-                areaId,
-                regionId,
-                divisionId
-            });
-            where.is_read = { _eq: false };
+            // only what the bell can show: with the general switch off that is the support tickets
+            const generalOn = await isGeneralNotificationsOn();
+            const types = allowedTypes({ generalOn, requested: [] });
+            where = { _and: [scope, { is_read: { _eq: false } }, ...(Array.isArray(types) ? [{ type: { _in: types } }] : [])] };
         } else {
-            // Mark specific notifications
+            // Mark specific notifications (only ones this user can see)
             if (!notificationIds) {
                 return res.status(400).json({
                     success: false,
@@ -77,7 +65,7 @@ async function markRead(req, res) {
             }
 
             const ids = Array.isArray(notificationIds) ? notificationIds : [notificationIds];
-            where = { _id: { _in: ids } };
+            where = { _and: [{ _id: { _in: ids } }, scope] };
         }
 
         logger.debug({
@@ -146,43 +134,4 @@ async function markRead(req, res) {
     res.status(statusCode)
         .setHeader('Content-Type', 'application/json')
         .end(JSON.stringify(response));
-}
-
-/**
- * Build where clause for marking all notifications as read based on user role
- */
-function buildWhereClauseForMarkAll({ role, userId, branchId, areaId, regionId, divisionId }) {
-    if (!role) {
-        return { _id: { _eq: '' } };
-    }
-
-    const rep = role.rep;
-    const shortCode = role.shortCode;
-
-    // Admin - all notifications
-    if (rep === 1) {
-        return {};
-    }
-    // Loan Officer - their notifications
-    if (rep === 4) {
-        return { lo_id: { _eq: userId } };
-    }
-    // Branch Manager - branch notifications
-    if (rep === 3) {
-        return { branch_id: { _eq: branchId } };
-    }
-    // Area Admin
-    if (shortCode === 'area_admin') {
-        return { area_id: { _eq: areaId } };
-    }
-    // Regional Manager
-    if (shortCode === 'regional_manager') {
-        return { region_id: { _eq: regionId } };
-    }
-    // Deputy Director
-    if (shortCode === 'deputy_director') {
-        return { division_id: { _eq: divisionId } };
-    }
-
-    return { _id: { _eq: '' } };
 }

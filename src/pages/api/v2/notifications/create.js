@@ -11,6 +11,7 @@ import { apiHandler } from '@/services/api-handler';
 import logger from '@/logger';
 import moment from 'moment';
 import { NOTIFICATION_FIELDS } from '@/lib/graph.fields';
+import { isTicketType } from '@/lib/notification-types';
 
 const graph = new GraphProvider();
 const NOTIFICATION_TYPE = createGraphType('notifications', NOTIFICATION_FIELDS);
@@ -70,6 +71,12 @@ async function create(req, res) {
                 error: true,
                 message: 'Missing required fields: type, title, message, and created_by are required'
             });
+        }
+
+        // Ticket updates are addressed to one person: only the ticket API (server side) may create them.
+        // Without this any logged-in user could send anyone a fake "your ticket was resolved".
+        if (isTicketType(type)) {
+            return res.status(200).json({ success: false, error: true, message: 'Ticket notifications are created by the ticket system only.' });
         }
 
         const currentDateTime = moment().format('YYYY-MM-DD HH:mm:ss');
