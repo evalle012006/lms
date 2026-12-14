@@ -13,6 +13,8 @@ import {
   SignalSlashIcon
 } from '@heroicons/react/24/solid';
 import NotificationBell from '@/components/notifications/NotificationBell';
+import TicketToaster from '@/components/notifications/TicketToaster';
+import QuickTicket from '@/components/tickets/QuickTicket';
 import { useSignedUrl } from 'hooks/useSignedUrl';
 import { getApiBaseUrl } from '@/lib/constants';
 import { fetchWrapper } from '@/lib/fetch-wrapper';
@@ -166,6 +168,8 @@ const HeaderComponent = () => {
 
         {/* Notification Bell - NEW */}
         <NotificationBell />
+        <TicketToaster />
+        <QuickTicket />
 
         {/* User Profile Dropdown */}
         <div className="relative" ref={dropdownRef}>

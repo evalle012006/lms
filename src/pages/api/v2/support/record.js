@@ -8,8 +8,8 @@ import { ENTITIES, fetchFieldNames } from '@/lib/support-edit-config';
 import { requireSupportUser, loadRecord, fail } from '@/lib/support-edit-service';
 
 const graph = new GraphProvider();
-const LIST_ORDER = { cashCollections: { dateAdded: 'desc' }, badDebtCollections: { dateAdded: 'desc' }, mcbu_withdrawals: { inserted_date: 'desc' } };
-const LOAN_KEY = { cashCollections: 'loanId', badDebtCollections: 'loanId', mcbu_withdrawals: 'loan_id' };
+const LIST_ORDER = { cashCollections: { dateAdded: 'desc' }, badDebtCollections: { dateAdded: 'desc' }, mcbu_withdrawals: { inserted_date: 'desc' }, unclaimed_amount_transactions: { date_added: 'desc' } };
+const LOAN_KEY = { cashCollections: 'loanId', badDebtCollections: 'loanId', mcbu_withdrawals: 'loan_id', unclaimed_amount_transactions: 'loan_id' };
 
 export default apiHandler({ get: record });
 
@@ -39,12 +39,15 @@ async function record(req, res) {
         const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
         const range = {};
         if (isDay(req.query.from)) range._gte = req.query.from;
-        if (isDay(req.query.to)) range._lte = req.query.to;
+        // date / timestamp columns: the last day is inclusive (a timestamp later that day still counts)
+        if (isDay(req.query.to)) { if (entity === 'unclaimed_amount_transactions') range._lt = new Date(Date.parse(`${req.query.to}T00:00:00Z`) + 86400000).toISOString().slice(0, 10); else range._lte = req.query.to; }
         // On a reloan the previous loan's payoff-day row is re-pointed to the NEW loan (loanId = new, prevLoanId = old; see
         // update-pending-loans.js). A closed loan's list therefore also needs the rows that name it as prevLoanId.
         const ownRows = entity === 'cashCollections'
             ? { _or: [{ loanId: { _eq: String(loanId) } }, { prevLoanId: { _eq: String(loanId) } }] }
-            : { [LOAN_KEY[entity]]: { _eq: String(loanId) } };
+            : entity === 'unclaimed_amount_transactions' // a record can carry the loan id, the client id, or both
+                ? { _or: [{ loan_id: { _eq: String(loanId) } }, ...(clientId ? [{ client_id: { _eq: String(clientId) } }] : [])] }
+                : { [LOAN_KEY[entity]]: { _eq: String(loanId) } };
         const where = { ...ownRows, ...(Object.keys(range).length ? { [dateCol]: range } : {}) };
         // newest first; the page asks for a handful and loads more on request (default / max 200)
         const want = Math.min(Math.max(parseInt(req.query.limit, 10) || 200, 1), 200);

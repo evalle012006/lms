@@ -26,6 +26,9 @@ const int   = (label, extra = {}) => ({ label, type: 'int', ...extra });
 const text  = (label, extra = {}) => ({ label, type: 'text', ...extra });
 const date  = (label, extra = {}) => ({ label, type: 'date', ...extra });
 const bool  = (label, extra = {}) => ({ label, type: 'bool', ...extra });
+// 'YYYY-MM-DD HH:mm:ss'; a date-only value means midnight
+export const dt = (v) => { const s = String(v ?? '').replace('T', ' ').trim().slice(0, 19); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s} 00:00:00` : /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(s) ? `${s}:00` : s; };
+const datetime = (label, extra = {}) => ({ label, type: 'datetime', ...extra }); // 'YYYY-MM-DD HH:mm:ss'
 
 export const LOAN_STATUSES = ['pending', 'active', 'completed', 'closed', 'reject'];
 
@@ -100,6 +103,7 @@ export const ENTITIES = {
             branchId:          text('Branch ID', { hidden: true }),
             groupId:           text('Group ID', { hidden: true }),
             loId:              text('Loan officer ID', { hidden: true }),
+            dateAdded:         date('Collection date (the day this row belongs to)'),
             status:            { label: 'Status', type: 'enum', options: ['pending', 'active', 'completed', 'closed', 'tomorrow', 'reject'] },
             paymentCollection: money('Payment collection'),
             excess:            money('Excess'),
@@ -162,6 +166,7 @@ export const ENTITIES = {
             approved_date:          date('Approved date', { nullable: true }),
             rejected_date:          date('Rejected date', { nullable: true }),
             reason:                 text('Reason', { nullable: true }),
+            inserted_date:          datetime('Date requested'),
         },
     },
     client: {
@@ -189,6 +194,21 @@ export const ENTITIES = {
             groupLeader:    bool('Group leader'),
         },
     },
+    // the Unclaimed Transactions page: a claimed record's date_added is the date the Claimed list shows (stamped with the day it was claimed)
+    unclaimed_amount_transactions: {
+        label: 'Unclaimed / claimed transaction',
+        table: 'unclaimed_amount_transactions',
+        idField: '_id',
+        context: ['_id', 'client_id', 'group_id', 'branch_id', 'loan_id', 'lo_id', 'cash_collection_id', 'source_type'],
+        fields: {
+            status:      { label: 'Status', type: 'enum', options: ['unclaimed', 'claimed'] },
+            mcbu_amount: money('MCBU amount'),
+            csf_amount:  money('CSF amount'),
+            entry_date:  date('Date it became unclaimed (manual entry date)', { nullable: true }),
+            date_added:  datetime('Date claimed (the date in the Claimed list)'),
+            remarks:     text('Remarks', { nullable: true }),
+        },
+    },
     // ── transactions that are not tied to one loan (edited from Support > Other transactions) ─────────────────────────
     fund_transfer: {
         label: 'Fund transfer',
@@ -196,6 +216,7 @@ export const ENTITIES = {
         idField: '_id',
         context: ['_id', 'transactionCode', 'giverBranchId', 'receiverBranchId', 'insertedDate'],
         fields: {
+            insertedDate:          datetime('Transaction date'),
             amount:                money('Amount'),
             account:               text('Account', { nullable: true }),
             description:           text('Description', { nullable: true }),
@@ -215,6 +236,7 @@ export const ENTITIES = {
         idField: '_id',
         context: ['_id', 'selectedClientId', 'sourceBranchId', 'targetBranchId', 'sourceGroupId', 'targetGroupId', 'sourceUserId', 'targetUserId', 'dateAdded'],
         fields: {
+            dateAdded:       datetime('Date of the transfer'),
             status:          text('Status', { nullable: true }),
             approveRejectDate: date('Approve / reject date', { nullable: true }),
             currentSlotNo:   int('Current slot no.'),
@@ -245,6 +267,7 @@ export const ENTITIES = {
         context: ['id', 'branch_id', 'balance_date'],
         fields: {
             beginning_balance: { label: 'Beginning balance', type: 'money', allowNegative: true },
+            balance_date:      date('Balance date (the day this opening cash is for)'),
         },
     },
     otherIncomeMiscTransactions: {
@@ -253,6 +276,7 @@ export const ENTITIES = {
         idField: '_id',
         context: ['_id', 'branchId', 'transactionDate'],
         fields: {
+            transactionDate:      datetime('Transaction date'),
             description:          text('Description', { nullable: true }),
             othersAmount:         money('Others'),
             interestFromBank:     money('Interest from bank'),
@@ -272,6 +296,7 @@ export const ENTITIES = {
         idField: '_id',
         context: ['_id', 'branch_id', 'account_id', 'transaction_type', 'date_added'],
         fields: {
+            date_added:       datetime('Transaction date'),
             previous_balance: { label: 'Previous balance', type: 'money', allowNegative: true },
             debit:            money('Debit'),
             credit:           money('Credit'),
@@ -327,6 +352,7 @@ export function normalizeValue(def, value) {
         case 'int':   return Number(value);
         case 'bool':  return value === true || value === 'true';
         case 'date':  return String(value).slice(0, 10);
+        case 'datetime': return dt(value);
         default:      return String(value);
     }
 }
@@ -340,6 +366,7 @@ export function sameValue(def, a, b) {
     if (def.type === 'int')   return Number(x) === Number(y);
     if (def.type === 'bool')  return (x === true || x === 'true') === (y === true || y === 'true');
     if (def.type === 'date')  return String(x).slice(0, 10) === String(y).slice(0, 10);
+    if (def.type === 'datetime') return dt(x) === dt(y);
     return String(x) === String(y);
 }
 
