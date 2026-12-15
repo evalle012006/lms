@@ -14,7 +14,7 @@ const graph = new GraphProvider();
 const CLIENT_TYPE = createGraphType('client', `
     _id delinquent
     loans (order_by: [{ insertedDateTime: desc, loanCycle: desc }], limit: 20) {
-        _id loanCycle prevLoanId status slotNo
+        _id loanCycle prevLoanId status slotNo groupId
         amountRelease loanBalance loanTerms
         principalLoan pnNumber occurence
         dateAdded dateOfRelease ciReferenceCode insertedDateTime
@@ -77,6 +77,7 @@ async function getLoanHistory(req, res) {
         prevLoanId:     l.prevLoanId,
         status:         l.status,
         slotNo:         l.slotNo,
+        groupId:        l.groupId,
         amountRelease:  l.amountRelease,
         loanBalance:    l.loanBalance,
         principalLoan:  l.principalLoan,
