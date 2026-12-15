@@ -441,11 +441,16 @@ const SummaryPanel = ({
         amounts.payOtherPayments -
         (Number(d.payOtherPayments) || 0);
 
+    const staffLoanReleaseDifference =
+        amounts.payStaffLoanRelease -
+        (Number(d.payStaffLoanRelease) || 0);
+
     const totalPaymentDifference =
         mcbuReturnDifference +
         csfReturnDifference +
         fundTransferOutDifference +
-        otherPaymentsDifference;
+        otherPaymentsDifference +
+        staffLoanReleaseDifference;
 
     // ── UPDATED TOTALS ───────────────────────────────────
 
@@ -647,7 +652,9 @@ const SummaryPanel = ({
                 </div>
                 <table className="w-full border-collapse text-sm">
                     <tbody>
-                        {SUMMARY_PAYMENTS.map((item) => {
+                        {SUMMARY_PAYMENTS
+                            .filter((item) => item.key !== 'payCsfReturn')
+                            .map((item) => {
                             let label = item.label;
                             if (item.key === 'payLoanRelease' && d.payLoanReleaseNo) {
                                 label = `${label} ........ ${d.payLoanReleaseNo}`;

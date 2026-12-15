@@ -1,14 +1,13 @@
-import React, { useState, useEffect } from 'react';
+//src/components/transactions/fund-transfer/FundTransferFilters.js
+import React from 'react';
 import { useSelector } from 'react-redux';
 import SelectDropdown from '@/lib/ui/select';
 import moment from 'moment';
 
-const FundTransferFilters = ({ 
-    transactionList, 
-    historyList, 
-    setFilteredTransactionData, 
-    setFilteredHistoryData,
-    activeTab 
+const FundTransferFilters = ({
+    filters,
+    setFilters,
+    activeTab
 }) => {
     const branchList = useSelector(state => state.branch.list);
     
@@ -20,15 +19,6 @@ const FundTransferFilters = ({
             dateTo: now.format('YYYY-MM-DD')
         };
     };
-
-    const [filters, setFilters] = useState({
-        ...getDefaultDates(), // Set default dates
-        giverBranchId: '',
-        receiverBranchId: '',
-        account: '',
-        status: '',
-        transferType: ''
-    });
 
     // Account options
     const accountOptions = [
@@ -57,9 +47,7 @@ const FundTransferFilters = ({
     // Status options for transactions tab
     const transactionStatusOptions = [
         { value: '', label: 'All Statuses' },
-        { value: 'pending', label: 'Pending' },
-        { value: 'approved', label: 'Approved' },
-        { value: 'rejected', label: 'Rejected' }
+        { value: 'pending', label: 'Pending' }
     ];
 
     // Status options for history tab
@@ -91,62 +79,6 @@ const FundTransferFilters = ({
             label: `${branch.code} ${branch.name}`
         }))
     ];
-
-    const applyFilters = (data, isHistoryTab = false) => {
-        if (!data || data.length === 0) return [];
-
-        return data.filter(item => {
-            // Date filter
-            if (filters.dateFrom || filters.dateTo) {
-                const itemDate = moment(item.insertedDate);
-                if (filters.dateFrom && itemDate.isBefore(moment(filters.dateFrom), 'day')) {
-                    return false;
-                }
-                if (filters.dateTo && itemDate.isAfter(moment(filters.dateTo), 'day')) {
-                    return false;
-                }
-            }
-
-            // Giver branch filter
-            if (filters.giverBranchId && item.giverBranchId !== filters.giverBranchId) {
-                return false;
-            }
-
-            // Receiver branch filter
-            if (filters.receiverBranchId && item.receiverBranchId !== filters.receiverBranchId) {
-                return false;
-            }
-
-            // Account filter
-            if (filters.account && item.account !== filters.account) {
-                return false;
-            }
-
-            // Status filter
-            if (filters.status && item.status !== filters.status) {
-                return false;
-            }
-
-            // Transfer type filter
-            // Default legacy records to 'branch' since transferType may be null on rows
-            // created before this column existed — don't let them fall out of the filter.
-            if (filters.transferType && (item.transferType || 'branch') !== filters.transferType) {
-                return false;
-            }
-
-            return true;
-        });
-    };
-
-    useEffect(() => {
-        if (activeTab === 'fund-transfer-transactions') {
-            const filteredData = applyFilters(transactionList, false);
-            setFilteredTransactionData(filteredData);
-        } else if (activeTab === 'fund-transfer-history') {
-            const filteredData = applyFilters(historyList, true);
-            setFilteredHistoryData(filteredData);
-        }
-    }, [filters, transactionList, historyList, activeTab]);
 
     const handleFilterChange = (field, value) => {
         setFilters(prev => ({

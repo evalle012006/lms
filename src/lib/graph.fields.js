@@ -604,6 +604,11 @@ export const TRANSFER_CLIENT_FIELDS = `
   receiverApproveRejectDate
   approvedRejectedDate
   insertedDate
+  created_at
+  giver_action_at
+  receiver_action_at
+  final_action_at
+  final_action_by
   insertedById
   insertedBy { _id firstName lastName role }
   modifiedById
