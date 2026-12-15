@@ -57,6 +57,7 @@ const LO_TOTAL_FIELDS = [
     'mcbuInterest',
 
     'csfWithdrawal',
+    'csfReturnAmount',
 
     'renewalNo',
     'renewalAmount',
@@ -93,7 +94,8 @@ const calculateCollection = (item) => {
     const totalWithdrawalsAndReturns =
         toAmount(item.mcbuWithdrawal) +
         toAmount(item.mcbuReturnAmount) +
-        toAmount(item.csfWithdrawal);
+        toAmount(item.csfWithdrawal) +
+        toAmount(item.csfReturnAmount);
 
     const netCollection =
         totalCollection - totalWithdrawalsAndReturns;
@@ -193,9 +195,14 @@ const LoTotalRow = ({ loName, rows, fmt }) => {
             {/* MCBU Withdrawal */}
             {moneyCell('mcbuWithdrawal')}
 
-            {/* MCBU Return */}
+            {/* MCBU/CSF Return */}
             {countCell('mcbuReturnNo')}
-            {moneyCell('mcbuReturnAmount')}
+            <td className={cellClass}>
+                {fmt(
+                    toAmount(totals.mcbuReturnAmount) +
+                    toAmount(totals.csfReturnAmount)
+                )}
+            </td>
 
             {/* CSF Withdrawal */}
             {moneyCell('csfWithdrawal')}
@@ -342,7 +349,7 @@ const DCSTable = ({ data, branchData, totals, isAdminAllBranches, selectedDate }
                                     TOTAL Collection
                                 </th>
                                 <th className={th()} rowSpan={3}>MCBU Withdraw</th>
-                                <th className={th()} colSpan={2}>MCBU Return</th>
+                                <th className={th()} colSpan={2}>MCBU/CSF Return</th>
                                 <th className={th()} rowSpan={3}>CSF Withdraw</th>
                                 <th className={th('font-bold text-teal-700')} rowSpan={3}>NET Collection</th>
                                 <th className={th()} colSpan={2}>Full Payment (Renewal, Offset)</th>
@@ -356,7 +363,6 @@ const DCSTable = ({ data, branchData, totals, isAdminAllBranches, selectedDate }
                                 <th className={th()}>Actual</th>
                                 <th className={th()}>No.</th><th className={th()}>Amount</th>
                                 <th className={th()}>No.</th><th className={th()}>₱200</th>
-                                <th className={th()}>No.</th><th className={th()}>Amount</th>
                                 <th className={th()}>No.</th><th className={th()}>Amount</th>
                                 <th className={th()}>No.</th><th className={th()}>Amount</th>
                             </tr>
@@ -454,7 +460,7 @@ const DCSTable = ({ data, branchData, totals, isAdminAllBranches, selectedDate }
                             </th>
                             {/* Less Returns */}
                             <th className={th()} rowSpan={3}>MCBU Withdraw</th>
-                            <th className={th()} colSpan={2}>MCBU Return</th>
+                            <th className={th()} colSpan={2}>MCBU/CSF Return</th>
                             <th className={th()} rowSpan={3}>CSF Withdraw</th>
                             {/* NET */}
                             <th
@@ -600,7 +606,10 @@ const DCSTable = ({ data, branchData, totals, isAdminAllBranches, selectedDate }
                                 <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.mcbuWithdrawal)}</td>
                                 {/* MCBU Return */}
                                 <td className="border border-gray-200 px-1.5 py-1 text-center">{item.mcbuReturnNo}</td>
-                                <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.mcbuReturnAmount)}</td>
+                                <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(
+                                        toAmount(item.mcbuReturnAmount) +
+                                        toAmount(item.csfReturnAmount)
+                                    )}</td>
                                 {/* CSF WD */}
                                 <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.csfWithdrawal)}</td>
                                 {/* NET Collection - Highlighted */}
@@ -676,14 +685,17 @@ const DCSTable = ({ data, branchData, totals, isAdminAllBranches, selectedDate }
                                     data.reduce(
                                         (sum, item) =>
                                             sum + calculateCollection(item).totalCollection,
-
+                                        0
                                     )
                                 )}</td>
                                 {/* MCBU WD */}
                                 <td className="border px-1.5 py-1.5 text-right">{fmt(totals.mcbuWithdrawal)}</td>
                                 {/* MCBU Ret */}
                                 <td className="border px-1.5 py-1.5 text-center">{totals.mcbuReturnNo}</td>
-                                <td className="border px-1.5 py-1.5 text-right">{fmt(totals.mcbuReturnAmount)}</td>
+                                <td className="border px-1.5 py-1.5 text-right">{fmt(
+                                    toAmount(totals.mcbuReturnAmount) +
+                                    toAmount(totals.csfReturnAmount)
+                                )}</td>
                                 {/* CSF WD */}
                                 <td className="border px-1.5 py-1.5 text-right">{fmt(totals.csfWithdrawal)}</td>
                                 {/* NET Collection - Grand Total */}
@@ -743,7 +755,10 @@ const BranchCells = ({ item, fmt }) => (
         <td className="border border-amber-300 bg-amber-50 px-1.5 py-1 text-right font-bold text-amber-900">{fmt(calculateCollection(item).totalCollection)}</td>
         <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.mcbuWithdrawal)}</td>
         <td className="border border-gray-200 px-1.5 py-1 text-center">{item.mcbuReturnNo}</td>
-        <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.mcbuReturnAmount)}</td>
+        <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(
+            toAmount(item.mcbuReturnAmount) +
+            toAmount(item.csfReturnAmount)
+        )}</td>
         <td className="border border-gray-200 px-1.5 py-1 text-right">{fmt(item.csfWithdrawal)}</td>
         <td className="border border-emerald-300 bg-emerald-50 px-1.5 py-1 text-right font-bold text-emerald-900">{fmt(calculateCollection(item).netCollection)}</td>
         <td className="border border-gray-200 px-1.5 py-1 text-center">{item.renewalNo}</td>

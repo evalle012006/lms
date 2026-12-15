@@ -655,14 +655,31 @@ const SummaryPanel = ({
                         {SUMMARY_PAYMENTS
                             .filter((item) => item.key !== 'payCsfReturn')
                             .map((item) => {
-                            let label = item.label;
-                            if (item.key === 'payLoanRelease' && d.payLoanReleaseNo) {
-                                label = `${label} ........ ${d.payLoanReleaseNo}`;
-                            }
-                            return (
-                                <SummaryRow key={item.key} no={item.no} label={label} value={amounts[item.key] || 0} />
-                            );
-                        })}
+                                let label = item.label;
+                                let value = Number(amounts[item.key]) || 0;
+
+                                if (item.key === 'payMcbuReturn') {
+                                    label = 'MCBU/CSF Return';
+
+                                    value = roundMoney(
+                                        (Number(amounts.payMcbuReturn) || 0) +
+                                        (Number(amounts.payCsfReturn) || 0)
+                                    );
+                                }
+
+                                if (item.key === 'payLoanRelease' && d.payLoanReleaseNo) {
+                                    label = `${label} ........ ${d.payLoanReleaseNo}`;
+                                }
+
+                                return (
+                                    <SummaryRow
+                                        key={item.key}
+                                        no={item.no}
+                                        label={label}
+                                        value={value}
+                                    />
+                                );
+                            })}
                         <SummaryRow label="Total Payments" value={finalTotalPayments} highlight />
                     </tbody>
                 </table>
