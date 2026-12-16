@@ -87,7 +87,7 @@ async function saveMcbuInterest(req, res) {
                 return res.status(200).json({ success: false, error: true, cashCollectionId: row.cashCollectionId, message: 'MCBU interest can only be added to a transaction submitted today. Refresh the page and try again.' });
             }
             const ccRemark = typeof cc.remarks === 'string' ? cc.remarks : cc.remarks?.value;
-            if (String(ccRemark ?? '').startsWith('offset')) {
+            if (String(ccRemark ?? '').toLowerCase().includes('offset')) {   // offset-*, delinquent-offset, ...
                 return res.status(200).json({ success: false, error: true, cashCollectionId: row.cashCollectionId, message: 'MCBU interest cannot be added to an offset.' });
             }
             if (Number(cc.mcbuInterest) > 0) {

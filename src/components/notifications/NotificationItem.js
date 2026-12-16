@@ -19,7 +19,9 @@ import {
     ExclamationTriangleIcon,
     BuildingOfficeIcon,
     LockClosedIcon,
-    ArrowTrendingUpIcon
+    ArrowTrendingUpIcon,
+    TicketIcon,
+    ChatBubbleLeftRightIcon
 } from '@heroicons/react/24/outline';
 
 const TIMEZONE = 'Asia/Manila';
@@ -73,6 +75,16 @@ const getNotificationIcon = (type) => {
             return { icon: LockClosedIcon, color: 'bg-slate-100 text-slate-600' };
         case 'branch_transaction_approved':
             return { icon: BuildingOfficeIcon, color: 'bg-green-100 text-green-600' };
+        case 'ticket_created':
+            return { icon: TicketIcon, color: 'bg-blue-100 text-blue-600' };
+        case 'ticket_assigned':
+            return { icon: TicketIcon, color: 'bg-indigo-100 text-indigo-600' };
+        case 'ticket_comment':
+            return { icon: ChatBubbleLeftRightIcon, color: 'bg-teal-100 text-teal-600' };
+        case 'ticket_status':
+            return { icon: CheckCircleIcon, color: 'bg-green-100 text-green-600' };
+        case 'ticket_duplicate':
+            return { icon: ArrowsRightLeftIcon, color: 'bg-purple-100 text-purple-600' };
         default:
             return { icon: BanknotesIcon, color: 'bg-gray-100 text-gray-600' };
     }

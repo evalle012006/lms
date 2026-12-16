@@ -301,6 +301,11 @@ async function save(req, res) {
                     collection.transferred = false;
                 }
 
+                // MCBU interest is never allowed on an offset (offset-*, delinquent-offset, ...)
+                if (String(collection?.remarks?.value ?? collection?.remarks ?? '').toLowerCase().includes('offset')) {
+                    collection.mcbuInterest = 0;
+                    collection.mcbuInterestFlag = false;
+                }
                 if (collection.loanBalance <= 0) {
                     if (collection.occurence == 'daily') {
                         collection.noOfPayments = 60;

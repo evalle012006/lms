@@ -708,6 +708,9 @@ const CashCollectionDetailsPage = () => {
                         let mcbu = cc.mcbu;
                         let mcbuWithdrawal = cc.mcbuWithdrawal;
                         let mcbuReturnAmt = cc.mcbuReturnAmt;
+                        // MCBU interest is a one-time credit: show it only on the row of the day it was credited (today's cashCollection),
+                        // never the loan-level running value (loans.mcbuInterest), which would repeat on every transaction of the loan.
+                        let mcbuInterest = 0;
                         let amountRelease = 0;
                         let loanBalance = 0;
                         let mispayment = false;
@@ -746,6 +749,7 @@ const CashCollectionDetailsPage = () => {
                                 mcbuCol = current.mcbuCol;
                                 mcbuWithdrawal = current.mcbuWithdrawal;
                                 mcbuReturnAmt = current.mcbuReturnAmt;
+                                mcbuInterest = current.mcbuInterest > 0 ? current.mcbuInterest : 0;
                                 prevData = current.prevData;
                                 draft = current.draft;
                                 reverted = current.reverted;
@@ -820,8 +824,8 @@ const CashCollectionDetailsPage = () => {
                             mcbuWithdrawalStr: mcbuWithdrawal > 0 ? formatPricePhp(mcbuWithdrawal) : '-',
                             mcbuReturnAmt: mcbuReturnAmt > 0 ? mcbuReturnAmt : 0,
                             mcbuReturnAmtStr: mcbuReturnAmt > 0 ? formatPricePhp(mcbuReturnAmt) : '-',
-                            mcbuInterest: cc.mcbuInterest ? cc.mcbuInterest : 0,
-                            mcbuInterestStr: cc.mcbuInterest > 0 ? formatPricePhp(cc.mcbuInterest) : '-',
+                            mcbuInterest: mcbuInterest,
+                            mcbuInterestStr: mcbuInterest > 0 ? formatPricePhp(mcbuInterest) : '-',
                             amountRelease: amountRelease,
                             amountReleaseStr: amountRelease > 0 ? formatPricePhp(amountRelease) : '-',
                             loanBalance: loanBalance,
@@ -1046,7 +1050,7 @@ const CashCollectionDetailsPage = () => {
                                 collection.mcbuWithdrawalStr = current.mcbuWithdrawal > 0 ? formatPricePhp(current.mcbuWithdrawal) : '-';
                                 collection.mcbuReturnAmt = current.mcbuReturnAmt ? current.mcbuReturnAmt : 0;
                                 collection.mcbuReturnAmtStr = collection.mcbuReturnAmt > 0 ? formatPricePhp(collection.mcbuReturnAmt) : '-';
-                                collection.mcbuInterest = current.mcbuInterest ? cc.mcbuInterest : 0,
+                                collection.mcbuInterest = current.mcbuInterest ? current.mcbuInterest : 0,
                                 collection.mcbuInterestStr = current.mcbuInterest > 0 ? formatPricePhp(current.mcbuInterest) : '-',
                                 collection.advanceDays = current.advanceDays ? current.advanceDays : 0;
                                 collection.draft = current.draft;
@@ -3779,7 +3783,7 @@ const CashCollectionDetailsPage = () => {
 
     const handleMCBUInterest = async (selected, index) => {
         // Offset returns the client's MCBU, so interest can't be added to an offset row.
-        if (String(selected.remarks?.value ?? selected.remarks ?? '').startsWith('offset')) {
+        if (String(selected.remarks?.value ?? selected.remarks ?? '').toLowerCase().includes('offset')) {
             toast.error('MCBU Interest cannot be calculated on an offset.');
             return;
         }

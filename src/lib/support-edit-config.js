@@ -26,6 +26,9 @@ const int   = (label, extra = {}) => ({ label, type: 'int', ...extra });
 const text  = (label, extra = {}) => ({ label, type: 'text', ...extra });
 const date  = (label, extra = {}) => ({ label, type: 'date', ...extra });
 const bool  = (label, extra = {}) => ({ label, type: 'bool', ...extra });
+// 'YYYY-MM-DD HH:mm:ss'; a date-only value means midnight
+export const dt = (v) => { const s = String(v ?? '').replace('T', ' ').trim().slice(0, 19); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s} 00:00:00` : /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(s) ? `${s}:00` : s; };
+const datetime = (label, extra = {}) => ({ label, type: 'datetime', ...extra }); // 'YYYY-MM-DD HH:mm:ss'
 
 export const LOAN_STATUSES = ['pending', 'active', 'completed', 'closed', 'reject'];
 
@@ -100,6 +103,7 @@ export const ENTITIES = {
             branchId:          text('Branch ID', { hidden: true }),
             groupId:           text('Group ID', { hidden: true }),
             loId:              text('Loan officer ID', { hidden: true }),
+            dateAdded:         date('Collection date (the day this row belongs to)'),
             status:            { label: 'Status', type: 'enum', options: ['pending', 'active', 'completed', 'closed', 'tomorrow', 'reject'] },
             paymentCollection: money('Payment collection'),
             excess:            money('Excess'),
@@ -129,6 +133,13 @@ export const ENTITIES = {
             draft:             bool('Draft'),
             delinquent:        bool('Delinquent (orange row in the LOR)'),
             maturedPD:         bool('Matured past due (flag)'),
+            // release-day fees (the LOR and the DCS read these from the row)
+            admissionCollection:     money('Admission collection'),
+            lrfCollection:           money('LRF collection'),
+            cbhbCollection:          money('CBHB collection'),
+            addHospitalization:      money('Add hospitalization'),
+            otherPassbookCollection: money('Other passbook collection'),
+            otherPictureCollection:  money('Other picture collection'),
         },
     },
     badDebtCollections: {
@@ -155,6 +166,7 @@ export const ENTITIES = {
             approved_date:          date('Approved date', { nullable: true }),
             rejected_date:          date('Rejected date', { nullable: true }),
             reason:                 text('Reason', { nullable: true }),
+            inserted_date:          datetime('Date requested'),
         },
     },
     client: {
@@ -180,6 +192,117 @@ export const ENTITIES = {
             status:         { label: 'Status', type: 'enum', options: ['active', 'pending', 'offset', 'inactive', 'resigned', 'null'] },
             delinquent:     bool('Delinquent'),
             groupLeader:    bool('Group leader'),
+        },
+    },
+    // the Unclaimed Transactions page: a claimed record's date_added is the date the Claimed list shows (stamped with the day it was claimed)
+    unclaimed_amount_transactions: {
+        label: 'Unclaimed / claimed transaction',
+        table: 'unclaimed_amount_transactions',
+        idField: '_id',
+        context: ['_id', 'client_id', 'group_id', 'branch_id', 'loan_id', 'lo_id', 'cash_collection_id', 'source_type'],
+        fields: {
+            status:      { label: 'Status', type: 'enum', options: ['unclaimed', 'claimed'] },
+            mcbu_amount: money('MCBU amount'),
+            csf_amount:  money('CSF amount'),
+            entry_date:  date('Date it became unclaimed (manual entry date)', { nullable: true }),
+            date_added:  datetime('Date claimed (the date in the Claimed list)'),
+            remarks:     text('Remarks', { nullable: true }),
+        },
+    },
+    // ── transactions that are not tied to one loan (edited from Support > Other transactions) ─────────────────────────
+    fund_transfer: {
+        label: 'Fund transfer',
+        table: 'fund_transfer',
+        idField: '_id',
+        context: ['_id', 'transactionCode', 'giverBranchId', 'receiverBranchId', 'insertedDate'],
+        fields: {
+            insertedDate:          datetime('Transaction date'),
+            amount:                money('Amount'),
+            account:               text('Account', { nullable: true }),
+            description:           text('Description', { nullable: true }),
+            status:                text('Status', { nullable: true }),
+            transferType:          text('Transfer type', { nullable: true }),
+            outpostRemarks:        text('Outpost remarks', { nullable: true }),
+            giverApprovalStatus:   text('Giver approval status', { nullable: true }),
+            receiverApprovalStatus: text('Receiver approval status', { nullable: true }),
+            giverRejectReason:     text('Giver reject reason', { nullable: true }),
+            receiverRejectReason:  text('Receiver reject reason', { nullable: true }),
+            deleted:               bool('Deleted'),
+        },
+    },
+    transferClients: {
+        label: 'Client transfer',
+        table: 'transferClients',
+        idField: '_id',
+        context: ['_id', 'selectedClientId', 'sourceBranchId', 'targetBranchId', 'sourceGroupId', 'targetGroupId', 'sourceUserId', 'targetUserId', 'dateAdded'],
+        fields: {
+            dateAdded:       datetime('Date of the transfer'),
+            status:          text('Status', { nullable: true }),
+            approveRejectDate: date('Approve / reject date', { nullable: true }),
+            currentSlotNo:   int('Current slot no.'),
+            selectedSlotNo:  int('New slot no.'),
+            occurence:       text('Occurence', { nullable: true }),
+        },
+    },
+    // ── what the Daily Collection Sheet (DCS) / cashbook reads besides collections ───────────────────────────
+    // Fund transfers (above) come from fund_transfer; EE/ER, W/Tax and management expenses come from the voucher items;
+    // the opening cash from dcs_beginning_balances; other income from otherIncomeMiscTransactions.
+    dcs_transaction_items: {
+        label: 'Voucher line (DCS)',
+        table: 'dcs_transaction_items',
+        idField: 'id',
+        context: ['id', 'transaction_id'],
+        fields: {
+            category:      text('Category (e.g. Management Expenses, Other Receipts)'),
+            code:          text('Code (e.g. 055)'),
+            account_title: text('Account title'),
+            description:   text('Description', { nullable: true }),
+            amount:        money('Amount'),
+        },
+    },
+    dcs_beginning_balances: {
+        label: 'DCS beginning balance',
+        table: 'dcs_beginning_balances',
+        idField: 'id',
+        context: ['id', 'branch_id', 'balance_date'],
+        fields: {
+            beginning_balance: { label: 'Beginning balance', type: 'money', allowNegative: true },
+            balance_date:      date('Balance date (the day this opening cash is for)'),
+        },
+    },
+    otherIncomeMiscTransactions: {
+        label: 'Other income',
+        table: 'otherIncomeMiscTransactions',
+        idField: '_id',
+        context: ['_id', 'branchId', 'transactionDate'],
+        fields: {
+            transactionDate:      datetime('Transaction date'),
+            description:          text('Description', { nullable: true }),
+            othersAmount:         money('Others'),
+            interestFromBank:     money('Interest from bank'),
+            ackpNonAgentCsf:      money('ACKP non-agent CSF'),
+            badDebtCollection:    money('Bad debt collection'),
+            motorcycleAdvance:    money('Motorcycle advance'),
+            salaryAdvance:        money('Salary advance'),
+            newClientPassbook:    money('New client passbook'),
+            replacementPassbook:  money('Replacement passbook'),
+            staffExcessRemittance: money('Staff excess remittance'),
+            penalties:            money('Penalties'),
+        },
+    },
+    management_transactions: {
+        label: 'Management transaction',
+        table: 'management_transactions',
+        idField: '_id',
+        context: ['_id', 'branch_id', 'account_id', 'transaction_type', 'date_added'],
+        fields: {
+            date_added:       datetime('Transaction date'),
+            previous_balance: { label: 'Previous balance', type: 'money', allowNegative: true },
+            debit:            money('Debit'),
+            credit:           money('Credit'),
+            total_balance:    { label: 'Total balance', type: 'money', allowNegative: true },
+            remarks:          text('Remarks', { nullable: true }),
+            transaction_type: text('Transaction type', { nullable: true }),
         },
     },
 };
@@ -229,6 +352,7 @@ export function normalizeValue(def, value) {
         case 'int':   return Number(value);
         case 'bool':  return value === true || value === 'true';
         case 'date':  return String(value).slice(0, 10);
+        case 'datetime': return dt(value);
         default:      return String(value);
     }
 }
@@ -242,6 +366,7 @@ export function sameValue(def, a, b) {
     if (def.type === 'int')   return Number(x) === Number(y);
     if (def.type === 'bool')  return (x === true || x === 'true') === (y === true || y === 'true');
     if (def.type === 'date')  return String(x).slice(0, 10) === String(y).slice(0, 10);
+    if (def.type === 'datetime') return dt(x) === dt(y);
     return String(x) === String(y);
 }
 

@@ -6,13 +6,9 @@ const OtherIncomeMiscIncome = ({
   branchId,
   selectedDate,
 }) => {
-  const cashInBankApiUrl =
-    `${getApiBaseUrl()}transactions/cash-in-bank`;
-
-  const [transactions, setTransactions] = useState([]);
-  const [cashInBankInterest, setCashInBankInterest] = useState({});
+  const [sourceData, setSourceData] = useState({});
   const [loading, setLoading] = useState(false);
-  const [savingDate, setSavingDate] = useState(null);
+  const [loadError, setLoadError] = useState("");
 
   // =========================================================
   // COLUMNS
@@ -102,138 +98,123 @@ const OtherIncomeMiscIncome = ({
     ].join("-");
   };
 
-  // =========================================================
-  // LOAD TRANSACTIONS
-  // =========================================================
-
+  // Use the saved DCS voucher and Other Income records displayed in Transaction.
   useEffect(() => {
     if (!branchId) {
-      setTransactions([]);
-      return;
+      setSourceData({});
+      setLoadError("");
+      setLoading(false);
+      return undefined;
     }
 
     let active = true;
+    const monthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
+    const branchQuery = `branch_id=${encodeURIComponent(branchId)}`;
 
-    const loadTransactions = async () => {
-      try {
-        setLoading(true);
+    const load = async () => {
+      setLoading(true);
+      setLoadError("");
+      setSourceData({});
+      const results = await Promise.allSettled([
+        fetchWrapper.get(`${getApiBaseUrl()}transactions/dcs?${branchQuery}&month=${monthKey}`),
+        fetchWrapper.get(`${getApiBaseUrl()}transactions/dcs/other-income?${branchQuery}&month=${monthKey}`),
+      ]);
+      if (!active) return;
 
-        const response = await fetchWrapper.get(
-          `${getApiBaseUrl()}transactions/other-income-misc?branch_id=${encodeURIComponent(
-            branchId
-          )}`
-        );
-
-        if (!active) return;
-
-        if (response?.error) {
-          throw new Error(
-            response?.message ||
-              "Failed to load Other Income transactions."
-          );
+      const issues = [];
+      const readRows = (result, label) => {
+        if (result.status !== "fulfilled") {
+          issues.push(`${label} could not be loaded.`);
+          return [];
         }
-
-        const rows =
-          response?.transactions ||
-          response?.data ||
-          response?.response ||
-          [];
-
-        setTransactions(
-          Array.isArray(rows) ? rows : []
-        );
-      } catch (error) {
-        console.error(
-          "Load Other Income Misc error:",
-          error
-        );
-
-        if (active) {
-          setTransactions([]);
+        const response = result.value;
+        if (response?.error || response?.success === false) {
+          issues.push(response?.message || `${label} could not be loaded.`);
+          return [];
         }
-      } finally {
-        if (active) {
-          setLoading(false);
+        const rows = response?.transactions ?? response?.data ?? [];
+        return Array.isArray(rows) ? rows : [];
+      };
+
+      const vouchers = readRows(results[0], "Transaction tab vouchers");
+      const otherIncome = readRows(results[1], "Other Income transactions");
+      const byDate = {};
+      const getDay = (dateKey) => {
+        if (!byDate[dateKey]) {
+          byDate[dateKey] = {
+            description: "",
+            othersAmount: 0,
+            badDebtCollection: 0,
+            motorcycleAdvance: 0,
+            salaryAdvance: 0,
+            newClientPassbook: 0,
+            replacementPassbook: 0,
+            unclassifiedPassbook: 0,
+            staffExcessRemittance: 0,
+            penalties: 0,
+          };
         }
-      }
-    };
+        return byDate[dateKey];
+      };
 
-    loadTransactions();
+      vouchers.forEach((transaction) => {
+        const dateKey = String(transaction?.transaction_date || "").slice(0, 10);
+        if (!dateKey.startsWith(monthKey)) return;
+        (transaction?.dcs_transaction_items || []).forEach((item) => {
+          if (String(item?.category || "").trim().toLowerCase() !== "other receipts") return;
+          const code = String(item?.code || "").match(/\d{3}/)?.[0];
+          const amount = Number(item?.amount || 0);
+          if (!Number.isFinite(amount)) return;
+          const day = getDay(dateKey);
 
-    return () => {
-      active = false;
-    };
-  }, [branchId]);
-
-  // =========================================================
-  // LOAD INTEREST FROM CASH IN BANK
-  // =========================================================
-
-  useEffect(() => {
-    if (!branchId) {
-      setCashInBankInterest({});
-      return;
-    }
-
-    let active = true;
-
-    const loadCashInBankInterest = async () => {
-      try {
-        const selectedMonth = [
-          year,
-          String(month + 1).padStart(2, "0"),
-        ].join("-");
-
-        const response = await fetchWrapper.get(
-          `${cashInBankApiUrl}` +
-            `?branch_id=${encodeURIComponent(branchId)}` +
-            `&month=${encodeURIComponent(selectedMonth)}`
-        );
-
-        if (!active) return;
-
-        const entries = Array.isArray(response?.entries)
-          ? response.entries
-          : [];
-
-        const interestByDate = {};
-
-        entries.forEach((entry) => {
-          const dateKey = String(
-            entry?.transaction_date || ""
-          ).slice(0, 10);
-
-          if (!dateKey) return;
-
-          interestByDate[dateKey] =
-            Number(interestByDate[dateKey] || 0) +
-            Number(entry?.net_interest || 0);
+          if (code === "012") day.salaryAdvance += amount;
+          if (code === "013") day.motorcycleAdvance += amount;
+          if (code === "016") {
+            day.othersAmount += amount;
+            const description = String(item?.description || item?.account_title || "Other Receivable").trim();
+            if (description && !day.description.split("; ").includes(description)) {
+              day.description = [day.description, description].filter(Boolean).join("; ");
+            }
+          }
+          if (code === "048") day.badDebtCollection += amount;
         });
+      });
 
-        setCashInBankInterest(interestByDate);
-      } catch (error) {
-        console.error(
-          "Load Cash in Bank interest error:",
-          error
-        );
+      otherIncome.forEach((transaction) => {
+        const dateKey = String(transaction?.transaction_date || "").slice(0, 10);
+        if (!dateKey.startsWith(monthKey)) return;
+        const type = String(transaction?.transaction_type || "").trim().toLowerCase();
+        const amount = Number(transaction?.amount || 0);
+        if (!Number.isFinite(amount)) return;
+        const day = getDay(dateKey);
 
-        if (active) {
-          setCashInBankInterest({});
+        if (type === "penalty") day.penalties += amount;
+        if (type === "excess_remittance") day.staffExcessRemittance += amount;
+        if (type === "passbook") {
+          day.unclassifiedPassbook += amount;
         }
+        if (type === "passbook_new_client") day.newClientPassbook += amount;
+        if (type === "passbook_replacement") day.replacementPassbook += amount;
+      });
+
+      if (active) {
+        setSourceData(byDate);
+        setLoadError([...new Set(issues)].join(" "));
+        setLoading(false);
       }
     };
 
-    loadCashInBankInterest();
+    load().catch((error) => {
+      console.error("Load Misc Income Transaction sources error:", error);
+      if (active) {
+        setSourceData({});
+        setLoadError(error?.message || "Unable to load Transaction tab records.");
+        setLoading(false);
+      }
+    });
 
-    return () => {
-      active = false;
-    };
-  }, [
-    branchId,
-    year,
-    month,
-    cashInBankApiUrl,
-  ]);
+    return () => { active = false; };
+  }, [branchId, year, month]);
 
   // =========================================================
   // BUILD MONTH ROWS
@@ -253,22 +234,6 @@ const OtherIncomeMiscIncome = ({
 
         const dateKey = getDateKey(day);
 
-        const transaction = transactions.find(
-          (item) =>
-            String(item?.transactionDate || "").slice(
-              0,
-              10
-            ) === dateKey
-        );
-
-        const values = {};
-
-        columns.forEach((column) => {
-          values[column.key] = Number(
-            transaction?.[column.key] || 0
-          );
-        });
-
         return {
           day,
           dateKey,
@@ -278,14 +243,12 @@ const OtherIncomeMiscIncome = ({
               weekday: "short",
             }
           ),
-          transactionId:
-            transaction?._id || null,
-          values,
+          values: sourceData[dateKey] || {},
         };
       }
     );
   }, [
-    transactions,
+    sourceData,
     daysInMonth,
     year,
     month,
@@ -344,251 +307,15 @@ const OtherIncomeMiscIncome = ({
     return groups;
   }, [weekdayRows, year, month]);
 
-  // =========================================================
-  // UPDATE LOCAL DESCRIPTION
-  // =========================================================
-
-  const handleDescriptionChange = (dateKey, value) => {
-    setTransactions((previous) => {
-      const existingIndex = previous.findIndex(
-        (item) =>
-          String(item?.transactionDate || "").slice(0, 10) ===
-          dateKey
-      );
-
-      if (existingIndex >= 0) {
-        const next = [...previous];
-
-        next[existingIndex] = {
-          ...next[existingIndex],
-          description: value,
-        };
-
-        return next;
-      }
-
-      return [
-        ...previous,
-        {
-          _id: null,
-          branchId,
-          transactionDate: dateKey,
-          description: value,
-
-          othersAmount: 0,
-          interestFromBank: 0,
-          ackpNonAgentCsf: 0,
-          badDebtCollection: 0,
-          motorcycleAdvance: 0,
-          salaryAdvance: 0,
-          newClientPassbook: 0,
-          replacementPassbook: 0,
-          staffExcessRemittance: 0,
-          penalties: 0,
-        },
-      ];
-    });
-  };
-
-  // =========================================================
-  // UPDATE LOCAL CELL
-  // =========================================================
-
-  const handleAmountChange = (
-    dateKey,
-    field,
-    value
-  ) => {
-    const numericValue =
-      value === "" ? 0 : Number(value);
-
-    setTransactions((previous) => {
-      const existingIndex =
-        previous.findIndex(
-          (item) =>
-            String(
-              item?.transactionDate || ""
-            ).slice(0, 10) === dateKey
-        );
-
-      if (existingIndex >= 0) {
-        const next = [...previous];
-
-        next[existingIndex] = {
-          ...next[existingIndex],
-          [field]: numericValue,
-        };
-
-        return next;
-      }
-
-      return [
-        ...previous,
-        {
-          _id: null,
-          branchId,
-          transactionDate: dateKey,
-
-          othersAmount: 0,
-          interestFromBank: 0,
-          ackpNonAgentCsf: 0,
-          badDebtCollection: 0,
-          motorcycleAdvance: 0,
-          salaryAdvance: 0,
-          newClientPassbook: 0,
-          replacementPassbook: 0,
-          staffExcessRemittance: 0,
-          penalties: 0,
-
-          [field]: numericValue,
-        },
-      ];
-    });
-  };
-
-  // =========================================================
-  // GET ROW
-  // =========================================================
-
-  const getTransactionForDate = (dateKey) => {
-    return transactions.find(
-      (item) =>
-        String(
-          item?.transactionDate || ""
-        ).slice(0, 10) === dateKey
-    );
-  };
-
-  // =========================================================
-  // SAVE DAY
-  // =========================================================
-
-  const handleSave = async (row) => {
-    if (!branchId) {
-      alert("Please select a branch.");
-      return;
-    }
-
-    const transaction =
-      getTransactionForDate(row.dateKey);
-
-    const payload = {
-      branchId,
-      transactionDate: row.dateKey,
-
-      description:
-        transaction?.description || null,
-
-      othersAmount: Number(
-        transaction?.othersAmount || 0
-      ),
-
-      interestFromBank: Number(
-        cashInBankInterest[row.dateKey] || 0
-      ),
-
-      ackpNonAgentCsf: Number(
-        transaction?.ackpNonAgentCsf || 0
-      ),
-
-      badDebtCollection: Number(
-        transaction?.badDebtCollection || 0
-      ),
-
-      motorcycleAdvance: Number(
-        transaction?.motorcycleAdvance || 0
-      ),
-
-      salaryAdvance: Number(
-        transaction?.salaryAdvance || 0
-      ),
-
-      newClientPassbook: Number(
-        transaction?.newClientPassbook || 0
-      ),
-
-      replacementPassbook: Number(
-        transaction?.replacementPassbook || 0
-      ),
-
-      staffExcessRemittance: Number(
-        transaction?.staffExcessRemittance || 0
-      ),
-
-      penalties: Number(
-        transaction?.penalties || 0
-      ),
-    };
-
-    try {
-      setSavingDate(row.dateKey);
-
-      const response = await fetchWrapper.post(
-        `${getApiBaseUrl()}transactions/other-income-misc/create`,
-        payload
-      );
-
-      if (response?.error) {
-        throw new Error(
-          response?.message ||
-            "Failed to save transaction."
-        );
-      }
-
-      const saved =
-        response?.transaction ||
-        response?.data ||
-        response?.response;
-
-      if (saved?._id) {
-        setTransactions((previous) => {
-          const filtered = previous.filter(
-            (item) =>
-              String(
-                item?.transactionDate || ""
-              ).slice(0, 10) !== row.dateKey
-          );
-
-          return [...filtered, saved];
-        });
-      }
-
-      alert("Other Income saved successfully.");
-    } catch (error) {
-      console.error(
-        "Save Other Income Misc error:",
-        error
-      );
-
-      alert(
-        error?.message ||
-          "Failed to save Other Income."
-      );
-    } finally {
-      setSavingDate(null);
-    }
-  };
+  const getCellValue = (row, key) => Number(row.values?.[key] || 0);
+  const unclassifiedPassbookTotal = weekdayRows.reduce(
+    (total, row) => total + Number(row.values?.unclassifiedPassbook || 0),
+    0
+  );
 
   // =========================================================
   // TOTALS
   // =========================================================
-
-  const getCellValue = (row, key) => {
-    // Interest From Bank comes automatically
-    // from Cash in Bank.
-    if (key === "interestFromBank") {
-      return Number(
-        cashInBankInterest[row.dateKey] || 0
-      );
-    }
-
-    const transaction =
-      getTransactionForDate(row.dateKey);
-
-    return Number(
-      transaction?.[key] || 0
-    );
-  };
 
   const getRowTotal = (row) => {
     return columns.reduce(
@@ -596,7 +323,7 @@ const OtherIncomeMiscIncome = ({
         total +
         getCellValue(row, column.key),
       0
-    );
+    ) + Number(row.values?.unclassifiedPassbook || 0);
   };
 
   const getWeeklyTotal = (weekRows, key) => {
@@ -612,6 +339,9 @@ const OtherIncomeMiscIncome = ({
       (total, column) =>
         total +
         getWeeklyTotal(weekRows, column.key),
+      0
+    ) + weekRows.reduce(
+      (total, row) => total + Number(row.values?.unclassifiedPassbook || 0),
       0
     );
   };
@@ -630,7 +360,7 @@ const OtherIncomeMiscIncome = ({
         total +
         getMonthlyTotal(column.key),
       0
-    );
+    ) + unclassifiedPassbookTotal;
   };
 
   const formatAmount = (value) => {
@@ -656,8 +386,7 @@ const OtherIncomeMiscIncome = ({
           </h2>
 
           <p className="mt-1 text-sm text-gray-500">
-            Daily Other Income / Miscellaneous Income
-            transactions.
+            Automatically summarized from Transaction tab records. Interest From Bank and ACKP Non-Agent CSF still need a confirmed transaction mapping.
           </p>
         </div>
 
@@ -677,14 +406,22 @@ const OtherIncomeMiscIncome = ({
       </div>
 
       {!branchId && (
-        <div className="mb-4 rounded border border-yellow-300 bg-yellow-50 p-3 text-sm text-yellow-800">
-          Please select a branch.
+        <div className="mb-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
+          Select a branch to load its Transaction tab records.
         </div>
       )}
 
-      {loading && (
-        <div className="mb-3 text-sm text-gray-500">
-          Loading transactions...
+      {loading && <div className="mb-3 text-sm text-gray-500">Loading Transaction tab records...</div>}
+
+      {!loading && loadError && (
+        <div className="mb-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
+          Some Transaction tab records could not be loaded. {loadError}
+        </div>
+      )}
+
+      {!loading && unclassifiedPassbookTotal > 0 && (
+        <div className="mb-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
+          ₱ {formatAmount(unclassifiedPassbookTotal)} in older Passbook transactions are hidden from the category columns but remain included in the daily, weekly, and monthly totals. Edit each transaction and select New Client Passbook or Replacement Passbook after confirming its category.
         </div>
       )}
 
@@ -775,12 +512,6 @@ const OtherIncomeMiscIncome = ({
                   TOTAL
                 </th>
 
-                <th
-                  rowSpan="2"
-                  className="oimi-action-header"
-                >
-                  Action
-                </th>
               </tr>
 
               {/* SUB HEADER */}
@@ -846,20 +577,7 @@ const OtherIncomeMiscIncome = ({
                       </td>
 
                       <td className="oimi-description-cell">
-                        <input
-                          type="text"
-                          value={
-                            getTransactionForDate(row.dateKey)
-                              ?.description || ""
-                          }
-                          onChange={(event) =>
-                            handleDescriptionChange(
-                              row.dateKey,
-                              event.target.value
-                            )
-                          }
-                          disabled={!branchId}
-                        />
+                        {row.values?.description || ""}
                       </td>
 
                       {columns.map((column) => (
@@ -867,28 +585,7 @@ const OtherIncomeMiscIncome = ({
                           key={column.key}
                           className="oimi-amount-cell"
                         >
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={
-                              getCellValue(
-                                row,
-                                column.key
-                              ) || ""
-                            }
-                            onChange={(event) =>
-                              handleAmountChange(
-                                row.dateKey,
-                                column.key,
-                                event.target.value
-                              )
-                            }
-                            disabled={
-                              !branchId ||
-                              column.key === "interestFromBank"
-                            }
-                          />
+                          {getCellValue(row, column.key) ? formatAmount(getCellValue(row, column.key)) : ""}
                         </td>
                       ))}
 
@@ -898,22 +595,6 @@ const OtherIncomeMiscIncome = ({
                         )}
                       </td>
 
-                      <td className="oimi-action-cell">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleSave(row)
-                          }
-                          disabled={
-                            !branchId ||
-                            savingDate === row.dateKey
-                          }
-                        >
-                          {savingDate === row.dateKey
-                            ? "Saving..."
-                            : "Save"}
-                        </button>
-                      </td>
                     </tr>
                   ))}
 
@@ -945,7 +626,6 @@ const OtherIncomeMiscIncome = ({
                       )}
                     </td>
 
-                    <td className="oimi-weekly-action" />
                   </tr>
                 </React.Fragment>
               ))}
@@ -974,7 +654,6 @@ const OtherIncomeMiscIncome = ({
                   )}
                 </td>
 
-                <td />
               </tr>
             </tbody>
           </table>
@@ -1084,22 +763,13 @@ const OtherIncomeMiscIncome = ({
         }
 
         .oimi-date-header,
-        .oimi-total-header,
-        .oimi-action-header {
+        .oimi-total-header {
           font-size: 14px;
           font-weight: 900;
         }
 
         .oimi-row-total {
           font-size: 14px;
-        }
-
-        .oimi-action-cell button {
-          font-size: 12px;
-        }
-
-        .oimi-weekly-action {
-          background: #ffffff !important;
         }
 
         .oimi-group-row th {
@@ -1125,8 +795,7 @@ const OtherIncomeMiscIncome = ({
         }
 
         .oimi-group-row .oimi-date-header,
-        .oimi-group-row .oimi-total-header,
-        .oimi-group-row .oimi-action-header {
+        .oimi-group-row .oimi-total-header {
           border-bottom: 2px solid #111827;
         }
 
@@ -1149,28 +818,6 @@ const OtherIncomeMiscIncome = ({
           max-width: 220px;
           padding: 3px;
           background: #ffff99 !important;
-        }
-
-        .oimi-description-cell input {
-          width: 100%;
-          height: 34px;
-          box-sizing: border-box;
-          border: 1px solid transparent;
-          border-radius: 3px;
-          background: transparent;
-          padding: 2px 5px;
-          font-size: 14px;
-          outline: none;
-        }
-
-        .oimi-description-cell input:hover {
-          background: #ffffff;
-          border-color: #94a3b8;
-        }
-
-        .oimi-description-cell input:focus {
-          background: #ffffff;
-          border-color: #0f9f94;
         }
 
         .oimi-weekly-description,
@@ -1197,13 +844,6 @@ const OtherIncomeMiscIncome = ({
         .oimi-total-header {
           width: 110px;
           min-width: 110px;
-          background: #ffffff;
-          font-weight: 900;
-        }
-
-        .oimi-action-header {
-          width: 80px;
-          min-width: 80px;
           background: #ffffff;
           font-weight: 900;
         }
@@ -1240,30 +880,6 @@ const OtherIncomeMiscIncome = ({
           padding: 3px;
         }
 
-        .oimi-amount-cell input {
-          width: 100%;
-          height: 34px;
-          box-sizing: border-box;
-          border: 1px solid transparent;
-          border-radius: 3px;
-          background: transparent;
-          text-align: right;
-          padding: 4px 7px;
-          font-size: 14px;
-          font-weight: 600;
-          outline: none;
-        }
-
-        .oimi-amount-cell input:hover {
-          background: #ffffff;
-          border-color: #94a3b8;
-        }
-
-        .oimi-amount-cell input:focus {
-          background: #ffffff;
-          border-color: #0f9f94;
-        }
-
         .oimi-row-total {
           width: 110px;
           min-width: 110px;
@@ -1272,30 +888,6 @@ const OtherIncomeMiscIncome = ({
           color: #dc2626;
           text-align: right;
           font-weight: 900;
-        }
-
-        .oimi-action-cell {
-          width: 80px;
-          min-width: 80px;
-          padding: 3px;
-          background: #ffffff !important;
-          text-align: center;
-        }
-
-        .oimi-action-cell button {
-          border: 0;
-          border-radius: 4px;
-          background: #0f9f94;
-          color: white;
-          padding: 5px 10px;
-          font-size: 10px;
-          font-weight: 700;
-          cursor: pointer;
-        }
-
-        .oimi-action-cell button:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
         }
 
         .oimi-monthly-row td {

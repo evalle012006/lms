@@ -13,9 +13,22 @@
 
 import getConfig from 'next/config';
 
+import { GraphProvider } from '@/lib/graph/graph.provider';
+import { createGraphType, queryQl } from '@/lib/graph/graph.util';
+import {
+    PASSWORD_CHANGE_REQUIRED_CODE,
+    isPasswordChangeAllowedPath,
+    requiresPasswordChange,
+} from '@/lib/client-password-change';
+
 const jwt = require('jsonwebtoken');
 
 const { serverRuntimeConfig } = getConfig();
+const graph = new GraphProvider();
+
+const PASSWORD_STATE_TYPE = createGraphType('client_accounts', `
+  _id password_is_temporary
+`)('client_accounts');
 
 export { clientJwtMiddleware };
 
@@ -30,8 +43,9 @@ async function clientJwtMiddleware(req, res) {
         return false;
     }
 
+    let payload;
     try {
-        const payload = jwt.verify(token, serverRuntimeConfig.clientSecret, { algorithms: ['HS256'] });
+        payload = jwt.verify(token, serverRuntimeConfig.clientSecret, { algorithms: ['HS256'] });
 
         if (payload.typ !== 'client' || !payload.clientAccountId || !payload.clientId) {
             res.status(401).json({ success: false, message: 'Invalid token' });
@@ -42,9 +56,44 @@ async function clientJwtMiddleware(req, res) {
             clientAccountId: payload.clientAccountId,
             clientId:        payload.clientId,
         };
-        return true;
     } catch (err) {
         res.status(401).json({ success: false, message: 'Invalid or expired token' });
         return false;
     }
+
+    // Forced password change (see lib/client-password-change.js). Only tokens
+    // minted while the password was temporary carry `pwc`; for those, the
+    // live account row decides, so a completed change lifts the restriction
+    // immediately without needing a new token.
+    if (payload.pwc === true) {
+        let account;
+        try {
+            [account] = await graph.query(
+                queryQl(PASSWORD_STATE_TYPE, { where: { _id: { _eq: payload.clientAccountId } } })
+            ).then(r => r.data?.client_accounts ?? []);
+        } catch (err) {
+            // Fail closed: we can't tell whether the change is still pending.
+            res.status(503).json({ success: false, message: 'Please try again in a moment.' });
+            return false;
+        }
+
+        if (!account) {
+            res.status(401).json({ success: false, message: 'Invalid token' });
+            return false;
+        }
+
+        if (requiresPasswordChange(account)) {
+            req.auth.passwordChangeRequired = true;
+            if (!isPasswordChangeAllowedPath(req.url)) {
+                res.status(403).json({
+                    success: false,
+                    code: PASSWORD_CHANGE_REQUIRED_CODE,
+                    message: 'Please set a new password to continue.',
+                });
+                return false;
+            }
+        }
+    }
+
+    return true;
 }

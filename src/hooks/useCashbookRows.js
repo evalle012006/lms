@@ -557,6 +557,8 @@ export default function useCashbookRows({
         // =========================================================
         // OTHER PAYMENTS
         // Exclude codes assigned to dedicated payment columns.
+        // 012, 013, 014, 015 - Staff Loan / Salary Advance Release
+        // 028 - Staff CBU Withdrawal
         // =========================================================
         if (
             category === "other payments" &&

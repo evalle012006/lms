@@ -4,7 +4,8 @@
 //   audit_logs (noise)    30 days  expired-QR hits and super-password views (see NOISE_ACTIONS)
 //   user_activity_logs    90 days
 //   face_verify_attempts  30 days
-// Everything except lms_logs is archived to Spaces first.
+//   notifications         read 14d / unread 30d; delinquent compliance alerts 60d (NOT archived, deleted in id batches)
+// Everything except lms_logs and notifications is archived to Spaces first.
 // Safety rules:
 //  - Archive first, delete only what was archived. If the archive fails the table is skipped (rows stay).
 //  - Face proof for FINAL loan approval reads face_verify_attempts and CLIENT_FACE_VERIFICATION_OVERRIDDEN audit
@@ -24,6 +25,8 @@ const MAX_BATCHES = 100;
 const WAITING_LOAN_STATUSES = ['pending', 'tomorrow'];
 // High-volume, low-value audit actions: shorter retention than business events (still archived first).
 export const NOISE_ACTIONS = ['GROUP_QR_ACCESSED_EXPIRED', 'SYSTEM_SECRET_VIEWED'];
+// Notification types the Delinquent Alerts modal reads/exports: kept longer than ordinary notifications.
+export const COMPLIANCE_NOTIFICATION_TYPES = ['successive_delinquent_transaction', 'delinquent_client_as_reloaner'];
 
 const AUDIT_FIELDS = `_id timestamp userId userName userRole branchId branchName action category severity
     entityType entityId clientId description beforeData afterData metadata success failReason ipAddress userAgent`;
@@ -52,6 +55,20 @@ export const RETENTION = [
             return rows.filter(r => r.action === 'CLIENT_FACE_VERIFICATION_OVERRIDDEN' && waiting.has(r.metadata?.loanId)).map(r => r._id);
         },
     },
+    // notifications.date_added is a 'YYYY-MM-DD HH:mm:ss' string in Manila time (see notifications/list.js), hence dateFormat.
+    // read: 14d, then everything else general: 30d, delinquent compliance alerts: 60d. No archive; batched so a big backlog never runs as one huge DELETE.
+    {
+        name: 'notifications_read', table: 'notifications', idCol: '_id', dateCol: 'date_added', dateFormat: 'YYYY-MM-DD HH:mm:ss', days: 14, fields: '_id', archive: false, batched: true,
+        where: { is_read: { _eq: true }, type: { _nin: COMPLIANCE_NOTIFICATION_TYPES } },
+    },
+    {
+        name: 'notifications_general', table: 'notifications', idCol: '_id', dateCol: 'date_added', dateFormat: 'YYYY-MM-DD HH:mm:ss', days: 30, fields: '_id', archive: false, batched: true,
+        where: { type: { _nin: COMPLIANCE_NOTIFICATION_TYPES } },
+    },
+    {
+        name: 'notifications_delinquent', table: 'notifications', idCol: '_id', dateCol: 'date_added', dateFormat: 'YYYY-MM-DD HH:mm:ss', days: 60, fields: '_id', archive: false, batched: true,
+        where: { type: { _in: COMPLIANCE_NOTIFICATION_TYPES } },
+    },
     { table: 'user_activity_logs', idCol: 'id', dateCol: 'created_at', days: 90, fields: 'id user_id action field old_value new_value created_at', archive: true },
     {
         table: 'face_verify_attempts', idCol: '_id', dateCol: 'captured_at', days: 30, fields: FACE_VERIFY_ATTEMPT_FIELDS, archive: true,
@@ -62,16 +79,18 @@ export const RETENTION = [
     },
 ];
 
-export const cutoffFor = (days, scheduledTime) =>
-    (scheduledTime ? moment(scheduledTime) : moment()).utcOffset('+08:00').startOf('day').subtract(days, 'd').toISOString();
+export const cutoffFor = (days, scheduledTime, format = null) => {
+    const m = (scheduledTime ? moment(scheduledTime) : moment()).utcOffset('+08:00').startOf('day').subtract(days, 'd');
+    return format ? m.format(format) : m.toISOString();
+};
 
 async function cleanTable(cfg, { scheduledTime, stamp }) {
-    const cutoff = cutoffFor(cfg.days, scheduledTime);
+    const cutoff = cutoffFor(cfg.days, scheduledTime, cfg.dateFormat);
     const type = createGraphType(cfg.table, cfg.fields);
     const out = { cutoff, deleted: 0, archived: 0, protected: 0, files: 0 };
 
     // Plain tables: one delete, as before.
-    if (!cfg.archive && !cfg.protect) {
+    if (!cfg.archive && !cfg.protect && !cfg.batched) {
         await withRetry(() => graph.mutation(deleteQl(createGraphType(cfg.table, cfg.idCol)('result'), { [cfg.dateCol]: { _lt: cutoff }, ...(cfg.where ?? {}) })));
         return out;
     }

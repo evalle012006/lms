@@ -113,11 +113,11 @@ const FeatureEnablementCard = ({ values, setFieldValue, currentUser }) => (
                         </div>
                         <div className="flex-1">
                             <label className="text-base font-semibold text-gray-900">
-                                Notification System
+                                General event notifications
                             </label>
                             <p className="text-sm text-gray-500 mt-1">
-                                Enable real-time notifications for important events like new clients, 
-                                loan approvals, withdrawals, and more.
+                                Notifications for events like new clients, loan approvals, withdrawals, and more.
+                                Support ticket updates and delinquent alerts are always on, whatever this switch says.
                             </p>
                         </div>
                     </div>
@@ -188,8 +188,8 @@ const FeatureEnablementCard = ({ values, setFieldValue, currentUser }) => (
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
                             </svg>
                             <div className="text-sm">
-                                <p className="font-medium">Notifications are disabled</p>
-                                <p className="text-amber-500">Users will not receive any in-app notifications. The notification bell and menu will be hidden.</p>
+                                <p className="font-medium">General event notifications are off</p>
+                                <p className="text-amber-500">Users only get support ticket updates (bell, pop-up and dashboard button). Delinquent alerts stay on the dashboard.</p>
                             </div>
                         </div>
                     </div>

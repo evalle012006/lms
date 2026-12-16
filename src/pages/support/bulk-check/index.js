@@ -10,6 +10,7 @@ import Spinner from '@/components/Spinner';
 import { Btn, Chip } from '@/components/support/ui';
 import SupportTabs from '@/components/support/SupportTabs';
 import GroupLockBar from '@/components/support/GroupLockBar';
+import AdjustPanel from '@/components/support/AdjustPanel';
 import SearchSelect from '@/components/support/SearchSelect';
 import { fetchWrapper } from '@/lib/fetch-wrapper';
 import { getApiBaseUrl } from '@/lib/constants';
@@ -46,6 +47,9 @@ const BulkCheckPage = () => {
     const [error, setError] = useState(null);
     const [ruleFilter, setRuleFilter] = useState('');
     const [confirming, setConfirming] = useState(false);
+    const [mode, setMode] = useState('scan');          // 'scan' (find one kind of problem) | 'batch' (change fields on many loans / rows)
+    const [adjEntity, setAdjEntity] = useState('loans');
+    const batch = mode === 'batch';
 
     useEffect(() => { if (currentUser && !canUseSupportEditor(currentUser)) router.replace('/'); }, [currentUser, router]);
     const def = BULK_CHECKS[check];
@@ -102,7 +106,7 @@ const BulkCheckPage = () => {
     const reasonOk = reason.trim().length >= MIN_REASON_LENGTH;
     const canApply = chosen.length > 0 && reasonOk && !applying;
     const ruleOf = (f) => f.rule ?? `${f.entity}.${f.field}`;
-    const RULE_NAMES = { 'mcbuInterest.mcbu-continuity': 'MCBU not following previous row', 'loans.mcbuInterest.row-mismatch': 'Loan interest record', 'mcbuInterest.amount-differs': 'Interest amount', 'mcbuInterest.on-offset': 'Interest on offset', 'mcbuInterest.on-draft': 'Interest on draft', 'mcbuInterest.below-minimum': 'MCBU below minimum', 'mcbuInterest.collection-not-x5': 'Collection not ×5' };
+    const RULE_NAMES = { 'mcbuInterest.mcbu-continuity': 'MCBU not following previous row', 'loans.mcbuInterest.row-mismatch': 'Loan interest record', 'mcbuInterest.amount-differs': 'Interest amount', 'mcbuInterest.on-offset': 'Interest on offset', 'mcbuInterest.on-draft': 'Interest on draft', 'mcbuInterest.below-minimum': 'MCBU below minimum', 'mcbuInterest.collection-not-x5': 'Collection not ×5', 'fees.row-vs-loan': 'Release row differs from the loan', 'fees.loan-vs-rules': 'Loan differs from fee rules (list only)', 'fees.no-row': 'Loan without a collection row' };
     const ruleName = (r) => RULE_NAMES[r] ?? r;
     const ruleCounts = Object.entries((result?.findings ?? []).reduce((m, f) => { m[ruleOf(f)] = (m[ruleOf(f)] ?? 0) + 1; return m; }, {}));
     const shown = (result?.findings ?? []).filter((f) => !ruleFilter || ruleOf(f) === ruleFilter);
@@ -113,9 +117,15 @@ const BulkCheckPage = () => {
         <Layout>
             <div className="w-full max-w-[1700px] mx-auto space-y-4">
                 <SupportTabs />
-                <h1 className="text-xl font-semibold text-gray-900">Bulk check</h1>
+                <h1 className="text-2xl font-semibold tracking-tight text-gray-900">Bulk Manual Editor</h1>
                 <section className="rounded-xl border border-gray-200 bg-white shadow-sm p-4 lg:p-5 space-y-4">
-                    <div>
+                    <div className="flex flex-wrap gap-1 border-b border-gray-200">
+                        {[['scan', 'Find and fix a problem'], ['batch', 'Change fields in a batch']].map(([k, label]) => (
+                            <button key={k} onClick={() => { setMode(k); setResult(null); setOutcome(null); setError(null); }} className={`px-4 py-2 text-sm font-medium -mb-px border-b-2 ${mode === k ? 'border-primary-1 text-primary-2' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>{label}</button>
+                        ))}
+                    </div>
+                    {batch && <p className="text-sm text-gray-600">Pick a loan officer and <b>one group</b>, choose loans or collections, then set what changes on <b>any field</b>: add or subtract an amount, or set a value, on several fields at once. You preview every record before saving.</p>}
+                    {!batch && <div>
                         <label className="text-sm font-medium text-gray-700">1. What do you want to check?</label>
                         <div className="mt-2 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
                             {Object.entries(BULK_CHECKS).map(([k, d]) => (
@@ -125,9 +135,9 @@ const BulkCheckPage = () => {
                                 </label>
                             ))}
                         </div>
-                    </div>
+                    </div>}
                     <div>
-                        <label className="text-sm font-medium text-gray-700">2. Branch, loan officer and group</label>
+                        <label className="text-sm font-medium text-gray-700">{batch ? '1' : '2'}. Branch, loan officer and group</label>
                         {branch ? (
                             <p className="mt-1 text-sm"><Chip>{branch.name}</Chip> <button className="ml-2 text-primary-2 hover:underline" onClick={() => { setBranch(null); setResult(null); }}>change</button></p>
                         ) : (
@@ -144,9 +154,9 @@ const BulkCheckPage = () => {
                     {branch && (
                         <div className="grid gap-3 md:grid-cols-2">
                             <div>
-                                <label className="text-sm font-medium text-gray-700">Loan officer <span className="font-normal text-gray-500">(optional — leave empty for the whole branch)</span></label>
+                                <label className="text-sm font-medium text-gray-700">Loan officer <span className="font-normal text-gray-500">{batch ? '(used to find the group)' : def.requiresLo ? '(required for this check: it runs one loan officer at a time)' : '(optional — leave empty for the whole branch)'}</span></label>
                                 <SearchSelect value={loId} onChange={(v) => { setLoId(v); setResult(null); }} placeholder="All loan officers"
-                                    options={[{ value: '', label: 'All loan officers' }, ...los.map((u) => ({ value: u._id, label: `${loName(u)}${u.loNo ? ` · LO ${u.loNo}` : ''}${u.total !== undefined ? ` · ${u.total} loans` : ''}` }))]} />
+                                    options={[...(def.requiresLo || batch ? [] : [{ value: '', label: 'All loan officers' }]), ...los.map((u) => ({ value: u._id, label: `${loName(u)}${u.loNo ? ` · LO ${u.loNo}` : ''}${u.total !== undefined ? ` · ${u.total} loans` : ''}` }))]} />
                             </div>
                             <div>
                                 <label className="text-sm font-medium text-gray-700">Group <span className="font-normal text-gray-500">(optional)</span></label>
@@ -155,7 +165,7 @@ const BulkCheckPage = () => {
                             </div>
                         </div>
                     )}
-                    {def.needsDates && (
+                    {!batch && def.needsDates && (
                         <div className="flex flex-wrap items-center gap-2 text-sm text-gray-700">
                             <span className="font-medium">3. Dates</span>
                             <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="border border-gray-300 rounded-lg px-2 py-1.5 text-gray-900" />
@@ -164,8 +174,28 @@ const BulkCheckPage = () => {
                             <span className="text-xs text-gray-500">up to 62 days</span>
                         </div>
                     )}
-                    <Btn onClick={runScan} disabled={!branch || scanning}>{scanning ? 'Scanning…' : 'Scan (read-only)'}</Btn>
+                    {!batch && <Btn onClick={runScan} disabled={!branch || scanning || (def.requiresLo && !loId && !groupId)}>{scanning ? 'Scanning…' : 'Scan (read-only)'}</Btn>}
                 </section>
+
+                {batch && branch && !groupId && <p className="rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm text-gray-700">Pick a loan officer, then <b>one group</b>, to continue. A batch runs on one group at a time, never a whole loan officer or branch.</p>}
+                {batch && branch && groupId && (
+                    <>
+                        <section className="rounded-xl border border-gray-200 bg-white shadow-sm p-4 flex flex-wrap items-center gap-4 text-sm text-gray-800">
+                            <span className="font-medium">2. What do you want to change?</span>
+                            {[['loans', 'Loans (the loan record)'], ['cashCollections', 'Collections (rows of one day)']].map(([k, label]) => (
+                                <label key={k} className="flex items-center gap-2"><input type="radio" name="adjEntity" checked={adjEntity === k} onChange={() => setAdjEntity(k)} />{label}</label>
+                            ))}
+                        </section>
+                        <GroupLockBar groupId={groupId} />
+                        <AdjustPanel
+                            key={`${adjEntity}:${loId}:${groupId}`}
+                            entity={adjEntity}
+                            autoLock
+                            heading="3. Fields to change"
+                            scopes={[{ key: 's', label: `Every ${adjEntity === 'loans' ? 'loan' : 'loan\'s collection'} in ${scopeLabel}`, scope: { kind: 'group', groupId }, needsDate: adjEntity === 'cashCollections', needsStatus: adjEntity === 'loans', defaultDate: moment().format('YYYY-MM-DD') }]}
+                        />
+                    </>
+                )}
 
                 {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
                 {scanning && <Spinner />}
@@ -184,7 +214,7 @@ const BulkCheckPage = () => {
                 {result && (
                     <section className="rounded-xl border border-gray-200 bg-white shadow-sm p-4 lg:p-5">
                         <p className="text-sm text-gray-700 mb-3">
-                            Scanned <b>{result.scanned}</b> {def.needsDates ? 'collection rows' : 'loans'} in <b>{branch?.name}{scopeLabel ? ` › ${scopeLabel}` : ''}</b>: <b>{result.total}</b> finding(s) on <b>{cards.length}</b> record(s){result.total > result.findings.length + (outcome?.fixed ?? 0) ? ' (showing the first ' + result.findings.length + ')' : ''}.
+                            Scanned <b>{result.scanned}</b> {def.unit ?? (def.needsDates ? 'collection rows' : 'loans')} in <b>{branch?.name}{scopeLabel ? ` › ${scopeLabel}` : ''}</b>: <b>{result.total}</b> finding(s) on <b>{cards.length}</b> record(s){result.total > result.findings.length + (outcome?.fixed ?? 0) ? ' (showing the first ' + result.findings.length + ')' : ''}.
                             {result.truncated && <span className="text-amber-800"> The branch is larger than the scan limit, so this is not everything — narrow the dates or run again after fixing.</span>}
                         </p>
                         {result.findings.length === 0 ? <p className="text-sm text-green-700">Nothing to fix.</p> : (
@@ -229,7 +259,7 @@ const BulkCheckPage = () => {
                                         </li>
                                     ))}
                                 </ul>
-                                {!def.fixable && <p className="mt-3 text-xs text-gray-500">List only. Open each client in the Transaction Editor and use Analyze → Repair to review and fix.</p>}
+                                {!def.fixable && <p className="mt-3 text-xs text-gray-500">List only. {def.other ? 'Open the record in Support Tools > Other transactions to correct it.' : 'Open each client in the Transaction Editor and use Analyze → Repair to review and fix.'}</p>}
                             </>
                         )}
                     </section>

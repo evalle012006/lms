@@ -484,6 +484,13 @@ async function saveWithProtection(req, res) {
             });
         }
 
+        // MCBU interest is never allowed on an offset (offset-*, delinquent-offset, ...): drop it before anything is saved.
+            for (const cc of csfRows) {
+                if (String(cc?.remarks?.value ?? cc?.remarks ?? '').toLowerCase().includes('offset')) {
+                    cc.mcbuInterest = 0;
+                    cc.mcbuInterestFlag = false;
+                }
+            }
         // Audit log of exactly what the client sent (ids and numbers only, no names/personal data).
         // Lets us compare the first vs the second Save Draft when a row changes unexpectedly.
         logger.info({

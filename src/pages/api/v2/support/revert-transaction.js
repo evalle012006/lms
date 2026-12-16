@@ -13,7 +13,7 @@ import { CASH_COLLECTIONS_FIELDS } from '@/lib/graph.fields';
 import { generateUUID } from '@/lib/utils';
 import { MIN_REASON_LENGTH, getShortCode } from '@/lib/support-edit-config';
 import { requireSupportUser, fail, graph } from '@/lib/support-edit-service';
-import { ownLockMessage, groupIdForRecord } from '@/lib/support-lock';
+import { ensureEditLock, groupIdsForRecord } from '@/lib/support-lock';
 import { revert as rollbackTransaction } from '@/pages/api/v2/transactions/cash-collections/rollback-transaction';
 import { logAudit } from '@/lib/audit';
 import moment from 'moment-timezone';
@@ -51,8 +51,8 @@ async function revertTransaction(req, res) {
     const [row] = await graph.query(queryQl(CC_TYPE('cc'), { where: { _id: { _eq: cashCollectionId } }, limit: 1 })).then((r) => r.data?.cc ?? []);
     if (!row) return fail(res, 'Collection not found (already reverted?).');
     if (row.draft === true) return fail(res, 'This is a draft: it never changed the loan, so there is nothing to revert.');
-    const lockMsg = await ownLockMessage(await groupIdForRecord('cashCollections', row), user._id);
-    if (lockMsg) return fail(res, lockMsg, { needsLock: true });
+    const lock = await ensureEditLock({ groupIds: await groupIdsForRecord('cashCollections', row), user, res, reason: 'Revert transaction', autoLock: req.body?.autoLock === true });
+    if (lock.message) return fail(res, lock.message, lock.needsLock ? { needsLock: true } : {});
 
     const newer = await graph.query(queryQl(NEWER_TYPE('newer'), {
         where: { loanId: { _eq: row.loanId }, draft: { _neq: true }, dateAdded: { _gt: row.dateAdded } }, limit: 1,

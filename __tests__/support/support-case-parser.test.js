@@ -116,3 +116,68 @@ describe('parseBatch - several reports pasted together (2026-12-09)', () => {
         expect(r.items).toHaveLength(1);
     });
 });
+
+import { expandSlots } from '@/lib/support-case-parser';
+describe('2026-12-11/12 samples', () => {
+    test('expandSlots', () => {
+        expect(expandSlots('8 to 11')).toEqual(['8', '9', '10', '11']); expect(expandSlots('15 at 16')).toEqual(['15', '16']);
+        expect(expandSlots('1, 14, 15, 17')).toEqual(['1', '14', '15', '17']); expect(expandSlots('5')).toEqual(['5']);
+    });
+    test('Barili: slot ranges and lists become one item per slot, concern is a report issue', () => {
+        const r = parseBatch(`B0115 Barili Branch\nGoodevening Maam/Sir, dec 11, 2026.\n\nLms Concern: Hindi po nag show sa BBC ang mga Excess ng delinquent n na offset po\n\nLo1\nGroup: Orange\nName:James Ian alegarbes\nSlot#13\n\nLo1\nGroup name:red\n Slot#-8 to 11\n\nLo2\nGroup name: Venus\nSlot#-15 at 16\n\nGroup name: earth\nSl#: 5\n\nLo3\nGroup name: Pansy\nSl#: 1, 14, 15, 17\n\nSalamat po!\n\nJennelyn D Cabillan\nActing Branch Manager`);
+        expect(r.items.map((i) => `${i.lo}/${i.group}/${i.slot}`)).toEqual(['LO1/Orange/13', 'LO1/red/8', 'LO1/red/9', 'LO1/red/10', 'LO1/red/11', 'LO2/Venus/15', 'LO2/Venus/16', 'LO2/earth/5', 'LO3/Pansy/1', 'LO3/Pansy/14', 'LO3/Pansy/15', 'LO3/Pansy/17']);
+        expect(r.items[0].client).toBe('James Ian alegarbes'); expect(r.items.every((i) => i.concern === 'branch-money')).toBe(true);
+    });
+    test('San Fernando: MCBU and CSF given without tick marks', () => {
+        const r = parseBatch(`B004 San Fernando I (Dolores)\nDecember 11, 2026\n\nLMS CONCERN: Nawala po ang MCBU at CSF\n\nLO1\nGroup: Red\nSlot#:1\nName: Janet Lucas\nMCBU:3450\nCSF:1095\n\nThank you\n\nRyan Reyes\nActing Branch Manager`);
+        expect(r.items[0]).toMatchObject({ lo: 'LO1', group: 'Red', slot: '1', client: 'Janet Lucas' });
+        expect(r.items[0].targets.mcbu.right).toBe(3450); expect(r.items[0].targets.csf.right).toBe(1095);
+    });
+    test('Iriga: two concerns, "Group # slot" on one line', () => {
+        const r = parseBatch(`B188 Iriga\nDecember 11, 2026\n\nLMS CONCERN: Nawala  ang MCBU return Amount\nLO3\nMercury # 2\nName: Rosita Monte\nAmount:1485\n\nNawala ang Active Loan\nUranus #7\nRofa Angela Bautista\nActive Loan:9600\n\nThank you\n\nLenny Jean Tarroza\nArea  Manager`);
+        expect(r.items).toHaveLength(2);
+        expect(r.items[0]).toMatchObject({ lo: 'LO3', group: 'Mercury', slot: '2', client: 'Rosita Monte', concern: 'mcbu-return' }); expect(r.items[0].targets.mcbuReturnAmt.right).toBe(1485);
+        expect(r.items[1]).toMatchObject({ lo: 'LO3', group: 'Uranus', slot: '7', client: 'Rofa Angela Bautista', concern: 'active-loan' }); expect(r.items[1].targets.activeLoan.right).toBe(9600);
+    });
+    test('Labuan: branch total discrepancy is a not-handled report case', () => {
+        const r = parseBatch(`B025 Labuan Branch\nDecember 12, 2026\n\nLMS CONCERN: dis balance Po ng 715 Mcbu Manual vs System (Manual Mcbu balance 313029) (System Mcbu balance 313744❌)\n\nThank you\n\nJunmar Castillo\nActing Branch Manager`);
+        expect(r.items[0].concern).toBe('branch-money');
+    });
+});
+
+test('"Group; Woodpecker" (semicolon typo) gives the group name without the semicolon', () => {
+    const r = parseBatch ? parseBatch('B006 Mabalacat\nGood morning\nDecember 11, 2026\n\nLMS CONCERN:  Discrepancy in McBU\n\nL012\nGroup; Woodpecker\nSl# 10\nName: Mayla Lopez\nMcbu\n1350✅\n1430❎\n\nThank you.\nDivina Aviles') : null;
+    const it = r.items[0];
+    expect(it.group).toBe('Woodpecker');
+    expect(it.lo).toBe('LO12');
+    expect(it.slot).toBe('10');
+    expect(it.client).toBe('Mayla Lopez');
+});
+
+import { readDates } from '@/lib/support-case-parser';
+const CLAIMED = `B0243 Himamaylan 
+Good afternoon maam/sir
+December 14, 2026
+
+LMS Concern: Pa bago po nang date sa Claimed list Kay Orpiada Marybeth
+Date:  12/3/26 ✅.   12/14/26 ❌
+
+unclaimed po sya nkalimutan namin etransact sa unclaimed transaction ng Dec 3.
+L04
+Group: Lunamoth 
+sl#1 Orpiada Marybeth 
+
+Thank You 😊 
+
+Banessa G. Latoza 
+Acting Branch Manager`;
+test('a "change the date in the Claimed list" report is its own concern, with the two dates as a hint', () => {
+    const r = parseBatch(CLAIMED);
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0]).toMatchObject({ concern: 'claimed-date', lo: 'LO4', group: 'Lunamoth', slot: '1', client: 'Orpiada Marybeth', branchCode: 'B243', date: '2026-12-14' });
+    expect(r.items[0].targets).toEqual({ date: { right: '2026-12-03', wrong: '2026-12-14' } });
+});
+test('"unclaimed" alone is not a claimed-date concern, and dates read month/day/year', () => {
+    expect(detectConcern('LMS concern: unclaimed amount of offset client, date of offset 12/3')).not.toBe('claimed-date');
+    expect(readDates(['Date: 12/3/26'])).toEqual({ date: { right: '2026-12-03' } });
+});
