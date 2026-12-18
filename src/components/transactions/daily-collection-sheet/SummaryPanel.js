@@ -510,7 +510,7 @@ const SummaryPanel = ({
         });
 
     return (
-        <div className="space-y-4">
+        <div id="dcs-print-summary" className="space-y-4">
             <div className="border border-orange-300 rounded-lg overflow-hidden">
                 <table className="w-full border-collapse text-sm">
                     <tbody>

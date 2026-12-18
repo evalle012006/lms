@@ -485,6 +485,8 @@ export default function useCashbookRows({
             break;
 
           case "passbook":
+          case "passbook_new_client":
+          case "passbook_replacement":
             otherIncomePassbook += amount;
             break;
 
