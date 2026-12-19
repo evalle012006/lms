@@ -15,12 +15,7 @@ import { setGroupList } from "@/redux/actions/groupActions";
 import { setUserList } from "@/redux/actions/userActions";
 import { setClientList } from "@/redux/actions/clientActions";
 import { getApiBaseUrl } from "@/lib/constants";
-import { 
-    UserGroupIcon, 
-    CurrencyDollarIcon,
-    BanknotesIcon,
-    InformationCircleIcon
-} from '@heroicons/react/24/outline';
+import { Users as UserGroupIcon, CircleDollarSign as CurrencyDollarIcon, Banknote as BanknotesIcon, Info as InformationCircleIcon } from 'lucide-react';
 
 // UI-Only Components - No functionality changes
 const SectionHeader = ({ icon: Icon, title, subtitle }) => (

@@ -5,6 +5,7 @@ import {
     queryQl,
     insertQl,
 } from "@/lib/graph/graph.util";
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -24,7 +25,7 @@ const CASH_IN_BANK_ACCOUNT_TYPE = createGraphType(
 export default apiHandler({
     get: getBankAccounts,
     post: saveBankAccount,
-});
+}, { roles: R.BM_SUP, methods: ["post"] });
 
 /* =========================================================
    GET BANK ACCOUNTS

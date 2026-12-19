@@ -20,6 +20,7 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
 import { requireApprover } from '@/lib/api/loanApprovalGates';
 import { logAudit } from '@/lib/audit';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const LOOKUP_TYPE = createGraphType('loans', '_id ldfApproved');
@@ -27,7 +28,7 @@ const LOAN_TYPE = createGraphType('loans', '_id ldfApproved ldfApprovedDate stat
 
 const MAX_IDS = 500;
 
-export default apiHandler({ post: withRequestReceipt('loans/ldf-unapprove', ldfUnapprove) });
+export default apiHandler({ post: withRequestReceipt('loans/ldf-unapprove', ldfUnapprove) }, { roles: R.BM_SUP });
 
 async function ldfUnapprove(req, res) {
     { const __lockMsg = await lockMessageForBody(req.body, req?.auth?.sub); if (__lockMsg) return res.status(200).json({ success: false, error: true, message: __lockMsg }); }

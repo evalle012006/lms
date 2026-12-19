@@ -1,5 +1,5 @@
 import React from 'react';
-import { XIcon } from '@heroicons/react/outline';
+import { X as XIcon } from 'lucide-react';
 
 const SideBar = ({ title = '', children, showSidebar = false, setShowSidebar, onClose, hasCloseButton = true, position = 'right', width = '536px' }) => {
 

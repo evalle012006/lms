@@ -3,6 +3,7 @@ import { toast } from 'react-toastify';
 import { X, Upload, FileText } from 'lucide-react';
 import { fetchWrapper } from '@/lib/fetch-wrapper';
 import { getApiBaseUrl } from '@/lib/constants';
+import { uploadFetch } from '@/lib/upload-fetch';
 
 const MAX_FILES = 10;
 
@@ -116,7 +117,7 @@ export default function ClaimTransactionModal({
                 // Don't delete old files yet; the server removes them after the claim is saved
                 formData.append('keepExisting', 'true');
 
-                const uploadResponse = await fetch('/api/upload', {
+                const uploadResponse = await uploadFetch({
                     method: 'POST',
                     body: formData,
                 });

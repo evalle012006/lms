@@ -1,7 +1,6 @@
-import getConfig from 'next/config';
+import { publicRuntimeConfig } from '@/lib/runtime-config';
 import { userService } from '@/services/user-service';
 
-const { publicRuntimeConfig } = getConfig();
 
 export const fetchWrapper = { get, post, put, sendData, delete: _delete, postCors };
 

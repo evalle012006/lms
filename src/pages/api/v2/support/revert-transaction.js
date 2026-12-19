@@ -17,12 +17,13 @@ import { ensureEditLock, groupIdsForRecord } from '@/lib/support-lock';
 import { revert as rollbackTransaction } from '@/pages/api/v2/transactions/cash-collections/rollback-transaction';
 import { logAudit } from '@/lib/audit';
 import moment from 'moment-timezone';
+import { R } from '@/lib/api/role-rules';
 
 const CC_TYPE = createGraphType('cashCollections', CASH_COLLECTIONS_FIELDS);
 const NEWER_TYPE = createGraphType('cashCollections', '_id dateAdded draft status');
 const EDIT_INSERT = createGraphType('support_edits', '_id')('edit_insert');
 
-export default apiHandler({ post: revertTransaction });
+export default apiHandler({ post: revertTransaction }, { roles: R.ADMIN });
 
 // minimal response shim so the existing handler can be reused unchanged
 function capture() {

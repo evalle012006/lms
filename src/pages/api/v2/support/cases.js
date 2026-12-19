@@ -17,6 +17,7 @@ import { findBranches } from '@/lib/support-branch-lookup';
 import { classifyCases, summariseCases } from '@/lib/support-case-stats';
 import { parseBatch, normBranchCode, CONCERN_TYPES, HANDLED } from '@/lib/support-case-parser';
 import { STATUS_KEYS, ACTIVE_STATUSES, CONCERN_TO_CATEGORY, defaultPriority, isActiveStatus } from '@/lib/support-ticket-config';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const CASE_FIELDS = '_id report_text reported_by branch_code branch_name lo_name group_name slot_no client_name case_date concern_type status note client_id loan_id created_by created_by_name created_at closed_at ticket_no title category subcategory priority source requester_id requester_name assignee_id assignee_name resolved_at updated_at';
@@ -35,7 +36,7 @@ const esc = (s) => String(s ?? '').replace(/[%_]/g, '');
 const nameTokens = (n) => String(n ?? '').split(/[\s,]+/).map(esc).filter((t) => t.length > 1).slice(0, 5);
 const str = (v, n = 200) => (v == null || v === '' ? null : String(v).slice(0, n));
 
-export default apiHandler({ get: read, post: write });
+export default apiHandler({ get: read, post: write }, { roles: R.ADMIN });
 
 async function read(req, res) {
     const user = await requireSupportUser(req, res);

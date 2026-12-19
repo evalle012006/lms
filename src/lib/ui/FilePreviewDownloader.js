@@ -1,6 +1,6 @@
 import React from 'react';
 import { FileIcon } from 'react-file-icon';
-import { DownloadIcon } from '@heroicons/react/outline';
+import { Download as DownloadIcon } from 'lucide-react';
 import { formatBytes } from '../utils';
 
 const FilePreviewDownloader =  ({ file }) => {

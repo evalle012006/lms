@@ -3,7 +3,7 @@
 // because fromCI 'pending' = Pending Member (existing client), not Prospect
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { UserIcon, CreditCardIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
+import { User as UserIcon, CreditCard as CreditCardIcon, ShieldCheck as ShieldCheckIcon } from 'lucide-react';
 
 import InputText    from '@/lib/ui/InputText';
 import InputNumber  from '@/lib/ui/InputNumber';

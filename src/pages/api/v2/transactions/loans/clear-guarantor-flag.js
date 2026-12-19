@@ -3,6 +3,7 @@ import { guardGuarantorFlag } from '@/lib/api/loanWriteGuard';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, updateQl } from '@/lib/graph/graph.util';
 import { apiHandler } from '@/services/api-handler';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -11,7 +12,7 @@ const LOAN_TYPE = createGraphType('loans', `_id guarantorDuplicate guarantorDupl
 
 export default apiHandler({
     post: handleGuarantorFlag,
-});
+}, { roles: R.BM_LO });
 
 async function handleGuarantorFlag(req, res) {
     { const __lockMsg = await lockMessageForBody(req.body, req?.auth?.sub); if (__lockMsg) return res.status(200).json({ success: false, error: true, message: __lockMsg }); }

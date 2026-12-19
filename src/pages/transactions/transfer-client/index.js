@@ -8,7 +8,7 @@ import TableComponent, { AvatarCell, StatusPill } from "@/lib/table";
 import Layout from "@/components/Layout";
 import Spinner from "@/components/Spinner";
 import ButtonSolid from "@/lib/ui/ButtonSolid";
-import { PlusIcon, XMarkIcon, WrenchScrewdriverIcon, PencilIcon, TrashIcon } from '@heroicons/react/24/solid';
+import { Plus as PlusIcon, X as XMarkIcon, Wrench as WrenchScrewdriverIcon, Pencil as PencilIcon, Trash2 as TrashIcon } from 'lucide-react';
 import { useRouter } from "node_modules/next/router";
 import ButtonOutline from "@/lib/ui/ButtonOutline";
 import AddUpdateTransferClient from "@/components/transactions/transfer/AddUpdateTransferClientDrawer";

@@ -11,6 +11,7 @@ import { createGraphType, queryQl, aggregateQl } from '@/lib/graph/graph.util';
 import { requireSupportUser } from '@/lib/support-edit-service';
 import { getSupportBranchScope } from '@/lib/support-edit-config';
 import { orderGroups } from '@/lib/support-group-order';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const MAX_ROWS = 60;
@@ -22,7 +23,7 @@ const LOAN_TYPE = createGraphType('loans', '_id clientId fullName ciReferenceCod
 const FOUND_GROUP_TYPE = createGraphType('groups', '_id name groupNo branchId loanOfficerId loanOfficerName occurence day noOfClients capacity')('found_groups');
 const COUNT_TYPE = (alias) => createGraphType('loans', '_id')(alias);
 
-export default apiHandler({ get: browse });
+export default apiHandler({ get: browse }, { roles: R.ADMIN });
 
 const STATUSES = ['active', 'completed', 'closed'];
 

@@ -6,8 +6,9 @@ import { apiHandler } from '@/services/api-handler';
 import { canManageDuplicates } from '@/lib/duplicate-access';
 import { findUserById } from '@/lib/graph.functions';
 import { markNotSamePerson } from '@/lib/duplicate-clients-store';
+import { R } from '@/lib/api/role-rules';
 
-export default apiHandler({ post: notSame });
+export default apiHandler({ post: notSame }, { roles: R.ADMIN });
 
 async function notSame(req, res) {
     const user = await findUserById(req.auth.sub);

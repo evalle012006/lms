@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import { RouteGuard } from '@/components/RouteGuard';
+import { Provider } from 'react-redux';
 import { wrapper } from '@/redux/store';
 import Script from 'next/script';
 import { ToastContainer } from 'react-toastify';
@@ -29,7 +30,9 @@ const gaPath = (u) => {
     }
 };
 
-const ACLoanManagementApp = ({ Component, pageProps }) => {
+const ACLoanManagementApp = ({ Component, ...rest }) => {
+    const { store, props } = wrapper.useWrappedStore(rest);
+    const pageProps = props.pageProps;
     const router = useRouter();
     const lastPath = useRef(null);
 
@@ -49,7 +52,7 @@ const ACLoanManagementApp = ({ Component, pageProps }) => {
     }, [router.events]);
 
     return (
-        <>
+        <Provider store={store}>
             <Head>
                 <title>AC Lending Management System</title>
                 <link rel="icon" href="/images/favicon.ico" type="image/x-icon" />
@@ -85,8 +88,8 @@ const ACLoanManagementApp = ({ Component, pageProps }) => {
                   pauseOnHover
                   theme="light" />
             </RouteGuard>
-        </>
+        </Provider>
     );
 }
 
-export default wrapper.withRedux(ACLoanManagementApp);
+export default ACLoanManagementApp;

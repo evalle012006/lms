@@ -12,6 +12,7 @@ import { sendMobileAccessActivatedSMS } from '@/lib/sms-service';
 import { normalizePhone, isValidPhilippineMobile } from '@/lib/phone-utils';
 import { generateInitialPassword } from '@/lib/generate-initial-password';
 import { isValidGovernmentId } from '@/lib/validation-utils';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -35,7 +36,7 @@ async function getActivationClient(clientId) {
 
 export default apiHandler({
     post: approveOrActivate
-});
+}, { roles: R.BM_LO });
 
 async function approveOrActivate(req, res) {
     try {

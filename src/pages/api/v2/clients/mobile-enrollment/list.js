@@ -8,6 +8,7 @@ import { createGraphType, queryQl, aggregateQl } from '@/lib/graph/graph.util';
 import { findUserById } from '@/lib/graph.functions';
 
 import { isAdminLevel } from '@/lib/roles';
+import { R } from '@/lib/api/role-rules';
 const graph = new GraphProvider();
 
 const ATTEMPT_TYPE = createGraphType('client_enrollment_attempts', `
@@ -22,7 +23,7 @@ const REQUEST_TYPE = createGraphType('client_enrollment_requests', `
 
 const USER_TYPE = createGraphType('users', `_id firstName lastName`)('users');
 
-export default apiHandler({ get: list });
+export default apiHandler({ get: list }, { roles: R.BM_LO });
 
 async function list(req, res) {
     const currentUser = await findUserById(req.auth.sub);

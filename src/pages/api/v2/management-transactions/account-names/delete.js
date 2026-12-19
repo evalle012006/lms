@@ -2,6 +2,7 @@ import { apiHandler } from '@/services/api-handler';
 import moment from 'moment';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, updateQl } from '@/lib/graph/graph.util';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -9,7 +10,7 @@ const ACCOUNT_DELETE_FIELD = `_id is_active modified_date modified_by`;
 
 export default apiHandler({
     post: deleteAccount,
-});
+}, { roles: R.ADMIN });
 
 async function deleteAccount(req, res) {
     const { accountId, userId } = req.body;

@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import Layout from "@/components/Layout";
 import { useSelector } from "react-redux";
-import { PlusIcon } from '@heroicons/react/24/solid';
+import { Plus as PlusIcon } from 'lucide-react';
 import ViewByGroupsPage from "@/components/groups/ViewByGroups";
 import ViewGroupsByBranch from "@/components/groups/ViewGroupsByBranch";
 import AddUpdateGroup from "@/components/groups/AddUpdateGroupDrawer";

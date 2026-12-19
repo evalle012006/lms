@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import PhoneInput from 'react-phone-number-input';
-import { XCircleIcon } from '@heroicons/react/24/solid';
+import { CircleX as XCircleIcon } from 'lucide-react';
 
 function InputPhone({ name, value, label, placeholder, disabled, errors, setFieldValue, onChange, className = '' }) {
     

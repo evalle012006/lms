@@ -5,6 +5,7 @@ import { logAudit } from '@/lib/audit';
 import { withRequestReceipt } from '@/services/request-receipt-service';
 import logger from '@/logger';
 import { apiHandler } from '@/services/api-handler';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const CC_TYPE = createGraphType('cashCollections', `
@@ -30,7 +31,7 @@ const UPDATE_LOAN_TYPE = createGraphType('loans', '_id');
 export default apiHandler({
     // a resend from the staff app with the same X-Request-Id gets the first answer back
     post: withRequestReceipt('cash-collections/save-mcbu-interest', saveMcbuInterest)
-});
+}, { roles: R.BM_LO });
 
 /**
  * Interest-only save for rows that were ALREADY submitted today (e.g. a Reloaner row whose old loan is closed

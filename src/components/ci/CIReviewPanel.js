@@ -14,6 +14,7 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { checkRealConnectivity } from '@/lib/check-online';
 import FaceLivenessStep from '@/components/laf/FaceLivenessStep';
 import { canInvestigateCI } from '@/lib/ci-roles';
+import { uploadFetch } from '@/lib/upload-fetch';
 
 function fileToBase64(file) {
     return new Promise((resolve, reject) => {
@@ -289,7 +290,7 @@ const CIReviewPanel = ({ applicationData, investigationData, onSaved, onGoToDupl
                 fd.append('file', selfieFile);
                 fd.append('origin', 'ci-selfies');
                 fd.append('uuid', application._id);
-                const uploadRes  = await fetch('/api/upload', { method: 'POST', body: fd });
+                const uploadRes  = await uploadFetch({ method: 'POST', body: fd });
                 const ct         = uploadRes.headers.get('content-type') || '';
                 if (!ct.includes('application/json'))
                     throw new Error(`Upload error (${uploadRes.status}). Please try again.`);

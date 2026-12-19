@@ -4,7 +4,7 @@ import * as yup from 'yup';
 import { useDispatch, useSelector } from 'react-redux';
 import { toast } from 'react-toastify';
 import moment from 'moment';
-import { ArrowLeftIcon } from '@heroicons/react/24/outline';
+import { ArrowLeft as ArrowLeftIcon } from 'lucide-react';
 
 import { fetchWrapper } from '@/lib/fetch-wrapper';
 import { getApiBaseUrl } from '@/lib/constants';
@@ -24,6 +24,7 @@ import GuarantorDuplicateBanner from './GuarantorDuplicateBanner';
 import SelectClientPanel from './SelectClientPanel';
 import LoanFormPanel from './LoanFormPanel';
 import { buildNewLoan, isSharedLoanEngine } from '@/lib/loan-engine';
+import { uploadFetch } from '@/lib/upload-fetch';
 
 // Treat legacy placeholder values as empty
 const isPlaceholder = (v) => !v || v.trim() === '.' || v.trim() === '-';
@@ -1478,7 +1479,7 @@ const AddLoanPage = ({
                 fd.append('file', guarantorPhotoFile);
                 fd.append('origin', 'guarantor-photos');
                 fd.append('uuid', clientId || `guarantor-${Date.now()}`);
-                const uploadRes = await fetch('/api/upload', { method: 'POST', body: fd });
+                const uploadRes = await uploadFetch({ method: 'POST', body: fd });
                 if (!uploadRes.ok) throw new Error(`Guarantor photo upload failed (${uploadRes.status}).`);
                 const uploadData = await uploadRes.json();
                 if (!uploadData.fileKey) throw new Error('Guarantor photo upload returned no file key.');
@@ -1498,7 +1499,7 @@ const AddLoanPage = ({
                 fd.append('file', guarantorIdFile);
                 fd.append('origin', 'guarantor-id-photos');
                 fd.append('uuid', clientId || `guarantor-id-${Date.now()}`);
-                const uploadRes = await fetch('/api/upload', { method: 'POST', body: fd });
+                const uploadRes = await uploadFetch({ method: 'POST', body: fd });
                 if (!uploadRes.ok) throw new Error(`Guarantor ID upload failed (${uploadRes.status}).`);
                 const uploadData = await uploadRes.json();
                 if (!uploadData.fileKey) throw new Error('Guarantor ID upload returned no file key.');

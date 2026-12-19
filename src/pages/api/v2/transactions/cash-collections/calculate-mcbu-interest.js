@@ -2,6 +2,7 @@ import { apiHandler } from '@/services/api-handler';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl } from '@/lib/graph/graph.util';
 import logger from '@/logger';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -20,7 +21,7 @@ const CASH_COLLECTION_TYPE = createGraphType('cashCollections', MCBU_INTEREST_FI
 export default apiHandler({
     get: calculateMcbuInterest,
     post: calculateMcbuInterest
-});
+}, { roles: R.BM_LO, methods: ["post"] });
 
 /**
  * Calculate MCBU Interest for a client

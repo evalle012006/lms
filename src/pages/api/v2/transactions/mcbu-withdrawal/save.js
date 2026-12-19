@@ -11,6 +11,7 @@ import logger from '@/logger';
 import { isNotificationEnabled, notifyWithdrawal } from '@/lib/notification-service';
 import { findUserById, findBranches, findClients } from '@/lib/graph.functions';
 import { getMcbuWithdrawRetainConfig, validateMcbuRetain } from "@/lib/mcbu-withdrawal-utils";
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -25,7 +26,7 @@ const loansType = createGraphType('loans', LOAN_FIELDS);
 export default apiHandler({
   // a resend from the staff app with the same X-Request-Id gets the first answer back
   post: withRequestReceipt('mcbu-withdrawal/save', save),
-});
+}, { roles: R.BM_LO });
 
 /**
  * Create notification for MCBU or CSF withdrawal

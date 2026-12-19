@@ -11,6 +11,7 @@ import logger from '@/logger';
 import moment from 'moment';
 import { getMcbuWithdrawRetainConfig, validateMcbuRetain, getWeeklyMcbuTargetConfig } from "@/lib/mcbu-withdrawal-utils";
 import { resolveWeeklyMcbuMinimum } from '@/lib/mcbu-target-utils';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const mcbuWithdrawalsType = createGraphType(
@@ -24,7 +25,7 @@ const groupType = createGraphType('groups', GROUP_FIELDS);
 
 export default apiHandler({
   post: bulkApprove,
-});
+}, { roles: R.BM_SUP });
 
 async function bulkApprove(req, res) {
     { const __lockMsg = await lockMessageForBody(req.body, req?.auth?.sub); if (__lockMsg) return res.status(200).json({ success: false, error: true, message: __lockMsg }); }

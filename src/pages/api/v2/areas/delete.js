@@ -12,7 +12,7 @@ branches { _id }
 
 export default apiHandler({
     post: deleteBranch
-});
+}, { access: 'admin', methods: ['post'] });
 
 async function deleteBranch(req, res) {
 

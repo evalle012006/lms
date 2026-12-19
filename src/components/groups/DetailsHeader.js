@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import moment from 'moment'
 import DatePicker from "@/lib/ui/DatePicker";
 import { useRouter } from 'next/router';
-import { ArrowLeftCircleIcon } from '@heroicons/react/24/solid';
+import { CircleArrowLeft as ArrowLeftCircleIcon } from 'lucide-react';
 import ButtonOutline from "@/lib/ui/ButtonOutline";
 import { fetchWrapper } from "@/lib/fetch-wrapper";
 import { getApiBaseUrl } from "@/lib/constants";

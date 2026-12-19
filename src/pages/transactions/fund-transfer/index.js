@@ -8,7 +8,7 @@ import TableComponent, { StatusPill } from "@/lib/table";
 import Layout from "@/components/Layout";
 import Spinner from "@/components/Spinner";
 import ButtonSolid from "@/lib/ui/ButtonSolid";
-import { PlusIcon, CheckIcon, XMarkIcon, PencilIcon, TrashIcon } from '@heroicons/react/24/solid';
+import { Plus as PlusIcon, Check as CheckIcon, X as XMarkIcon, Pencil as PencilIcon, Trash2 as TrashIcon } from 'lucide-react';
 import { useRouter } from "next/router";
 import ButtonOutline from "@/lib/ui/ButtonOutline";
 import AddUpdateFundTransfer from "@/components/transactions/fund-transfer/AddUpdateFundTransferDrawer";

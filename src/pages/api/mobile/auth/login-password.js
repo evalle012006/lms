@@ -1,4 +1,4 @@
-import getConfig from 'next/config';
+import { serverRuntimeConfig } from '@/lib/runtime-config';
 import moment from 'moment';
 import bcrypt from 'bcryptjs';
 
@@ -12,7 +12,6 @@ import { issueRefreshToken } from '@/services/refresh-token-service';
 import { isPasswordLoginEnabled } from '@/lib/password-login-settings';
 import { buildClientTokenPayload, requiresPasswordChange } from '@/lib/client-password-change';
 
-const { serverRuntimeConfig } = getConfig();
 const graph = new GraphProvider();
 
 const MAX_PASSWORD_ATTEMPTS = 3;

@@ -16,6 +16,7 @@ import { fetchWrapper } from '@/lib/fetch-wrapper';
 import { getApiBaseUrl } from '@/lib/constants';
 import ScholarshipFormDrawer from './ScholarshipFormDrawer';
 import { useSignedUrl } from 'hooks/useSignedUrl';
+import { uploadFetch } from '@/lib/upload-fetch';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 function calcAge(birthdate) {
@@ -117,7 +118,7 @@ function ProgramCard({ program, onEdit, onAttachmentAdded, onAttachmentDeleted }
             formData.append('origin', 'client-program-attachments');
             formData.append('uuid', program._id);
 
-            const uploadRes = await fetch('/api/upload', { method: 'POST', body: formData });
+            const uploadRes = await uploadFetch({ method: 'POST', body: formData });
             const uploadData = await uploadRes.json();
             if (!uploadData.fileKey) throw new Error('Upload failed.');
 

@@ -4,6 +4,7 @@ import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
 import { findUserById } from '@/lib/graph.functions';
 import { logAudit } from '@/lib/audit';
 import { OFFLINE_MODE_DEFAULT_DAYS, OFFLINE_MODE_MAX_DAYS } from '@/lib/offline-mode';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const BRANCH_TYPE = createGraphType('branches', '_id name code skipClientFaceVerify skipClientFaceVerifyUntil')('faceSkipBranch');
@@ -11,7 +12,7 @@ const BRANCH_TYPE = createGraphType('branches', '_id name code skipClientFaceVer
 // Same rule as the CSF toggle: root / admin (rep 1) only.
 const canToggle = (user) => !!(user?.root || user?.role?.rep === 1);
 
-export default apiHandler({ post: setSkipClientFaceVerify });
+export default apiHandler({ post: setSkipClientFaceVerify }, { roles: R.ADMIN });
 
 const fail = (res, message) => res.status(200).json({ success: false, error: true, message });
 

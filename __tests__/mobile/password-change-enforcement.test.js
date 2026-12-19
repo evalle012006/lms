@@ -3,7 +3,7 @@
 
 const SECRET = 'test-client-secret';
 
-jest.mock('next/config', () => () => ({ serverRuntimeConfig: { clientSecret: 'test-client-secret', secret: 'staff-secret' } }));
+jest.mock('@/lib/runtime-config', () => ({ serverRuntimeConfig: { clientSecret: 'test-client-secret', secret: 'staff-secret' }, publicRuntimeConfig: {} }));
 
 const mockGraph = { query: jest.fn(), mutation: jest.fn() };
 jest.mock('@/lib/graph/graph.provider', () => ({

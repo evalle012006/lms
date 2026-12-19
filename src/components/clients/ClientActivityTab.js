@@ -4,7 +4,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import moment from 'moment';
-import { ClockIcon, ExclamationTriangleIcon, ExclamationCircleIcon } from '@heroicons/react/24/outline';
+import { Clock as ClockIcon, TriangleAlert as ExclamationTriangleIcon, CircleAlert as ExclamationCircleIcon } from 'lucide-react';
 import { fetchWrapper } from '@/lib/fetch-wrapper';
 import { getApiBaseUrl } from '@/lib/constants';
 import { useBulkSignedUrls } from '@/hooks/useBulkSignedUrls';

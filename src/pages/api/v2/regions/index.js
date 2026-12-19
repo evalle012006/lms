@@ -29,7 +29,7 @@ managers (where: {
 export default apiHandler({
     get: getRegion,
     post: updateRegion
-});
+}, { access: 'admin', methods: ['post'] });
 
 async function getRegion(req, res) {
     const { _id } = req.query;

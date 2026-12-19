@@ -3,8 +3,9 @@
 // Returns the field diff + hard errors + soft warnings so the page can show them before the editor saves.
 import { apiHandler } from '@/services/api-handler';
 import { requireSupportUser, prepareEdit, fail } from '@/lib/support-edit-service';
+import { R } from '@/lib/api/role-rules';
 
-export default apiHandler({ post: validate });
+export default apiHandler({ post: validate }, { roles: R.ADMIN });
 
 async function validate(req, res) {
     const user = await requireSupportUser(req, res);

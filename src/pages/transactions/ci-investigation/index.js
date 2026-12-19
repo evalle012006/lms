@@ -36,6 +36,7 @@ import { getApiBaseUrl }     from '@/lib/constants';
 import { getLatestNonPendingLoan } from '@/lib/loan-cycle';
 import CIDuplicateQueue from '@/components/ci/CIDuplicateQueue';
 import { canDecideCI, canInvestigateCI, isLoanOfficer } from '@/lib/ci-roles';
+import { uploadFetch } from '@/lib/upload-fetch';
 
 // ── Offline: no cache screen ──────────────────────────────────────────────
 const OfflineNoCacheScreen = ({ onOpen }) => (
@@ -248,7 +249,7 @@ const CIInvestigationPage = () => {
                     fd.append('file', file);
                     fd.append('origin', 'ci-selfies');
                     fd.append('uuid', draft.tempApplicationId);
-                    const uploadRes  = await fetch('/api/upload', { method: 'POST', body: fd });
+                    const uploadRes  = await uploadFetch({ method: 'POST', body: fd });
                     const uploadData = await uploadRes.json();
                     if (!uploadData.fileKey) throw new Error('No key returned');
                     const { selfieBase64: _, ...rest } = draft;

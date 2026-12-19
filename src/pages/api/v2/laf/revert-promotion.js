@@ -24,6 +24,7 @@ import { findUserById }     from '@/lib/graph.functions';
 import { canDecideCI, isBranchInScope }  from '@/lib/ci-scope';
 import { logAudit }         from '@/lib/audit';
 import moment from 'moment';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const TEMP_TYPE   = createGraphType('temporaryLoanApplications', TEMP_LOAN_APP_FIELDS)('temporaryLoanApplications');
@@ -31,7 +32,7 @@ const CLIENT_TYPE = createGraphType('client', CLIENT_FIELDS)('clients');
 const CI_TYPE     = createGraphType('ciInvestigations', CI_INVESTIGATION_FIELDS)('ciInvestigations');
 const LOAN_TYPE = createGraphType('loans', '_id status ciReferenceCode clientId pnNumber slotNo groupId')('loans');
 
-export default apiHandler({ post: revertPromotion });
+export default apiHandler({ post: revertPromotion }, { roles: R.BM_SUP });
 
 // Reject a pending loan as part of a revert — avoids leaving a pending loan
 // record orphaned/pointing at a promotion that no longer exists in its

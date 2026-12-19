@@ -1,6 +1,6 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { useRouter } from 'next/router';
-import { ArrowLeftCircleIcon } from '@heroicons/react/24/solid';
+import { CircleArrowLeft as ArrowLeftCircleIcon } from 'lucide-react';
 import React from "react";
 
 const DetailsHeaderGroupMain = ({ page }) => {

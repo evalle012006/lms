@@ -5,13 +5,14 @@ import { GraphProvider } from "@/lib/graph/graph.provider";
 import { createGraphType, updateQl } from "@/lib/graph/graph.util";
 import { filterGraphFields, findLoans } from "@/lib/graph.functions";
 import { LOAN_FIELDS } from '@/lib/graph.fields';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const loansType = createGraphType('loans', '_id')();
 
 export default apiHandler({
   post: withRequestReceipt('loans/add-comaker-loan', syncLoans),
-});
+}, { roles: R.BM_LO });
 
 async function syncLoans(req, res) {
     { const __lockMsg = await lockMessageForBody(req.body, req?.auth?.sub); if (__lockMsg) return res.status(200).json({ success: false, error: true, message: __lockMsg }); }

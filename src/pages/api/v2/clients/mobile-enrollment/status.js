@@ -1,6 +1,7 @@
 import { apiHandler } from '@/services/api-handler';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl } from '@/lib/graph/graph.util';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -12,7 +13,7 @@ const REQUEST_TYPE = createGraphType('client_enrollment_requests', `
   _id status created_at
 `)('client_enrollment_requests');
 
-export default apiHandler({ get: status });
+export default apiHandler({ get: status }, { roles: R.BM_LO });
 
 async function status(req, res) {
     try {

@@ -4,6 +4,7 @@ import { findTransferClients } from '@/lib/graph.functions';
 import { createGraphType, deleteQl } from '@/lib/graph/graph.util';
 import { TRANSFER_CLIENT_FIELDS } from '@/lib/graph.fields';
 import { GraphProvider } from '@/lib/graph/graph.provider';
+import { R } from '@/lib/api/role-rules';
 
 const transferClientsType = createGraphType(
   "transferClients",
@@ -14,7 +15,7 @@ const graph = new GraphProvider();
 
 export default apiHandler({
   post: deleteTransfer,
-});
+}, { roles: R.BM_SUP });
 
 async function deleteTransfer(req, res) {
   const { id } = req.body;

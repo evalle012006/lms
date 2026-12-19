@@ -4,6 +4,7 @@ import {
     createGraphType,
     insertQl,
 } from "@/lib/graph/graph.util";
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -41,7 +42,7 @@ const OTHER_INCOME_TYPE = createGraphType(
 
 export default apiHandler({
     post: createTransaction,
-});
+}, { roles: R.BM_LO });
 
 const toAmount = (value) => {
     const number = Number(value ?? 0);

@@ -41,6 +41,7 @@ import { loadCsfEnabled } from '@/lib/csf-config-server';
 import { NON_MISPAY_REMARKS, NON_DRAFT_TRANSACTION_STATUSES } from '@/lib/constants';
 import { resolveMispayment } from '@/lib/mispayment-utils';
 import { validateUnclaimedOffsetFromLoan } from '@/lib/unclaimed-calculations';
+import { R } from '@/lib/api/role-rules';
 
 // ============================================
 // CONFIGURATION
@@ -68,7 +69,7 @@ const QR_CHECK_TYPE = createGraphType('cashCollections', '_id draft origin');
 export default apiHandler({
     // a resend from the staff app with the same X-Request-Id gets the first answer back
     post: withRequestReceipt('cash-collections/saveV2', saveWithProtection)
-});
+}, { roles: R.BM_LO });
 
 // ============================================
 // UTILITY FUNCTIONS

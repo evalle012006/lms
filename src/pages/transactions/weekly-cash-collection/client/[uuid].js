@@ -23,7 +23,7 @@ import {
 import { hasActionablePreSaveRow } from '@/lib/lor-edit-mode';
 import { mergeReloanRows } from '@/lib/reloan-rows';
 import { containsAnyLetters, formatPricePhp, hasValidGroupLeader, isValidCoMaker, normalizeCoMaker, displayCoMaker, safeNumber, UppercaseFirstLetter, isCoMakerSlotValid } from '@/lib/utils';
-import { ArrowPathIcon, ArrowUturnLeftIcon, ClockIcon, CurrencyDollarIcon, ExclamationTriangleIcon, ReceiptPercentIcon, StopCircleIcon } from '@heroicons/react/24/outline';
+import { RefreshCw as ArrowPathIcon, Undo2 as ArrowUturnLeftIcon, Clock as ClockIcon, CircleDollarSign as CurrencyDollarIcon, TriangleAlert as ExclamationTriangleIcon, ReceiptText as ReceiptPercentIcon, CircleStop as StopCircleIcon, SquarePen as PencilSquareIcon } from 'lucide-react';
 import { Info } from 'lucide-react';
 import Select from 'react-select';
 import { DropdownIndicator, borderStyles } from "@/styles/select";
@@ -58,7 +58,6 @@ import {
 import SaveProgressModal, { useSaveProgress } from '@/lib/ui/SaveProgressModal';
 import EditAmountReleaseModal from '@/components/transactions/EditAmountReleaseModal';
 import EditMcbuCsfWithdrawalModal from '@/components/transactions/EditMcbuCsfWithdrawalModal';
-import { PencilSquareIcon } from '@heroicons/react/24/outline';
 import { useMemo } from 'react';
 import { resolveWeeklyMcbuMinimum } from '@/lib/mcbu-target-utils';
 import { useStaleDataRefresh } from '@/hooks/useStaleDataRefresh';

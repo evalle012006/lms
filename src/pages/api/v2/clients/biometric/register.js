@@ -7,11 +7,10 @@ import { apiHandler } from '@/services/api-handler';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
 import { CLIENT_FIELDS } from '@/lib/graph.fields';
-import getConfig from 'next/config';
+import { serverRuntimeConfig } from '@/lib/runtime-config';
 import jwt from 'jsonwebtoken';
 import moment from 'moment';
 
-const { serverRuntimeConfig } = getConfig();
 const graph = new GraphProvider();
 
 const CLIENT_TYPE = createGraphType('client', CLIENT_FIELDS)('clients');

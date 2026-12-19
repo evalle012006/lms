@@ -9,6 +9,7 @@ import {
 } from "@/lib/graph.fields";
 import { filterGraphFields, findLoans, findTransferClients } from "@/lib/graph.functions";
 import { createGraphType, deleteQl, updateQl } from '@/lib/graph/graph.util';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const loansType = (alias) => createGraphType('loans', '_id') (alias);
@@ -27,7 +28,7 @@ const transferFields = `
 
 export default apiHandler({
   post: revertTransfer,
-});
+}, { roles: R.BM_SUP });
 
 async function revertTransfer(req, res) {
     const { transferId } = req.body;

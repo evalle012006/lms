@@ -6,8 +6,9 @@ import { apiHandler } from '@/services/api-handler';
 import { canManageDuplicates } from '@/lib/duplicate-access';
 import { findUserById } from '@/lib/graph.functions';
 import { reviewCluster } from '@/lib/duplicate-clients-store';
+import { R } from '@/lib/api/role-rules';
 
-export default apiHandler({ post: review });
+export default apiHandler({ post: review }, { roles: R.ADMIN });
 
 async function review(req, res) {
     const user = await findUserById(req.auth.sub);

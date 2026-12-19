@@ -8,6 +8,7 @@ import { createGraphType, queryQl, aggregateQl } from '@/lib/graph/graph.util';
 import { resolveBranchName } from '@/lib/audit';
 import { requireSupportUser, fail } from '@/lib/support-edit-service';
 import { summarizeEdits } from '@/lib/support-patterns';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const MAX_ROWS = 5000;
@@ -15,7 +16,7 @@ const ROWS_TYPE = createGraphType('support_edits', '_id edited_at user_id user_n
 const AGG_TYPE = createGraphType('support_edits', '_id')('edits_agg');
 const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s ?? ''));
 
-export default apiHandler({ get: patterns });
+export default apiHandler({ get: patterns }, { roles: R.ADMIN });
 
 async function patterns(req, res) {
     const user = await requireSupportUser(req, res);

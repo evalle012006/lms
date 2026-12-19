@@ -20,7 +20,7 @@ import { GROUP_FIELDS, LOAN_FIELDS } from '@/lib/graph.fields';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { filterGraphFields, findGroups, findLoans } from '@/lib/graph.functions';
 import { requireApprover } from '@/lib/api/loanApprovalGates';
-import { canReinstateRejectedLoans } from '@/lib/loan-application-v2-gate';
+import { canReinstateRejectedLoans } from '@/lib/loan-application-gate';
 import { planReinstate, REINSTATE_REASON_MAX } from '@/lib/loan-reinstate';
 import { logAudit } from '@/lib/audit';
 

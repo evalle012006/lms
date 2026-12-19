@@ -6,13 +6,6 @@ for (const k of required) {
 
 module.exports = {
   reactStrictMode: false,
-  serverRuntimeConfig: {
-    secret: process.env.STAFF_JWT_SECRET,
-    clientSecret: process.env.CLIENT_JWT_SECRET,
-  },
-  publicRuntimeConfig: {
-    apiUrl: process.env.NEXT_PUBLIC_API_URL,
-  },
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: 'ambercashph.sgp1.digitaloceanspaces.com' },
@@ -21,6 +14,7 @@ module.exports = {
   // Duplicate Clients moved from Settings to Reports (2026-11-22); keep old bookmarks and links working.
   async redirects() {
     return [
+      { source: '/transactions/loan-applications/v2', destination: '/transactions/loan-applications', permanent: true },
       { source: '/settings/duplicate-clients', destination: '/reports/duplicate-clients', permanent: false },
       { source: '/settings/duplicate-clients/stats', destination: '/reports/duplicate-clients/stats', permanent: false },
     ];

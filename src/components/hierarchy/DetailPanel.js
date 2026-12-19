@@ -2,7 +2,7 @@ import React from 'react';
 import DivisionForm from './DivisionForm';
 import RegionForm from './RegionForm';
 import AreaForm from './AreaForm';
-import { PencilIcon } from '@heroicons/react/24/outline';
+import { Pencil as PencilIcon } from 'lucide-react';
 
 const DetailPanel = ({
     mode,

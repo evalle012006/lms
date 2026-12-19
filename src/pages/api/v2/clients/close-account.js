@@ -7,6 +7,7 @@ import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
 import { GROUP_FIELDS } from '@/lib/graph.fields';
 import { getCurrentDate } from '@/lib/date-utils';
 import moment from 'moment'
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const CLIENT_TYPE = createGraphType('client', `_id`)('clients');
@@ -17,7 +18,7 @@ ${GROUP_FIELDS}
 
 export default apiHandler({
     post: updateClient
-});
+}, { roles: R.BM_LO });
 
 
 async function updateClient(req, res) {

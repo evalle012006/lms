@@ -1294,6 +1294,7 @@ const DailyCollectionSheet = () => {
                 <CashInBank
                   branchId={transactionBranchId}
                   selectedDate={selectedDate}
+                  canEdit={isAdmin || isBranchManager || isDcsSupervisor(currentUser)}
                 />
               </div>
             ) : activeTab === "cbhb" ? (

@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import Spinner from '@/components/Spinner';
 import ButtonSolid from '@/lib/ui/ButtonSolid';
 import ReactToPrint from 'node_modules/react-to-print/lib/index';
-import { PrinterIcon, ArrowDownTrayIcon } from '@heroicons/react/24/outline';
+import { Printer as PrinterIcon, Download as ArrowDownTrayIcon } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { downloadElementAsPdf } from '@/lib/pdf-download';
 import Image from 'next/image';

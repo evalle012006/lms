@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { findRoleByKey } from '@/lib/roles';
 import Layout from "@/components/Layout";
-import { PlusIcon } from '@heroicons/react/24/solid';
+import { Plus as PlusIcon } from 'lucide-react';
 import TableComponent, { AvatarCell, SelectColumnFilter } from '@/lib/table';
 import { fetchWrapper } from "@/lib/fetch-wrapper";
 import { useDispatch, useSelector } from "react-redux";

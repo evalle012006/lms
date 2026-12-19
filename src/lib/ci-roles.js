@@ -1,6 +1,6 @@
 // src/lib/ci-roles.js
 // Pure helpers (no server imports): API routes AND client components share one definition.
-// Identity is by role.shortCode (same as Nav.js / loan-application-v2-gate.js).
+// Identity is by role.shortCode (same as Nav.js / loan-application-gate.js).
 
 import { getShortCode, isRoot, hasRole, ROLE } from './roles';
 // CI keeps a shortCode-based rule (rep alone grants nothing): root, admin or support

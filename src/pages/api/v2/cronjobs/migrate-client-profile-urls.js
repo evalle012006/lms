@@ -2,6 +2,7 @@ import { gql } from 'apollo-boost';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { apiHandler } from '@/services/api-handler';
 import logger from '@/logger';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -120,7 +121,7 @@ async function runMigration(batchSize) {
 
 export default apiHandler({
     post: migrateClientProfileUrls,
-});
+}, { roles: R.ADMIN });
 
 async function migrateClientProfileUrls(req, res) {
     const batchSize = req.body?.payload?.batchSize ?? req.body?.batchSize ?? DEFAULT_BATCH_SIZE;

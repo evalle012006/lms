@@ -8,7 +8,7 @@ const graph = new GraphProvider();
 export default apiHandler({
     get: getHoliday,
     post: updateHoliday
-});
+}, { access: 'admin', methods: ['post'] });
 
 async function getHoliday(req, res) {
     const { _id } = req.query;

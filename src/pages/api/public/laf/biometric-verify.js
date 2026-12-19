@@ -3,10 +3,9 @@
 // to be stored alongside the LAF submission
 
 import { verifyRegistrationResponse } from '@simplewebauthn/server';
-import getConfig from 'next/config';
+import { serverRuntimeConfig } from '@/lib/runtime-config';
 import jwt from 'jsonwebtoken';
 
-const { serverRuntimeConfig } = getConfig();
 
 export default async function handler(req, res) {
     if (req.method !== 'POST') {

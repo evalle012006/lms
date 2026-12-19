@@ -6,12 +6,13 @@
 import { apiHandler } from '@/services/api-handler';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, deleteQl } from '@/lib/graph/graph.util';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
 const ATTACHMENT_TYPE = createGraphType('client_program_attachments', '_id')('client_program_attachments');
 
-export default apiHandler({ post: remove });
+export default apiHandler({ post: remove }, { roles: R.BM_LO });
 
 async function remove(req, res) {
     const { _id } = req.body;

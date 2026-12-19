@@ -17,6 +17,7 @@ import { getApiBaseUrl } from '@/lib/constants';
 import PrivateImage from "@/components/common/PrivateImage";
 // ── Biometric setup ────────────────────────────────────────────────────────
 import BiometricSetup from "@/components/auth/BiometricSetup";
+import { uploadFetch } from '@/lib/upload-fetch';
 
 const UserDetailsPage = () => {
     const router = useRouter();
@@ -49,7 +50,7 @@ const UserDetailsPage = () => {
 
             setUploading(true);
             try {
-                const response = await fetch('/api/upload', {
+                const response = await uploadFetch({
                     method: 'POST',
                     body: formData,
                 });

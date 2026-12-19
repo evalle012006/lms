@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
+import { Eye as EyeIcon, EyeOff as EyeSlashIcon } from 'lucide-react';
 
 const InputPassword = ({ name, value='', label, placeholder, disabled, onChange, setFieldValue, errors, className = '' }) => {
     const [show, setShow] = useState(false);

@@ -5,6 +5,7 @@ import { createGraphType, updateQl, queryQl } from '@/lib/graph/graph.util';
 import { getCurrentDate } from '@/lib/date-utils';
 import moment from 'moment';
 import logger from '@/logger';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -14,7 +15,7 @@ const cashCollectionsType = createGraphType('cashCollections', '_id');
 
 export default apiHandler({
     post: updatePrincipalLoan
-});
+}, { roles: R.RM });
 
 /**
  * API to update principal loan amount for Regional Managers

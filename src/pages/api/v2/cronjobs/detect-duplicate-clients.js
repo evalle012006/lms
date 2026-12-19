@@ -5,8 +5,9 @@
 
 import { apiHandler } from '@/services/api-handler';
 import { startDuplicateScan } from '@/lib/duplicate-clients-job';
+import { R } from '@/lib/api/role-rules';
 
-export default apiHandler({ post: detect });
+export default apiHandler({ post: detect }, { roles: R.ADMIN });
 
 async function detect(req, res) {
     const result = await startDuplicateScan({ trigger: 'cron', req });

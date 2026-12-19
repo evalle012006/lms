@@ -1,7 +1,7 @@
 import React from 'react';
 import { useRouter } from 'next/router';
 import { useSelector } from 'react-redux';
-import { loanApplicationHomePath } from '@/lib/loan-application-v2-gate';
+import { loanApplicationHomePath } from '@/lib/loan-application-gate';
 import Layout from '@/components/Layout';
 import AddLoanPage from '@/components/transactions/loan-application/AddLoanPage';
 

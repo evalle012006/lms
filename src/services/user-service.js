@@ -1,9 +1,8 @@
 import { BehaviorSubject } from 'rxjs';
-import getConfig from 'next/config';
+import { publicRuntimeConfig } from '@/lib/runtime-config';
 import Router from 'next/router';
 import { fetchWrapper } from '@/lib/fetch-wrapper';
 
-const { publicRuntimeConfig } = getConfig();
 const baseUrl = `${publicRuntimeConfig.apiUrl}/users`;
 
 const user = (() => { try { return JSON.parse(localStorage.getItem('acuser')) } catch (err) {  return null  } })();

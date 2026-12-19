@@ -4,8 +4,7 @@ import { useRouter } from 'next/router';
 import { Formik } from 'formik';
 import * as yup from 'yup';
 import moment from 'moment';
-import { ArrowLeftIcon, UserIcon, MapPinIcon,
-    PhoneIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
+import { ArrowLeft as ArrowLeftIcon, User as UserIcon, MapPin as MapPinIcon, Phone as PhoneIcon, ShieldCheck as ShieldCheckIcon } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { fetchWrapper } from '@/lib/fetch-wrapper';
 import { getApiBaseUrl } from '@/lib/constants';
@@ -20,6 +19,7 @@ import ClientEntryPanel from './ClientEntryPanel';
 import placeholder from '/public/images/image-placeholder.png';
 import { calculateAge } from '@/lib/date-utils';
 import ClientBiometricSection from './ClientBiometricSection';
+import { uploadFetch } from '@/lib/upload-fetch';
 
 // ── Section card wrapper ──────────────────────────────────────────────────
 const SectionCard = ({ icon: Icon, title, subtitle, children }) => (
@@ -306,7 +306,7 @@ const AddUpdateClientPage = ({
         formData.append('uuid', client?._id || generateUUID());
         setUploading(true);
         try {
-            const res = await fetch('/api/upload', { method: 'POST', body: formData });
+            const res = await uploadFetch({ method: 'POST', body: formData });
             if (!res.ok) throw new Error();
             const data = await res.json();
             setPhoto(data.fileKey);

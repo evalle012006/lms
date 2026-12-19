@@ -7,10 +7,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import moment from 'moment';
-import {
-    PaperClipIcon, DocumentIcon, DocumentTextIcon, PhotoIcon,
-    XMarkIcon, ArrowDownTrayIcon, ArrowTopRightOnSquareIcon,
-} from '@heroicons/react/24/outline';
+import { Paperclip as PaperClipIcon, File as DocumentIcon, FileText as DocumentTextIcon, Image as PhotoIcon, X as XMarkIcon, Download as ArrowDownTrayIcon, ExternalLink as ArrowTopRightOnSquareIcon } from 'lucide-react';
 import { fetchWrapper } from '@/lib/fetch-wrapper';
 import { getApiBaseUrl } from '@/lib/constants';
 import { useSignedUrl } from 'hooks/useSignedUrl';

@@ -10,11 +10,10 @@ import { createGraphType, insertQl, queryQl } from '@/lib/graph/graph.util';
 import { findUserById }              from '@/lib/graph.functions';
 import { generateUUID }              from '@/lib/utils';
 import { logAudit }                  from '@/lib/audit';
-import getConfig                     from 'next/config';
+import { serverRuntimeConfig } from '@/lib/runtime-config';
 import jwt                           from 'jsonwebtoken';
 import moment                        from 'moment';
 
-const { serverRuntimeConfig } = getConfig();
 const graph = new GraphProvider();
 
 const CLIENT_TYPE = createGraphType('client', `

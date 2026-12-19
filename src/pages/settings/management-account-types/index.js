@@ -8,7 +8,7 @@ import { toast } from "react-toastify";
 import { getApiBaseUrl } from "@/lib/constants";
 import ButtonSolid from "@/lib/ui/ButtonSolid";
 import ButtonOutline from "@/lib/ui/ButtonOutline";
-import { PlusIcon, ChevronRightIcon } from '@heroicons/react/24/solid';
+import { Plus as PlusIcon, ChevronRight as ChevronRightIcon } from 'lucide-react';
 import Dialog from "@/lib/ui/Dialog";
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';

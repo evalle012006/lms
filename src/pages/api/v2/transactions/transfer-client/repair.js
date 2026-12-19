@@ -13,6 +13,7 @@ import {
   insertQl,
   updateQl,
 } from "@/lib/graph/graph.util";
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const cashCollectionsType = createGraphType('cashCollections', '_id')();
@@ -21,7 +22,7 @@ const transferClientsType = createGraphType('transferClients', '_id')();
 
 export default apiHandler({
     post: repair
-});
+}, { roles: R.ADMIN });
 
 async function repair(req, res) {
     const { _id } = req.body;

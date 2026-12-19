@@ -3,35 +3,7 @@ import { useSelector, useDispatch } from "react-redux";
 import { fetchWrapper } from "@/lib/fetch-wrapper";
 import { toast } from "react-toastify";
 import moment from 'moment';
-import { 
-    UserIcon, 
-    PhoneIcon, 
-    MapPinIcon, 
-    CalendarIcon, 
-    BuildingOfficeIcon,
-    UserGroupIcon,
-    CurrencyDollarIcon,
-    PencilIcon,
-    CameraIcon,
-    PaperClipIcon,
-    CheckCircleIcon,
-    ExclamationTriangleIcon,
-    XCircleIcon,
-    InformationCircleIcon,
-    BanknotesIcon,
-    ClockIcon,
-    IdentificationIcon,
-    FlagIcon,
-    MagnifyingGlassIcon,
-    XMarkIcon,
-    MagnifyingGlassPlusIcon,
-    MagnifyingGlassMinusIcon,
-    EyeIcon,
-    StarIcon,
-    ExclamationCircleIcon,
-    UserCircleIcon
-} from '@heroicons/react/24/outline';
-import { StarIcon as StarIconSolid } from '@heroicons/react/24/solid';
+import { User as UserIcon, Phone as PhoneIcon, MapPin as MapPinIcon, Calendar as CalendarIcon, Building as BuildingOfficeIcon, Users as UserGroupIcon, CircleDollarSign as CurrencyDollarIcon, Pencil as PencilIcon, Camera as CameraIcon, Paperclip as PaperClipIcon, CircleCheck as CheckCircleIcon, TriangleAlert as ExclamationTriangleIcon, CircleX as XCircleIcon, Info as InformationCircleIcon, Banknote as BanknotesIcon, Clock as ClockIcon, IdCard as IdentificationIcon, Flag as FlagIcon, Search as MagnifyingGlassIcon, X as XMarkIcon, ZoomIn as MagnifyingGlassPlusIcon, ZoomOut as MagnifyingGlassMinusIcon, Eye as EyeIcon, Star as StarIcon, CircleAlert as ExclamationCircleIcon, CircleUser as UserCircleIcon, Star as StarIconSolid } from 'lucide-react';
 import Spinner from "../Spinner";
 import placeholder from '/public/images/image-placeholder.png';
 import { formatPricePhp, checkFileSize } from "@/lib/utils";
@@ -48,6 +20,7 @@ import LafCiHistoryTab from "./LafCiHistoryTab";
 import ClientActivityTab from "./ClientActivityTab";
 import ClientFilesTab from "./ClientFilesTab";
 import { canDecideCI } from "@/lib/ci-roles";
+import { uploadFetch } from '@/lib/upload-fetch';
 
 const ClientDetailPage = () => {
     const dispatch = useDispatch();
@@ -135,7 +108,7 @@ const ClientDetailPage = () => {
             formData.append('origin', 'clients');
             formData.append('uuid', client._id);
 
-            const uploadResponse = await fetch('/api/upload', {
+            const uploadResponse = await uploadFetch({
                 method: 'POST',
                 body: formData,
             });
