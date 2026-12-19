@@ -443,11 +443,16 @@ const SummaryPanel = ({
         amounts.payOtherPayments -
         (Number(d.payOtherPayments) || 0);
 
+    const staffLoanReleaseDifference =
+        amounts.payStaffLoanRelease -
+        (Number(d.payStaffLoanRelease) || 0);
+
     const totalPaymentDifference =
         mcbuReturnDifference +
         csfReturnDifference +
         fundTransferOutDifference +
-        otherPaymentsDifference;
+        otherPaymentsDifference +
+        staffLoanReleaseDifference;
 
     // ── UPDATED TOTALS ───────────────────────────────────
 
@@ -505,7 +510,7 @@ const SummaryPanel = ({
         });
 
     return (
-        <div className="space-y-4">
+        <div id="dcs-print-summary" className="space-y-4">
             <div className="border border-orange-300 rounded-lg overflow-hidden">
                 <table className="w-full border-collapse text-sm">
                     <tbody>
@@ -649,15 +654,34 @@ const SummaryPanel = ({
                 </div>
                 <table className="w-full border-collapse text-sm">
                     <tbody>
-                        {SUMMARY_PAYMENTS.map((item) => {
-                            let label = item.label;
-                            if (item.key === 'payLoanRelease' && d.payLoanReleaseNo) {
-                                label = `${label} ........ ${d.payLoanReleaseNo}`;
-                            }
-                            return (
-                                <SummaryRow key={item.key} no={item.no} label={label} value={amounts[item.key] || 0} />
-                            );
-                        })}
+                        {SUMMARY_PAYMENTS
+                            .filter((item) => item.key !== 'payCsfReturn')
+                            .map((item) => {
+                                let label = item.label;
+                                let value = Number(amounts[item.key]) || 0;
+
+                                if (item.key === 'payMcbuReturn') {
+                                    label = 'MCBU/CSF Return';
+
+                                    value = roundMoney(
+                                        (Number(amounts.payMcbuReturn) || 0) +
+                                        (Number(amounts.payCsfReturn) || 0)
+                                    );
+                                }
+
+                                if (item.key === 'payLoanRelease' && d.payLoanReleaseNo) {
+                                    label = `${label} ........ ${d.payLoanReleaseNo}`;
+                                }
+
+                                return (
+                                    <SummaryRow
+                                        key={item.key}
+                                        no={item.no}
+                                        label={label}
+                                        value={value}
+                                    />
+                                );
+                            })}
                         <SummaryRow label="Total Payments" value={finalTotalPayments} highlight />
                     </tbody>
                 </table>

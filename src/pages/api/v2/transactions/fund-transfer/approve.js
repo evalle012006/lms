@@ -1,3 +1,4 @@
+//src/pages/api/v2/transactions/fund-transfer/approve.js
 import { getCurrentDate } from "@/lib/date-utils";
 import { FUND_TRANSFER_FIELDS } from "@/lib/graph.fields";
 import { findUserById } from "@/lib/graph.functions";
@@ -6,6 +7,7 @@ import { createGraphType, queryQl, updateQl } from "@/lib/graph/graph.util";
 import { apiHandler } from "@/services/api-handler";
 import { isNotificationEnabled, notifyFundTransferApproved, notifyFundTransferRejected } from '@/lib/notification-service';
 import { findBranches } from '@/lib/graph.functions';
+import { canApproveFundTransfer, getFundTransferBranchId } from "@/lib/fund-transfer-rules";
 
 export default apiHandler({
     post: approveFundTransfer,
@@ -20,16 +22,32 @@ async function approveFundTransfer(req, res) {
     try {
         const isNotificationEnabledFlag = await isNotificationEnabled();
         // Handle user authentication - use currentUserId if req.auth.sub is null
-        const userId = req.auth?.sub || req.body.currentUserId;
+        const userId = req.auth?.sub;
+
         if (!userId) {
             return res.status(401).send({
                 success: false,
-                message: 'Authentication required. Please provide valid credentials or currentUserId.'
+                message: 'Authentication required.'
             });
         }
 
         const user = await findUserById(userId);
+
+        if (!user?.role) {
+            return res.status(403).send({
+                success: false,
+                message: 'Invalid user or approval permissions.'
+            });
+        }
+
         const { _id, status, rejectReason } = req.body;
+
+        if (!_id || typeof _id !== 'string') {
+            return res.status(400).send({
+                success: false,
+                message: 'Fund transfer ID is required.'
+            });
+        }
 
         // Status validation
         if (!['rejected', 'approved'].includes(status)) {
@@ -96,6 +114,16 @@ async function approveFundTransfer(req, res) {
         //     receiverApprovalStatus: data.receiverApprovalStatus
         // });
 
+        if (
+            status === 'approved' &&
+            !canApproveFundTransfer(data, user)
+        ) {
+            return res.status(403).send({
+                success: false,
+                message: 'This fund transfer is not eligible for your approval or has already been processed.'
+            });
+        }
+
         let updateSet = {
             modifiedById: user._id,
             modifiedDate: getCurrentDate(),
@@ -104,19 +132,15 @@ async function approveFundTransfer(req, res) {
         // Branch Manager (role.rep = 3 or 4) - Can approve transfers involving their designated branch
         if (isBranchApprover) {
             // Handle designatedBranchId - only for rep=3 and rep=4, ignore for rep=2
-            let userBranchId = user.designatedBranchId;
-            if (!userBranchId && user.designatedBranch) {
-                try {
-                    // Parse the designatedBranch array string
-                    const branchArray = JSON.parse(user.designatedBranch);
-                    userBranchId = branchArray[0]; // Take the first branch
-                } catch (e) {
-                    console.warn('Could not parse designatedBranch:', user.designatedBranch);
-                }
-            }
+            const userBranchId = getFundTransferBranchId(user);
 
-            const isGiverBranch = data.giverBranchId === userBranchId;
-            const isReceiverBranch = data.receiverBranchId === userBranchId;
+            const isGiverBranch =
+                !!userBranchId &&
+                data.giverBranchId === userBranchId;
+
+            const isReceiverBranch =
+                !!userBranchId &&
+                data.receiverBranchId === userBranchId;
             
             // DEBUG: Log branch matching
             // console.log('DEBUG - Branch Matching:', {
@@ -216,14 +240,40 @@ async function approveFundTransfer(req, res) {
         // console.log('DEBUG - Update Set:', updateSet);
 
         // Update the fund transfer
+        const updateWhere = {
+            _id: { _eq: data._id },
+            status: { _eq: 'pending' },
+            deletedDate: { _is_null: true },
+
+            giverApprovalStatus:
+                data.giverApprovalStatus == null
+                    ? { _is_null: true }
+                    : { _eq: data.giverApprovalStatus },
+
+            receiverApprovalStatus:
+                data.receiverApprovalStatus == null
+                    ? { _is_null: true }
+                    : { _eq: data.receiverApprovalStatus },
+
+            modifiedDate:
+                data.modifiedDate == null
+                    ? { _is_null: true }
+                    : { _eq: data.modifiedDate }
+        };
+
         const [result] = await graph.mutation(
             updateQl(FUND_TRANSFER_TYPE, {
                 set: updateSet,
-                where: {
-                    _id: { _eq: data._id }
-                }
+                where: updateWhere
             })
         ).then(res => res.data.results.returning);
+
+        if (!result) {
+            return res.status(409).send({
+                success: false,
+                message: 'This fund transfer has already changed. Please refresh and try again.'
+            });
+        }
 
         const actionText = status === 'approved' ? 'approved' : 'rejected';
         

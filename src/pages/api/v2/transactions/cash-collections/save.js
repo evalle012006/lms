@@ -307,7 +307,6 @@ async function save(req, res) {
                     collection.mcbuInterest = 0;
                     collection.mcbuInterestFlag = false;
                 }
-
                 if (collection.loanBalance <= 0) {
                     if (collection.occurence == 'daily') {
                         collection.noOfPayments = 60;

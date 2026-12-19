@@ -1,3 +1,4 @@
+//src/pages/transactions/fund-transfer/index.js
 import React from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchWrapper } from "@/lib/fetch-wrapper";
@@ -17,6 +18,7 @@ import { TabPanel, useTabs } from "react-headless-tabs";
 import { TabSelector } from "@/lib/ui/tabSelector";
 import { getApiBaseUrl } from "@/lib/constants";
 import moment from 'moment';
+import { canApproveFundTransfer } from "@/lib/fund-transfer-rules";
 import { setFundTransferHistoryList, setFundTransferList } from "@/redux/actions/fundTransferActions";
 import FundTransferFilters from "@/components/transactions/fund-transfer/FundTransferFilters";
 
@@ -37,6 +39,25 @@ const FundTransferPage = () => {
     const [filteredTransactionData, setFilteredTransactionData] = useState([]);
     const [filteredHistoryData, setFilteredHistoryData] = useState([]);
 
+    const [filters, setFilters] = useState(() => ({
+        dateFrom: moment().startOf('month').format('YYYY-MM-DD'),
+        dateTo: moment().format('YYYY-MM-DD'),
+        giverBranchId: '',
+        receiverBranchId: '',
+        account: '',
+        status: '',
+        transferType: ''
+    }));
+
+    const requestIdRef = useRef(0);
+    const [isListLoading, setIsListLoading] = useState(false);
+    const [selectedTransferIds, setSelectedTransferIds] = useState([]);
+    const [showBulkApprovalDialog, setShowBulkApprovalDialog] = useState(false);
+    const [isBulkApproving, setIsBulkApproving] = useState(false);
+    const [bulkProgress, setBulkProgress] = useState({ completed: 0, total: 0 });
+    const [bulkFailures, setBulkFailures] = useState([]);
+    const bulkApprovalLockRef = useRef(false);
+
     const [showAddDrawer, setShowAddDrawer] = useState(false);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showApprovalDialog, setShowApprovalDialog] = useState(false);
@@ -47,12 +68,148 @@ const FundTransferPage = () => {
     const [rejectReason, setRejectReason] = useState('');
 
     const isMountedRef = useRef(true);
-    const isLoadingRef = useRef(false);
 
     const [selectedTab, setSelectedTab] = useTabs([
         'fund-transfer-transactions',
         'fund-transfer-history'
     ]);
+
+    const canUseBulkApproval =
+        currentUser?.role?.shortCode === 'finance' ||
+        currentUser?.role?.rep === 3 ||
+        currentUser?.role?.rep === 4;
+
+    const isTransferSelectable = useCallback(
+        (transfer) => {
+            return canApproveFundTransfer(
+                transfer,
+                currentUser
+            );
+        },
+        [currentUser]
+    );
+
+    const eligibleTransfers = useMemo(() => {
+        return filteredTransactionData.filter(
+            isTransferSelectable
+        );
+    }, [
+        filteredTransactionData,
+        isTransferSelectable
+    ]);
+
+    const selectedTransferIdSet = useMemo(() => {
+        return new Set(selectedTransferIds);
+    }, [selectedTransferIds]);
+
+    const selectedTransfers = useMemo(() => {
+        return eligibleTransfers.filter(transfer =>
+            selectedTransferIdSet.has(transfer._id)
+        );
+    }, [
+        eligibleTransfers,
+        selectedTransferIdSet
+    ]);
+
+    const selectedTotalAmount = useMemo(() => {
+        const totalCents = selectedTransfers.reduce(
+            (sum, transfer) => {
+                const amount = Number(transfer.amount);
+
+                return sum + (
+                    Number.isFinite(amount)
+                        ? Math.round(amount * 100)
+                        : 0
+                );
+            },
+            0
+        );
+
+        return new Intl.NumberFormat('en-US', {
+            style: 'currency',
+            currency: 'PHP'
+        }).format(totalCents / 100);
+
+    }, [selectedTransfers]);
+
+    const handleMultiSelect = useCallback(
+        (type, checked, rowData) => {
+            if (isRefreshing || isBulkApproving) return;
+
+            setSelectedTransferIds(previousIds => {
+                const nextIds = new Set(previousIds);
+
+                if (type === 'all') {
+                    const rows = Array.isArray(rowData)
+                        ? rowData
+                        : [];
+
+                    rows.forEach(transfer => {
+                        if (!isTransferSelectable(transfer)) {
+                            return;
+                        }
+
+                        if (checked) {
+                            nextIds.add(transfer._id);
+                        } else {
+                            nextIds.delete(transfer._id);
+                        }
+                    });
+
+                } else if (
+                    type === 'row' &&
+                    isTransferSelectable(rowData)
+                ) {
+                    if (nextIds.has(rowData._id)) {
+                        nextIds.delete(rowData._id);
+                    } else {
+                        nextIds.add(rowData._id);
+                    }
+                }
+
+                return Array.from(nextIds);
+            });
+        },
+        [
+            isRefreshing,
+            isBulkApproving,
+            isTransferSelectable
+        ]
+    );
+
+    const handleSelectAllEligible = () => {
+        if (isRefreshing || isBulkApproving) return;
+
+        setSelectedTransferIds(
+            eligibleTransfers.map(transfer => transfer._id)
+        );
+    };
+
+    const handleClearSelection = () => {
+        setSelectedTransferIds([]);
+    };
+
+    // Clear selection when filters, tab, or user change.
+    useEffect(() => {
+        setSelectedTransferIds([]);
+        setShowBulkApprovalDialog(false);
+        setBulkFailures([]);
+    }, [
+        filters,
+        selectedTab,
+        currentUser?._id
+    ]);
+
+    // Remove selections that are no longer eligible.
+    useEffect(() => {
+        const eligibleIds = new Set(
+            eligibleTransfers.map(transfer => transfer._id)
+        );
+
+        setSelectedTransferIds(previousIds =>
+            previousIds.filter(id => eligibleIds.has(id))
+        );
+    }, [eligibleTransfers]);
 
     // Calculate totals for transactions
     const transactionTotals = useMemo(() => {
@@ -402,6 +559,102 @@ const FundTransferPage = () => {
         }
     }
 
+    const handleBulkApprovalConfirm = async () => {
+        if (
+            bulkApprovalLockRef.current ||
+            isRefreshing ||
+            isBulkApproving ||
+            isListLoading ||
+            selectedTab !== 'fund-transfer-transactions' ||
+            selectedTransfers.length === 0
+        ) {
+            return;
+        }
+
+        bulkApprovalLockRef.current = true;
+
+        const transfersToApprove = [...selectedTransfers];
+
+        setIsBulkApproving(true);
+        setShowBulkApprovalDialog(false);
+        setBulkFailures([]);
+
+        setBulkProgress({
+            completed: 0,
+            total: transfersToApprove.length
+        });
+
+        const url =
+            getApiBaseUrl() +
+            'transactions/fund-transfer/approve';
+
+        let approvedCount = 0;
+        const failedTransfers = [];
+
+        try {
+            for (const transfer of transfersToApprove) {
+                try {
+                    const response = await fetchWrapper.post(
+                        url,
+                        {
+                            _id: transfer._id,
+                            status: 'approved'
+                        }
+                    );
+
+                    if (!response?.success) {
+                        throw new Error(
+                            response?.message ||
+                            'Approval failed.'
+                        );
+                    }
+
+                    approvedCount += 1;
+
+                } catch (error) {
+                    failedTransfers.push({
+                        _id: transfer._id,
+                        transactionCode:
+                            transfer.transactionCode ||
+                            transfer._id,
+
+                        message:
+                            error?.message ||
+                            'Approval could not be confirmed.'
+                    });
+                }
+
+                setBulkProgress(previous => ({
+                    ...previous,
+                    completed: previous.completed + 1
+                }));
+            }
+
+            if (approvedCount > 0) {
+                toast.success(
+                    `${approvedCount} fund transfer approval(s) completed.`
+                );
+            }
+
+            if (failedTransfers.length > 0) {
+                toast.error(
+                    `${failedTransfers.length} approval(s) failed or could not be confirmed.`
+                );
+            }
+
+            setBulkFailures(failedTransfers);
+            setSelectedTransferIds([]);
+
+        } finally {
+            try {
+                await refreshFundTransferList();
+            } finally {
+                setIsBulkApproving(false);
+                bulkApprovalLockRef.current = false;
+            }
+        }
+    };
+
     const handleRejectConfirm = async () => {
         if (fundTransfer && !isRefreshing && rejectReason.trim()) {
             setIsRefreshing(true);
@@ -493,95 +746,156 @@ const FundTransferPage = () => {
     }
 
     const getFundTransferList = useCallback(async () => {
-        if (isLoadingRef.current || !isMountedRef.current) {
-            return;
-        }
+        if (!isMountedRef.current) return;
 
-        isLoadingRef.current = true;
+        const requestId = ++requestIdRef.current;
+
+        setIsListLoading(true);
+
+        const isHistoryTab =
+            selectedTab === 'fund-transfer-history';
+
+        const url =
+            getApiBaseUrl() + 'transactions/fund-transfer/list';
+
+        const currencyFormatter = new Intl.NumberFormat('en-US', {
+            style: 'currency',
+            currency: 'PHP'
+        });
+
+        const buildUrl = (status) => {
+            const params = new URLSearchParams({
+                status
+            });
+
+            Object.entries(filters).forEach(([key, value]) => {
+                if (key !== 'status' && value) {
+                    params.set(key, value);
+                }
+            });
+
+            return `${url}?${params.toString()}`;
+        };
+
+        const processTransfer = (transfer) => ({
+            ...transfer,
+            giverApprovalStatus:
+                transfer.giverApprovalStatus || 'pending',
+            receiverApprovalStatus:
+                transfer.receiverApprovalStatus || 'pending',
+            amountStr: currencyFormatter.format(
+                transfer.amount || 0
+            )
+        });
+
+        const isCurrentRequest = () =>
+            isMountedRef.current &&
+            requestId === requestIdRef.current;
 
         try {
-            let url = getApiBaseUrl() + 'transactions/fund-transfer/list';
-            
-            const transactionsUrl = url + '?' + new URLSearchParams({ 
-                status: 'pending'
-            });
-            
-            const historyUrlApproved = url + '?' + new URLSearchParams({ 
-                status: 'approved'
-            });
-            const historyUrlRejected = url + '?' + new URLSearchParams({ 
-                status: 'rejected'
-            });
+            if (!isHistoryTab) {
+                // Transactions tab: pending records only.
+                if (filters.status && filters.status !== 'pending') {
+                    if (isCurrentRequest()) {
+                        dispatch(setFundTransferList([]));
+                        setFilteredTransactionData([]);
+                    }
+                    return;
+                }
 
-            const [transactionsResponse, historyApprovedResponse, historyRejectedResponse] = await Promise.all([
-                fetchWrapper.get(transactionsUrl),
-                fetchWrapper.get(historyUrlApproved),
-                fetchWrapper.get(historyUrlRejected)
-            ]);
+                const response = await fetchWrapper.get(
+                    buildUrl('pending')
+                );
 
-            if (!isMountedRef.current) return;
+                if (!isCurrentRequest()) return;
 
-            // Check for access denied response
-            if (!transactionsResponse.success && transactionsResponse.message?.includes('Access denied')) {
-                setAccessDenied(true);
-                toast.error('Access denied. You do not have permission to view this page.');
-                return;
-            }
+                if (!response.success) {
+                    throw new Error(
+                        response.message || 'Failed to load transactions.'
+                    );
+                }
 
-            if (transactionsResponse.success) {
-                const processedTransactions = transactionsResponse.data.map(transfer => ({
-                    ...transfer,
-                    giverApprovalStatus: transfer.giverApprovalStatus || 'pending',
-                    receiverApprovalStatus: transfer.receiverApprovalStatus || 'pending',
-                    amountStr: new Intl.NumberFormat('en-US', { 
-                        style: 'currency', 
-                        currency: 'PHP' 
-                    }).format(transfer.amount || 0)
-                }));
-                dispatch(setFundTransferList(processedTransactions));
-            }
+                const transactions = (response.data || [])
+                    .map(processTransfer);
 
-            let historyData = [];
-            if (historyApprovedResponse.success) {
-                historyData = [...historyData, ...historyApprovedResponse.data];
-            }
-            if (historyRejectedResponse.success) {
-                historyData = [...historyData, ...historyRejectedResponse.data];
-            }
+                dispatch(setFundTransferList(transactions));
+                setFilteredTransactionData(transactions);
 
-            if (historyData.length > 0) {
-                const processedHistory = historyData.map(transfer => ({
-                    ...transfer,
-                    amountStr: new Intl.NumberFormat('en-US', { 
-                        style: 'currency', 
-                        currency: 'PHP' 
-                    }).format(transfer.amount || 0)
-                }));
-                processedHistory.sort((a, b) => new Date(b.approvedRejectedDate) - new Date(a.approvedRejectedDate));
-                dispatch(setFundTransferHistoryList(processedHistory));
+            } else {
+                // History tab: fetch only the requested history statuses.
+                const statuses = filters.status
+                    ? ['approved', 'rejected'].filter(
+                        status => status === filters.status
+                    )
+                    : ['approved', 'rejected'];
+
+                const responses = await Promise.all(
+                    statuses.map(status =>
+                        fetchWrapper.get(buildUrl(status))
+                    )
+                );
+
+                if (!isCurrentRequest()) return;
+
+                const failedResponse = responses.find(
+                    response => !response.success
+                );
+
+                if (failedResponse) {
+                    throw new Error(
+                        failedResponse.message ||
+                        'Failed to load fund transfer history.'
+                    );
+                }
+
+                const history = responses
+                    .flatMap(response => response.data || [])
+                    .map(processTransfer)
+                    .sort(
+                        (a, b) =>
+                            new Date(b.approvedRejectedDate) -
+                            new Date(a.approvedRejectedDate)
+                    );
+
+                dispatch(setFundTransferHistoryList(history));
+                setFilteredHistoryData(history);
             }
 
         } catch (error) {
-            if (isMountedRef.current) {
-                if (error.status === 403) {
-                    setAccessDenied(true);
-                    toast.error('Access denied. You do not have permission to view this page.');
-                } else {
-                    toast.error('Error loading fund transfers.');
-                }
+            if (!isCurrentRequest()) return;
+
+            if (
+                error.status === 403 ||
+                error.message?.includes('Access denied')
+            ) {
+                setAccessDenied(true);
+                toast.error(
+                    'Access denied. You do not have permission to view this page.'
+                );
+            } else {
+                toast.error(
+                    error.message || 'Error loading fund transfers.'
+                );
             }
+
+            if (isHistoryTab) {
+                dispatch(setFundTransferHistoryList([]));
+                setFilteredHistoryData([]);
+            } else {
+                dispatch(setFundTransferList([]));
+                setFilteredTransactionData([]);
+            }
+
         } finally {
-            isLoadingRef.current = false;
+            if (isCurrentRequest()) {
+                setIsListLoading(false);
+            }
         }
-    }, [dispatch]);
+    }, [dispatch, selectedTab, filters]);
 
     const refreshFundTransferList = useCallback(async () => {
-        if (!isRefreshing) {
-            setIsRefreshing(true);
-            await getFundTransferList();
-            setIsRefreshing(false);
-        }
-    }, [getFundTransferList, isRefreshing]);
+        await getFundTransferList();
+    }, [getFundTransferList]);
 
     const mapBranchWithCode = (branch) => ({
         ... branch,
@@ -589,56 +903,70 @@ const FundTransferPage = () => {
         receiverBranchDisplay: branch.receiverBranch ? `${branch.receiverBranch.code} ${branch.receiverBranch.name}` : ''
     })
 
-    // Initialize filtered data when main data changes
+    // Track whether the component is mounted.
     useEffect(() => {
-        setFilteredTransactionData(fundTransferList || []);
-    }, [fundTransferList]);
+        isMountedRef.current = true;
 
+        return () => {
+            isMountedRef.current = false;
+            requestIdRef.current += 1;
+        };
+    }, []);
+
+    // Load branches separately from fund transfer records.
     useEffect(() => {
-        setFilteredHistoryData(fundTransferHistoryList || []);
-    }, [fundTransferHistoryList]);
+        if (!currentUser?.role) return;
 
-    // Check user role access - updated condition
-    useEffect(() => {
-        if (currentUser?.role?.rep > 3) {
-            setAccessDenied(true);
-            toast.error('Access denied. You do not have permission to view this page.');
-        }
-    }, [currentUser?.role?.rep]);
-
-    const fetchData = async () => {
-        // Don't fetch data if access is denied
-        if (currentUser?.role?.rep > 3) {
+        if (currentUser.role.rep > 3) {
             setAccessDenied(true);
             setLoading(false);
             return;
         }
 
-        setLoading(true);
-        try {
-            await Promise.all([getListBranch(), getFundTransferList()]);
-        } catch (error) {
-            toast.error('Error loading data.');
-        }
-        setLoading(false);
-    }
+        setAccessDenied(false);
 
-    useEffect(() => {
         let mounted = true;
-        if (mounted && currentUser?.role?.rep <= 3) {
-            fetchData();
-        }
+
+        const loadBranches = async () => {
+            setLoading(true);
+
+            try {
+                await getListBranch();
+            } catch (error) {
+                toast.error('Error loading branches.');
+            } finally {
+                if (mounted) {
+                    setLoading(false);
+                }
+            }
+        };
+
+        loadBranches();
+
         return () => {
             mounted = false;
-        }
-    }, [currentDate, currentUser?.role?.rep]);
-
-    useEffect(() => {
-        isMountedRef.current = true;
-        return () => {
-            isMountedRef.current = false;
         };
-    }, []);
+    }, [currentUser?._id, currentUser?.role?.rep]);
+
+    // Reload records when the selected tab or filters change.
+    useEffect(() => {
+        if (
+            currentUser?.role?.rep <= 3 &&
+            !accessDenied
+        ) {
+            getFundTransferList();
+        }
+
+        return () => {
+            requestIdRef.current += 1;
+        };
+    }, [
+        getFundTransferList,
+        currentUser?._id,
+        currentUser?.role?.rep,
+        currentDate,
+        accessDenied
+    ]);
 
     // Define row action buttons after all handlers are defined
     const rowActionButtons = [
@@ -679,57 +1007,202 @@ const FundTransferPage = () => {
                     <React.Fragment>
                         {/* Filters Component */}
                         <FundTransferFilters
-                            transactionList={fundTransferList}
-                            historyList={fundTransferHistoryList}
-                            setFilteredTransactionData={setFilteredTransactionData}
-                            setFilteredHistoryData={setFilteredHistoryData}
+                            filters={filters}
+                            setFilters={setFilters}
                             activeTab={selectedTab}
                         />
-
                         <nav className="flex pl-10 bg-white border-b border-gray-300">
                             <TabSelector
                                 isActive={selectedTab === "fund-transfer-transactions"}
-                                onClick={() => setSelectedTab("fund-transfer-transactions")}>
+                                onClick={() => {
+                                    setFilters(prev => ({
+                                        ...prev,
+                                        status: ''
+                                    }));
+                                    setSelectedTab("fund-transfer-transactions");
+                                }}>
                                 Transactions
                             </TabSelector>
                             <TabSelector
                                 isActive={selectedTab === "fund-transfer-history"}
-                                onClick={() => setSelectedTab("fund-transfer-history")}>
+                                onClick={() => {
+                                    setFilters(prev => ({
+                                        ...prev,
+                                        status: ''
+                                    }));
+                                    setSelectedTab("fund-transfer-history");
+                                }}>
                                 History
                             </TabSelector>
                         </nav>
-                        
-                        <React.Fragment>
-                            <TabPanel hidden={selectedTab !== "fund-transfer-transactions"}>
-                                <TableComponent 
-                                    columns={transactionColumns} 
-                                    data={filteredTransactionData.map(mapBranchWithCode)} 
-                                    pageSize={20} 
-                                    hasActionButtons={true} 
-                                    rowActionButtons={rowActionButtons}
-                                    showFilters={false} // Disable table filters since we have custom filters
-                                    currentUser={currentUser}
-                                    dropDownActionOrigin="fund-transfer"
-                                    isWeekend={isWeekend}
-                                    isHoliday={isHoliday}
-                                    showTotals={true}
-                                />
-                            </TabPanel>
-                            
-                            <TabPanel hidden={selectedTab !== "fund-transfer-history"}>
-                                <TableComponent 
-                                    columns={historyColumns} 
-                                    data={filteredHistoryData.map(mapBranchWithCode)} 
-                                    pageSize={20} 
-                                    hasActionButtons={false} 
-                                    showFilters={false} // Disable table filters since we have custom filters
-                                    currentUser={currentUser}
-                                    dropDownActionOrigin="fund-transfer-history"
-                                    showTotals={true}
-                                />
-                            </TabPanel>
-                        </React.Fragment>
-                        
+
+                        {isListLoading ? (
+                            <div className="flex items-center justify-center py-10">
+                                <Spinner />
+                            </div>
+                        ) : (
+                            <React.Fragment>
+                                <TabPanel hidden={selectedTab !== "fund-transfer-transactions"}>
+
+                                    {canUseBulkApproval && (
+                                        <div className="bg-white border border-gray-200 rounded-lg p-4 mb-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                                <div className="flex flex-wrap items-center gap-6">
+                                                    <div>
+                                                        <p className="text-xs text-gray-500">
+                                                            Eligible Transactions
+                                                        </p>
+
+                                                        <p className="text-lg font-semibold text-gray-800">
+                                                            {eligibleTransfers.length}
+                                                        </p>
+                                                    </div>
+
+                                                    <div>
+                                                        <p className="text-xs text-gray-500">
+                                                            Selected Transactions
+                                                        </p>
+
+                                                        <p className="text-lg font-semibold text-green-700">
+                                                            {selectedTransfers.length}
+                                                        </p>
+                                                    </div>
+
+                                                    <div>
+                                                        <p className="text-xs text-gray-500">
+                                                            Selected Amount
+                                                        </p>
+
+                                                        <p className="text-lg font-semibold text-green-700">
+                                                            {selectedTotalAmount}
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleSelectAllEligible}
+                                                        disabled={
+                                                            eligibleTransfers.length === 0 ||
+                                                            isRefreshing ||
+                                                            isBulkApproving
+                                                        }
+                                                        className="px-4 py-2 text-sm font-medium border border-green-600 text-green-700 rounded-md hover:bg-green-50 disabled:opacity-50"
+                                                    >
+                                                        Select All Eligible
+                                                    </button>
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleClearSelection}
+                                                        disabled={
+                                                            selectedTransfers.length === 0 ||
+                                                            isRefreshing ||
+                                                            isBulkApproving
+                                                        }
+                                                        className="px-4 py-2 text-sm font-medium border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 disabled:opacity-50"
+                                                    >
+                                                        Clear Selection
+                                                    </button>
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setShowBulkApprovalDialog(true)
+                                                        }
+                                                        disabled={
+                                                            selectedTransfers.length === 0 ||
+                                                            isRefreshing ||
+                                                            isBulkApproving
+                                                        }
+                                                        className="flex items-center gap-2 px-4 py-2 text-sm font-medium bg-green-600 text-white rounded-md hover:bg-green-700 disabled:opacity-50"
+                                                    >
+                                                        <CheckIcon className="w-4 h-4" />
+
+                                                        Approve Selected
+                                                        ({selectedTransfers.length})
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            <p className="mt-3 text-xs text-gray-500">
+                                                Select All Eligible includes eligible transactions
+                                                across all pages matching the current filters.
+                                            </p>
+                                        </div>
+                                    )}
+
+                                    {bulkFailures.length > 0 && (
+                                        <div className="mb-3 p-4 bg-red-50 border border-red-200 rounded-lg">
+                                            <div className="flex items-center justify-between">
+                                                <p className="font-semibold text-red-700">
+                                                    Approvals requiring review
+                                                    ({bulkFailures.length})
+                                                </p>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setBulkFailures([])}
+                                                    className="text-sm text-red-600"
+                                                >
+                                                    Dismiss
+                                                </button>
+                                            </div>
+
+                                            <div className="mt-2 max-h-40 overflow-y-auto">
+                                                {bulkFailures.map(item => (
+                                                    <p
+                                                        key={item._id}
+                                                        className="text-sm text-red-600 py-1"
+                                                    >
+                                                        {item.transactionCode}: {item.message}
+                                                    </p>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <TableComponent
+                                        columns={transactionColumns}
+                                        data={filteredTransactionData.map(transfer => ({
+                                            ...mapBranchWithCode(transfer),
+
+                                            selected:
+                                                selectedTransferIdSet.has(transfer._id) &&
+                                                isTransferSelectable(transfer)
+                                        }))}
+                                        pageSize={20}
+                                        hasActionButtons={true}
+                                        rowActionButtons={rowActionButtons}
+                                        showFilters={false}
+                                        currentUser={currentUser}
+                                        dropDownActionOrigin="fund-transfer"
+                                        isWeekend={isWeekend}
+                                        isHoliday={isHoliday}
+                                        showTotals={true}
+                                        multiSelect={canUseBulkApproval}
+                                        multiSelectActionFn={handleMultiSelect}
+                                        multiSelectCanSelect={isTransferSelectable}
+                                    />
+
+                                </TabPanel>
+
+                                <TabPanel hidden={selectedTab !== "fund-transfer-history"}>
+                                    <TableComponent
+                                        columns={historyColumns}
+                                        data={filteredHistoryData.map(mapBranchWithCode)}
+                                        pageSize={20}
+                                        hasActionButtons={false}
+                                        showFilters={false}
+                                        currentUser={currentUser}
+                                        dropDownActionOrigin="fund-transfer-history"
+                                        showTotals={true}
+                                    />
+                                </TabPanel>
+                            </React.Fragment>
+                        )}
+
                         <AddUpdateFundTransfer 
                             mode={mode} 
                             fundTransfer={fundTransfer} 
@@ -778,6 +1251,86 @@ const FundTransferPage = () => {
                                     type="button" 
                                     className="p-2" 
                                     onClick={handleDelete} 
+                                />
+                            </div>
+                        </Dialog>
+
+                        <Dialog show={showBulkApprovalDialog}>
+
+                            <div className="bg-white px-6 pt-6 pb-4">
+                                <div className="text-center">
+                                    <div className="mx-auto mb-4 flex items-center justify-center w-12 h-12 rounded-full bg-green-100">
+                                        <CheckIcon className="w-6 h-6 text-green-600" />
+                                    </div>
+
+                                    <h2 className="text-xl font-semibold text-gray-800">
+                                        {currentUser?.role?.shortCode === 'finance'
+                                            ? 'Finalize Selected Fund Transfers'
+                                            : 'Approve Selected Fund Transfers'}
+                                    </h2>
+
+                                    <p className="mt-2 text-sm text-gray-600">
+                                        Are you sure you want to approve the selected
+                                        fund transfers?
+                                    </p>
+
+                                    <div className="mt-4 p-4 bg-gray-50 border border-gray-200 rounded-lg">
+                                        <p className="text-sm text-gray-500">Selected Transactions</p>
+                                        <p className="text-2xl font-bold text-gray-800">{selectedTransfers.length}</p>
+                                        <p className="mt-3 text-sm text-gray-500">Total Amount</p>
+                                        <p className="text-2xl font-bold text-green-700">{selectedTotalAmount}</p>
+                                    </div>
+
+                                    <div className="mt-4 max-h-40 overflow-y-auto text-left border border-gray-200 rounded-lg">
+
+                                        {selectedTransfers.map(transfer => (
+                                            <div
+                                                key={transfer._id}
+                                                className="flex justify-between gap-3 px-3 py-2 border-b border-gray-100 text-xs"
+                                            >
+                                                <span className="font-medium">
+                                                    {transfer.transactionCode}
+                                                </span>
+
+                                                <span>
+                                                    {transfer.amountStr}
+                                                </span>
+                                            </div>
+                                        ))}
+
+                                    </div>
+
+                                    <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-md text-xs text-yellow-800">
+
+                                        {currentUser?.role?.shortCode === 'finance'
+                                            ? 'This will finalize the selected fund transfers. Both branches must already have approved each transaction.'
+                                            : 'This will approve only your designated branch approval step. Finance final approval is still required.'}
+
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="flex justify-center gap-3 px-6 py-4">
+                                <ButtonOutline
+                                    label="Cancel"
+                                    type="button"
+                                    className="p-2"
+                                    onClick={() =>
+                                        setShowBulkApprovalDialog(false)
+                                    }
+                                />
+
+                                <ButtonSolid
+                                    label={`Approve ${selectedTransfers.length} Transactions`}
+                                    type="button"
+                                    className="p-2"
+                                    onClick={handleBulkApprovalConfirm}
+                                    disabled={
+                                        isBulkApproving ||
+                                        isRefreshing ||
+                                        isListLoading ||
+                                        selectedTransfers.length === 0
+                                    }
                                 />
                             </div>
                         </Dialog>
@@ -901,9 +1454,42 @@ const FundTransferPage = () => {
                             </div>
                         </Dialog>
 
-                        {isRefreshing && (
+                        {(isRefreshing || isBulkApproving) && (
                             <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-                                <Spinner />
+                                {isBulkApproving ? (
+                                    <div className="bg-white rounded-xl shadow-lg p-6 w-96 text-center">
+                                        <Spinner />
+                                        <h3 className="mt-4 text-lg font-semibold text-gray-800">Processing Fund Transfers</h3>
+
+                                        <p className="mt-2 text-sm text-gray-600">
+                                            {bulkProgress.completed} of
+                                            {' '}
+                                            {bulkProgress.total} processed
+                                        </p>
+
+                                        <div className="mt-4 w-full h-3 bg-gray-200 rounded-full overflow-hidden">
+                                            <div
+                                                className="h-full bg-green-600 transition-all duration-300"
+                                                style={{
+                                                    width: `${
+                                                        bulkProgress.total > 0
+                                                            ? (
+                                                                bulkProgress.completed /
+                                                                bulkProgress.total
+                                                            ) * 100
+                                                            : 0
+                                                    }%`
+                                                }}
+                                            />
+                                        </div>
+
+                                        <p className="mt-3 text-xs text-gray-500">
+                                            Please do not close or refresh this page.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <Spinner />
+                                )}
                             </div>
                         )}
                     </React.Fragment>

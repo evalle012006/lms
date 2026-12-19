@@ -1,3 +1,4 @@
+//src/lib/table.js
 /* eslint-disable key-spacing */
 /* eslint-disable no-unused-vars */
 /* eslint-disable react/jsx-key */
@@ -530,6 +531,7 @@ const TableComponent = React.memo(({
   border = false,
   multiSelect = false,
   multiSelectActionFn = null,
+  multiSelectCanSelect = null,
   pageSize: initialPageSize = 30,
   dropDownActions = [],
   actionDropDownDataOptions = {},
@@ -655,13 +657,38 @@ const TableComponent = React.memo(({
   };
 
   const handleSelectAll = useCallback(() => {
-    const newSelectAll = !selectAll;
-    setSelectAll(newSelectAll);
-    if (multiSelectActionFn) {
-      const visibleRows = page.map(r => r.original);
-      multiSelectActionFn('all', newSelectAll, visibleRows, currentPageIndex);
-    }
-  }, [selectAll, currentPageIndex, multiSelectActionFn, page]);
+      const visibleRows = page
+          .map(r => r.original)
+          .filter(row =>
+              !multiSelectCanSelect ||
+              (
+                  !row.disable &&
+                  !row.withError &&
+                  multiSelectCanSelect(row)
+              )
+          );
+
+      if (visibleRows.length === 0) return;
+
+      const newSelectAll = !selectAll;
+
+      setSelectAll(newSelectAll);
+
+      if (multiSelectActionFn) {
+          multiSelectActionFn(
+              'all',
+              newSelectAll,
+              visibleRows,
+              currentPageIndex
+          );
+      }
+  }, [
+      selectAll,
+      currentPageIndex,
+      multiSelectActionFn,
+      multiSelectCanSelect,
+      page
+  ]);
 
   const handleSelectRow = useCallback((row, index) => {
     if (multiSelectActionFn) {
@@ -670,10 +697,20 @@ const TableComponent = React.memo(({
   }, [multiSelectActionFn, currentPageIndex]);
 
   const updateSelectAllState = useCallback(() => {
-    if (page && page.length > 0) {
-      setSelectAll(page.every(row => row.original.selected));
-    }
-  }, [page]);
+      const eligibleRows = page.filter(row =>
+          !multiSelectCanSelect ||
+          (
+              !row.original.disable &&
+              !row.original.withError &&
+              multiSelectCanSelect(row.original)
+          )
+      );
+
+      setSelectAll(
+          eligibleRows.length > 0 &&
+          eligibleRows.every(row => row.original.selected)
+      );
+  }, [page, multiSelectCanSelect]);
 
   useEffect(() => {
     updateSelectAllState();
@@ -735,11 +772,24 @@ const TableComponent = React.memo(({
           {multiSelect && (
             <th key="header-checkbox" className={`px-4 py-3 w-10 bg-gray-50 ${freezePane ? 'sticky top-0 left-0 z-30 border-b border-gray-200' : ''}`}>
               <CheckBox
-                name="selectAll"
-                value={selectAll}
-                onChange={handleSelectAll}
-                size="md"
-                disabled={page.every(row => row.original.withError || row.original.status !== 'pending')}
+                  name="selectAll"
+                  value={selectAll}
+                  onChange={handleSelectAll}
+                  size="md"
+                  disabled={
+                      page.every(row =>
+                          multiSelectCanSelect
+                              ? (
+                                  row.original.disable ||
+                                  row.original.withError ||
+                                  !multiSelectCanSelect(row.original)
+                              )
+                              : (
+                                  row.original.withError ||
+                                  row.original.status !== 'pending'
+                              )
+                      )
+                  }
               />
             </th>
           )}
@@ -802,7 +852,11 @@ const TableComponent = React.memo(({
                       withError: error, insertedDate, modifiedDate, modifiedById,
                     } = row.original;
 
-                    const checkBoxDisable = disable || error;
+                    const checkBoxDisable = disable || error ||
+                      ( multiSelectCanSelect
+                              ? !multiSelectCanSelect(row.original)
+                              : false
+                      );
                     const isFundTransfer = dropDownActionOrigin === 'fund-transfer';
                     const indicatorType = isFundTransfer && status === 'pending'
                       ? getTransferIndicatorType(insertedDate, modifiedDate, modifiedById)

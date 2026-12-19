@@ -28,9 +28,20 @@ const formatTransactionCodes = (codes) => {
   return uniqueCodes.join(" / ");
 };
 
-// Other Payments codes that have their own Cashbook column; every other
-// Other Payments code (e.g. 078 Burial Assistance) counts as Other Payment.
-const DEDICATED_PAYMENT_CODES = ["012", "023", "024", "025", "026", "036", "045"];
+const SALARY_ADVANCE_RELEASE_CODES = ["012", "013", "014", "015"];
+
+const STAFF_CBU_WITHDRAWAL_CODES = ["028"];
+
+const DEDICATED_PAYMENT_CODES = [
+  ...SALARY_ADVANCE_RELEASE_CODES,
+  ...STAFF_CBU_WITHDRAWAL_CODES,
+  "023",
+  "024",
+  "025",
+  "026",
+  "036",
+  "045",
+];
 
 const emptyRow = (day) => ({
   day,
@@ -379,6 +390,7 @@ export default function useCashbookRows({
       let cbhbDisbursementTotal = 0;
       let otherPaymentsTotal = 0;
       let salaryAdvanceReleaseTotal = 0;
+      let staffCbuWithdrawalTotal = 0;
       let otherIncomeBankDeposit = 0;
       let otherIncomeBankWithdrawal = 0;
       let otherIncomePenalty = 0;
@@ -473,6 +485,8 @@ export default function useCashbookRows({
             break;
 
           case "passbook":
+          case "passbook_new_client":
+          case "passbook_replacement":
             otherIncomePassbook += amount;
             break;
 
@@ -544,17 +558,9 @@ export default function useCashbookRows({
 
         // =========================================================
         // OTHER PAYMENTS
-        // 010 - Furniture and Fixtures
-        // 010 - Equipments & Vehicles
-        // 013 - Motorcycle Advance
-        // 014 - Special Advance
-        // 015 - Cash Advance to Staff
-        // 034 - Accounts Payable
-        // 037 - Borrowed Funds
-        // 038 - Placement Funds
-        // 050 - Interest of Staff CBU & Cashbond
-        // 051 - Interest on Client MCBU
-        // 083 - Loan Loss Provision
+        // Exclude codes assigned to dedicated payment columns.
+        // 012, 013, 014, 015 - Staff Loan / Salary Advance Release
+        // 028 - Staff CBU Withdrawal
         // =========================================================
         if (
             category === "other payments" &&
@@ -566,12 +572,26 @@ export default function useCashbookRows({
         // =========================================================
         // SALARY ADVANCE RELEASE
         // 012 - Salary Advance
+        // 013 - Motorcycle Advance
+        // 014 - Special Advance
+        // 015 - Cash Advance to Staff
         // =========================================================
         if (
-        category === "other payments" &&
-        code === "012"
+            category === "other payments" &&
+            SALARY_ADVANCE_RELEASE_CODES.includes(code)
         ) {
-        salaryAdvanceReleaseTotal += amount;
+            salaryAdvanceReleaseTotal += amount;
+        }
+
+        // =========================================================
+        // STAFF CBU WITHDRAWAL
+        // 028 - Staff CBU Withdrawal
+        // =========================================================
+        if (
+            category === "other payments" &&
+            STAFF_CBU_WITHDRAWAL_CODES.includes(code)
+        ) {
+            staffCbuWithdrawalTotal += amount;
         }
 
         // =========================================================
@@ -655,6 +675,7 @@ export default function useCashbookRows({
         csfCollection: summary?.rcptCsf ?? 0,
         managementCostExpenses: roundMoney(summary?.payMngtExpenses),
         cbhbDisbursement: cbhbDisbursementTotal,
+        staffCbuWithdrawal: staffCbuWithdrawalTotal,
         salaryAdvanceRelease: salaryAdvanceReleaseTotal,
         regularLoanCollection: summary?.rcptRegularLoan ?? 0,
         otherLoanCollection: summary?.rcptOtherLoan ?? 0,
