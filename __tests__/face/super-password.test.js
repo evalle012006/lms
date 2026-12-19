@@ -4,7 +4,7 @@ jest.mock('@/lib/graph/graph.util',     () => require('../../__mocks__/face-harn
 jest.mock('@/lib/graph.functions',      () => require('../../__mocks__/face-harness').graphFunctionsMock());
 jest.mock('@/lib/audit', () => ({ logAudit: jest.fn() }));
 jest.mock('@/logger', () => ({ __esModule: true, default: { info: jest.fn(), error: jest.fn(), debug: jest.fn(), warn: jest.fn() } }));
-jest.mock('next/config', () => () => ({ serverRuntimeConfig: { secret: 'test-secret' } }));
+jest.mock('@/lib/runtime-config', () => ({ serverRuntimeConfig: { secret: 'test-secret' } }));
 jest.mock('@/lib/date-utils', () => ({ getCurrentDate: jest.fn(() => '2026-11-02') }));
 
 const bcrypt = require('bcryptjs');

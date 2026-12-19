@@ -19,6 +19,10 @@ jest.mock('@/lib/graph.functions', () => ({
 const mockBranch = { current: { _id: 'b1' } };
 jest.mock('@/lib/date-utils', () => ({ getCurrentDate: () => '2026-12-14' }));
 jest.mock('@/lib/audit', () => ({ logAudit: jest.fn(async () => undefined) }));
+jest.mock('@/lib/api/access-scope', () => ({
+    getBranchScope: async (u) => (u.role?.rep === 1 ? { all: true } : { all: false, branchIds: new Set([u.designatedBranchId]) }),
+    branchInScope: (s, b) => s.all === true || s.branchIds.has(b),
+}));
 jest.mock('@/lib/support-lock-plan', () => ({ groupIdsFromRecord: () => [], planEditLocks: () => [] }));
 
 const { offlineLockMessageForGroups, activeLocksExcept } = require('@/lib/offline-lock');
@@ -27,11 +31,14 @@ const handler = require('@/pages/api/v2/offline-lock/index').default;
 const { logAudit } = require('@/lib/audit');
 
 const res = () => ({ statusCode: 200, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } });
-const LO = { _id: 'lo1', role: { rep: 4 }, designatedBranchId: 'b1', firstName: 'Ana', lastName: 'Cruz' };
-const LO2 = { _id: 'lo2', role: { rep: 4 }, designatedBranchId: 'b1' };
-const BM = { _id: 'bm1', role: { rep: 3 }, designatedBranchId: 'b1' };
-const BM_OTHER = { _id: 'bm2', role: { rep: 3 }, designatedBranchId: 'b9' };
-Object.assign(mockUsers, { lo1: LO, lo2: LO2, bm1: BM, bm2: BM_OTHER });
+const LO = { _id: 'lo1', role: { rep: 4, shortCode: 'loan_officer' }, designatedBranchId: 'b1', firstName: 'Ana', lastName: 'Cruz' };
+const LO2 = { _id: 'lo2', role: { rep: 4, shortCode: 'loan_officer' }, designatedBranchId: 'b1' };
+const BM = { _id: 'bm1', role: { rep: 3, shortCode: 'branch_manager' }, designatedBranchId: 'b1' };
+const BM_OTHER = { _id: 'bm2', role: { rep: 3, shortCode: 'branch_manager' }, designatedBranchId: 'b9' };
+const CASHIER = { _id: 'cash1', role: { rep: 3, shortCode: 'cashier' }, designatedBranchId: 'b1' };
+const FINANCE = { _id: 'fin1', role: { rep: 5, shortCode: 'finance' }, designatedBranchId: 'b1' };
+const AREA = { _id: 'am1', role: { rep: 2, shortCode: 'area_admin' }, designatedBranchId: 'b1' };
+Object.assign(mockUsers, { lo1: LO, lo2: LO2, bm1: BM, bm2: BM_OTHER, cash1: CASHIER, fin1: FINANCE, am1: AREA });
 
 const LOCK = { _id: 'L1', lo_id: 'lo1', branch_id: 'b1', unsent_count: 0 };
 
@@ -137,10 +144,6 @@ describe('POST /v2/offline-lock', () => {
         expect(out.replayed).toBe(true);
         expect(mockGraph.mutation).not.toHaveBeenCalled();
     });
-    it('start: refused for a BM', async () => {
-        const out = await call(BM, { action: 'start' });
-        expect(out.success).toBe(false);
-    });
     it('end: refused while the phone reports unsent entries', async () => {
         graphRows({ ol: [LOCK] });
         const out = await call(LO, { action: 'end', unsentCount: 2 });
@@ -184,5 +187,26 @@ describe('POST /v2/offline-lock', () => {
     it('GET: a BM may not list another branch', async () => {
         const out = await call(BM, undefined, 'GET', { branchId: 'b9' });
         expect(out.success).toBe(false);
+    });
+    it('start: a branch manager and a supervisor can turn it on too', async () => {
+        for (const who of [BM, AREA]) {
+            mockGraph.mutation.mockClear();
+            graphRows({ ol: [] });
+            expect((await call(who, { action: 'start' })).success).toBe(true);
+        }
+    });
+    it('NEGATIVE: cashier and finance cannot use offline mode at all', async () => {
+        for (const who of [CASHIER, FINANCE]) {
+            graphRows({ ol: [LOCK] });
+            expect((await call(who, { action: 'start' })).success).toBe(false);
+            expect((await call(who, { action: 'release', loId: 'lo1', reason: 'phone is lost' })).success).toBe(false);
+            expect((await call(who, undefined, 'GET', { branchId: 'b1' })).success).toBe(false);
+        }
+        expect(mockGraph.mutation).not.toHaveBeenCalled();
+    });
+    it('NEGATIVE: a loan officer cannot release a lock', async () => {
+        graphRows({ ol: [LOCK] });
+        expect((await call(LO2, { action: 'release', loId: 'lo1', reason: 'phone is lost' })).success).toBe(false);
+        expect(mockGraph.mutation).not.toHaveBeenCalled();
     });
 });

@@ -19,6 +19,10 @@ describe('role rule sets', () => {
         expect([bm, am, rm].map(w => isAllowed(w, R.BM_SUP))).toEqual([true, true, true]);
         expect([lo, cashier, finance].map(w => isAllowed(w, R.BM_SUP))).toEqual([false, false, false]);
     });
+    test('loan officer work (offline mode): loan officer and everyone above, not cashier / finance', () => {
+        expect([lo, bm, am, rm].map(w => isAllowed(w, R.LO_UP))).toEqual([true, true, true, true]);
+        expect([cashier, finance].map(w => isAllowed(w, R.LO_UP))).toEqual([false, false]);
+    });
     test('loan reject is branch manager only', () => {
         expect(isAllowed(bm, R.BM)).toBe(true);
         expect([am, rm, lo].map(w => isAllowed(w, R.BM))).toEqual([false, false, false]);

@@ -1,21 +1,43 @@
 // Signed-in staff adds a passkey for this phone.
 //   GET              -> { options, challengeToken }   (registration options)
-//   POST { credential, challengeToken, deviceName } -> { success }
+//   POST { credential, challengeToken, deviceName, password } -> { success }
+//     `password` is the user's CURRENT password. A passkey is a standing way to sign in, so a token alone (stolen, or
+//     from a super-password session) must not be able to add one. Wrong passwords count toward the normal lockout.
 import { generateRegistrationOptions, verifyRegistrationResponse } from '@simplewebauthn/server';
 import { apiHandler } from '@/services/api-handler';
 import { GraphProvider } from '@/lib/graph/graph.provider';
-import { createGraphType, insertQl, queryQl } from '@/lib/graph/graph.util';
+import { createGraphType, insertQl, queryQl, updateQl } from '@/lib/graph/graph.util';
 import { CHALLENGE_TTL, expectedOrigins, rpID } from '@/lib/staff-passkey';
 import { generateUUID } from '@/lib/utils';
 import { logAudit } from '@/lib/audit';
-import getConfig from 'next/config';
+import { serverRuntimeConfig } from '@/lib/runtime-config';
 import jwt from 'jsonwebtoken';
+import moment from 'moment';
 
-const { serverRuntimeConfig } = getConfig();
+const bcrypt = require('bcryptjs');
+
 const graph = new GraphProvider();
 const USER = createGraphType('users', '_id firstName lastName email status')('users');
 const KEYS = createGraphType('staff_passkeys', '_id user_id credential_id transports revoked_at');
 const MAX_PER_USER = 5;
+const MAX_ATTEMPTS = 5;   // same as /api/v2/authenticate
+const LOCK_MINUTES = 15;
+const PW_USER = createGraphType('users', '_id password loginAttempts lockedUntil')('users');
+
+// { ok: true } or { ok: false, message }
+async function checkCurrentPassword(userId, password) {
+    if (typeof password !== 'string' || !password) return { ok: false, message: 'Enter your current password to add a passkey.' };
+    const [u] = await graph.query(queryQl(PW_USER, { where: { _id: { _eq: userId } } })).then((r) => r.data?.users ?? []);
+    if (!u?.password) return { ok: false, message: 'Current password is incorrect.' };
+    if (u.lockedUntil && moment().isBefore(moment(u.lockedUntil))) return { ok: false, message: 'Account locked due to too many failed attempts. Try again later.' };
+    if (bcrypt.compareSync(password.trim(), u.password)) {
+        if (u.loginAttempts) await graph.mutation(updateQl(PW_USER, { set: { loginAttempts: 0, lockedUntil: null }, where: { _id: { _eq: userId } } }));
+        return { ok: true };
+    }
+    const attempts = (u.loginAttempts || 0) + 1;
+    await graph.mutation(updateQl(PW_USER, { set: { loginAttempts: attempts, lockedUntil: attempts >= MAX_ATTEMPTS ? moment().add(LOCK_MINUTES, 'minutes').toISOString() : null }, where: { _id: { _eq: userId } } }));
+    return { ok: false, message: 'Current password is incorrect.' };
+}
 
 export default apiHandler({ get: options, post: verify });
 
@@ -42,7 +64,7 @@ async function options(req, res) {
 
 async function verify(req, res) {
     const userId = req.auth.sub;
-    const { credential, challengeToken, deviceName } = req.body || {};
+    const { credential, challengeToken, deviceName, password } = req.body || {};
     if (!credential || !challengeToken) return res.status(200).json({ success: false, message: 'credential and challengeToken are required.' });
     let decoded;
     try {
@@ -51,6 +73,8 @@ async function verify(req, res) {
         return res.status(200).json({ success: false, message: 'The request expired. Please try again.' });
     }
     if (decoded.userId !== userId || decoded.purpose !== 'passkey-register') return res.status(200).json({ success: false, message: 'Token mismatch.' });
+    const pw = await checkCurrentPassword(userId, password);
+    if (!pw.ok) return res.status(200).json({ success: false, message: pw.message });
     let v;
     try {
         v = await verifyRegistrationResponse({

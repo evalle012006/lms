@@ -6,6 +6,9 @@
 //   POST { action: 'end' }                          LO turns it off; refused while unsent entries remain
 //   POST { action: 'release', loId, reason }        supervisor (BM and above) releases a lock, audited
 import { apiHandler } from '@/services/api-handler';
+import { isAllowed } from '@/services/auth-access';
+import { R } from '@/lib/api/role-rules';
+import { getBranchScope, branchInScope } from '@/lib/api/access-scope';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { insertQl, queryQl, updateQl } from '@/lib/graph/graph.util';
 import { findBranches, findUserById } from '@/lib/graph.functions';
@@ -23,15 +26,20 @@ export default apiHandler({ get: status, post: act });
 
 const ok = (res, body = {}) => res.status(200).json({ success: true, ...body });
 const fail = (res, message, extra = {}) => res.status(200).json({ success: false, error: true, message, ...extra });
-const isSupervisor = (u) => u?.root === true || [1, 2, 3].includes(u?.role?.rep);
+// Loan officer and everyone above (branch manager, supervisors, admin). Cashier and finance are out.
+const canUse = (u) => isAllowed(u, R.LO_UP);
+// Branch manager, supervisors, admin: see a branch's locks and release them.
+const isSupervisor = (u) => isAllowed(u, R.BM_SUP);
+const NOT_ALLOWED = 'Your role cannot use offline mode.';
 
 async function status(req, res) {
     const user = await findUserById(req.auth.sub);
     if (!user) return fail(res, 'User not found.');
+    if (!canUse(user)) return fail(res, NOT_ALLOWED);
     const where = { released_at: { _is_null: true }, expires_at: { _gt: moment().toISOString() } };
     if (isSupervisor(user)) {
         const branchId = req.query.branchId || user.designatedBranchId;
-        if (user.role?.rep === 3 && branchId !== user.designatedBranchId) return fail(res, 'This branch is outside your scope.');
+        if (!branchInScope(await getBranchScope(user), branchId)) return fail(res, 'This branch is outside your scope.');
         where.branch_id = { _eq: branchId };
     } else {
         where.lo_id = { _eq: user._id };
@@ -47,6 +55,7 @@ async function status(req, res) {
 async function act(req, res) {
     const user = await findUserById(req.auth.sub);
     if (!user) return fail(res, 'User not found.');
+    if (!canUse(user)) return fail(res, NOT_ALLOWED);
     const { action } = req.body || {};
     const audit = (a, description, extra = {}) => logAudit(req, {
         action: a, category: 'LOR', description, branchId: user.designatedBranchId,
@@ -54,7 +63,6 @@ async function act(req, res) {
     }).catch(() => undefined);
 
     if (action === 'start') {
-        if (user.role?.rep !== 4) return fail(res, 'Only a loan officer can turn on offline mode.');
         const existing = await activeLockForLo(user._id);
         if (existing) return ok(res, { lock: existing, replayed: true });
         const [branch] = await findBranches({ _id: { _eq: user.designatedBranchId } });
@@ -97,7 +105,7 @@ async function act(req, res) {
         if (reason.length < 5) return fail(res, 'Please enter the reason (at least 5 characters).');
         const lock = await activeLockForLo(req.body.loId);
         if (!lock) return ok(res, { lock: null });
-        if (user.role?.rep === 3 && lock.branch_id !== user.designatedBranchId) return fail(res, 'This loan officer is outside your branch.');
+        if (!branchInScope(await getBranchScope(user), lock.branch_id)) return fail(res, 'This loan officer is outside your scope.');
         await graph.mutation(updateQl(OFFLINE_LOCK_TYPE('upd'), { where: { _id: { _eq: lock._id } }, set: { released_at: moment().toISOString(), released_by: user._id, release_reason: reason.slice(0, 500) } }));
         await audit('OFFLINE_LOCK_RELEASED', `Offline lock of LO ${lock.lo_id} released: ${reason}`, { severity: 'WARNING', metadata: { lockId: lock._id, unsentReported: lock.unsent_count } });
         return ok(res);

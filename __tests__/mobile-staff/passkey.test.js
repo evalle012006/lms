@@ -5,7 +5,7 @@ process.env.STAFF_APP_ANDROID_ORIGINS = 'android:apk-key-hash:abc';
 process.env.STAFF_APP_ANDROID_PACKAGE = 'com.example.app';
 process.env.STAFF_APP_ANDROID_SHA256 = 'AA:BB';
 
-jest.mock('next/config', () => () => ({ serverRuntimeConfig: { secret: 'staff-secret' } }));
+jest.mock('@/lib/runtime-config', () => ({ serverRuntimeConfig: { secret: 'staff-secret' } }));
 const mockGraph = { query: jest.fn(), mutation: jest.fn() };
 jest.mock('@/lib/graph/graph.provider', () => ({ GraphProvider: jest.fn().mockImplementation(() => mockGraph) }));
 jest.mock('@/lib/graph/graph.util', () => ({
@@ -32,6 +32,9 @@ const mockWebauthn = {
 jest.mock('@simplewebauthn/server', () => mockWebauthn);
 
 const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
+const PW = 'My-Current-Pw1';
+const PW_ROW = { _id: 'u1', password: bcrypt.hashSync(PW, 4), loginAttempts: 0, lockedUntil: null };
 const { assetLinks, expectedOrigins, passkeyLoginBlock } = require('@/lib/staff-passkey');
 const register = require('@/pages/api/mobile/staff/passkey/register').default;
 const login = require('@/pages/api/mobile/staff/passkey/login').default;
@@ -83,8 +86,9 @@ describe('register', () => {
         expect((await call(register, { method: 'GET', auth: { sub: 'u1' } })).body.success).toBe(false);
     });
     it('verify: saves the key on success', async () => {
+        rows({ users: [PW_ROW] });
         mockWebauthn.verifyRegistrationResponse.mockResolvedValue({ verified: true, registrationInfo: { credential: { id: 'cred-9', publicKey: new Uint8Array([9]), counter: 0 } } });
-        const r = await call(register, { method: 'POST', auth: { sub: 'u1' }, body: { credential: { id: 'cred-9', response: {} }, challengeToken: tok({ userId: 'u1', challenge: 'c', purpose: 'passkey-register' }), deviceName: 'Pixel' } });
+        const r = await call(register, { method: 'POST', auth: { sub: 'u1' }, body: { credential: { id: 'cred-9', response: {} }, challengeToken: tok({ userId: 'u1', challenge: 'c', purpose: 'passkey-register' }), deviceName: 'Pixel', password: PW } });
         expect(r.body.success).toBe(true);
         expect(mockGraph.mutation.mock.calls[0][0].opts.objects[0]).toMatchObject({ user_id: 'u1', credential_id: 'cred-9', device_name: 'Pixel' });
         expect(mockWebauthn.verifyRegistrationResponse.mock.calls[0][0].expectedOrigin).toContain('android:apk-key-hash:abc');
@@ -99,10 +103,36 @@ describe('register', () => {
         expect(r.body.success).toBe(false);
     });
     it('NEGATIVE: a failed verification saves nothing', async () => {
+        rows({ users: [PW_ROW] });
         mockWebauthn.verifyRegistrationResponse.mockRejectedValue(new Error('Unexpected origin'));
-        const r = await call(register, { method: 'POST', auth: { sub: 'u1' }, body: { credential: {}, challengeToken: tok({ userId: 'u1', challenge: 'c', purpose: 'passkey-register' }) } });
+        const r = await call(register, { method: 'POST', auth: { sub: 'u1' }, body: { credential: {}, challengeToken: tok({ userId: 'u1', challenge: 'c', purpose: 'passkey-register' }), password: PW } });
         expect(r.body).toMatchObject({ success: false, message: 'Unexpected origin' });
         expect(mockGraph.mutation).not.toHaveBeenCalled();
+    });
+    it('NEGATIVE: no password, no passkey (a bare token cannot add one)', async () => {
+        rows({ users: [PW_ROW] });
+        const r = await call(register, { method: 'POST', auth: { sub: 'u1' }, body: { credential: { id: 'x', response: {} }, challengeToken: tok({ userId: 'u1', challenge: 'c', purpose: 'passkey-register' }) } });
+        expect(r.body.success).toBe(false);
+        expect(mockWebauthn.verifyRegistrationResponse).not.toHaveBeenCalled();
+        expect(mockGraph.mutation).not.toHaveBeenCalled();
+    });
+    it('NEGATIVE: a wrong password adds nothing and counts as a failed attempt', async () => {
+        rows({ users: [PW_ROW] });
+        const r = await call(register, { method: 'POST', auth: { sub: 'u1' }, body: { credential: { id: 'x', response: {} }, challengeToken: tok({ userId: 'u1', challenge: 'c', purpose: 'passkey-register' }), password: 'nope' } });
+        expect(r.body).toMatchObject({ success: false, message: 'Current password is incorrect.' });
+        expect(mockWebauthn.verifyRegistrationResponse).not.toHaveBeenCalled();
+        expect(mockGraph.mutation.mock.calls[0][0].opts.set.loginAttempts).toBe(1);
+    });
+    it('NEGATIVE: the 5th wrong password locks the account', async () => {
+        rows({ users: [{ ...PW_ROW, loginAttempts: 4 }] });
+        await call(register, { method: 'POST', auth: { sub: 'u1' }, body: { credential: { id: 'x', response: {} }, challengeToken: tok({ userId: 'u1', challenge: 'c', purpose: 'passkey-register' }), password: 'nope' } });
+        expect(mockGraph.mutation.mock.calls[0][0].opts.set.lockedUntil).toBeTruthy();
+    });
+    it('NEGATIVE: a locked account is refused even with the right password', async () => {
+        rows({ users: [{ ...PW_ROW, lockedUntil: new Date(Date.now() + 600000).toISOString() }] });
+        const r = await call(register, { method: 'POST', auth: { sub: 'u1' }, body: { credential: { id: 'x', response: {} }, challengeToken: tok({ userId: 'u1', challenge: 'c', purpose: 'passkey-register' }), password: PW } });
+        expect(r.body.success).toBe(false);
+        expect(mockWebauthn.verifyRegistrationResponse).not.toHaveBeenCalled();
     });
 });
 
@@ -155,8 +185,11 @@ describe('login', () => {
 describe('manage', () => {
     Object.assign(mockUsers, {
         lo: { _id: 'lo', role: { rep: 4 }, designatedBranchId: 'b1' },
-        bm: { _id: 'bm', role: { rep: 3 }, designatedBranchId: 'b1' },
-        bmX: { _id: 'bmX', role: { rep: 3 }, designatedBranchId: 'b9' },
+        bm: { _id: 'bm', role: { rep: 3, shortCode: 'branch_manager' }, designatedBranchId: 'b1' },
+        am: { _id: 'am', role: { rep: 2, shortCode: 'area_admin' }, designatedBranchId: 'b1' },
+        cash: { _id: 'cash', role: { rep: 3, shortCode: 'cashier' }, designatedBranchId: 'b1' },
+        adm: { _id: 'adm', role: { rep: 1, shortCode: 'admin' }, designatedBranchId: 'b0' },
+        sup: { _id: 'sup', role: { rep: 1, shortCode: 'support' }, designatedBranchId: 'b0' },
     });
     it("NEGATIVE: cannot remove someone else's passkey", async () => {
         rows({ k: [{ ...KEY, user_id: 'other' }] });
@@ -166,13 +199,20 @@ describe('manage', () => {
         rows({ k: [KEY] });
         expect((await call(manage, { method: 'POST', auth: { sub: 'u1' }, body: { action: 'remove', id: 'k1' } })).body.success).toBe(true);
     });
-    it('BM removes all passkeys of an LO in the branch (lost phone)', async () => {
-        expect((await call(manage, { method: 'POST', auth: { sub: 'bm' }, body: { action: 'remove-all', userId: 'lo', reason: 'lost phone' } })).body.success).toBe(true);
+    it('admin and support remove all passkeys of a user (lost phone)', async () => {
+        for (const who of ['adm', 'sup']) {
+            expect((await call(manage, { method: 'POST', auth: { sub: who }, body: { action: 'remove-all', userId: 'lo', reason: 'lost phone' } })).body.success).toBe(true);
+        }
+    });
+    it('NEGATIVE: branch manager, supervisor and cashier can no longer remove all', async () => {
+        for (const who of ['bm', 'am', 'cash']) {
+            expect((await call(manage, { method: 'POST', auth: { sub: who }, body: { action: 'remove-all', userId: 'lo', reason: 'lost phone' } })).body.success).toBe(false);
+        }
+    });
+    it('NEGATIVE: admin must still give a reason', async () => {
+        expect((await call(manage, { method: 'POST', auth: { sub: 'adm' }, body: { action: 'remove-all', userId: 'lo', reason: 'x' } })).body.success).toBe(false);
     });
     it('NEGATIVE: an LO cannot remove all', async () => {
         expect((await call(manage, { method: 'POST', auth: { sub: 'lo' }, body: { action: 'remove-all', userId: 'lo', reason: 'lost phone' } })).body.success).toBe(false);
-    });
-    it('NEGATIVE: a BM of another branch cannot', async () => {
-        expect((await call(manage, { method: 'POST', auth: { sub: 'bmX' }, body: { action: 'remove-all', userId: 'lo', reason: 'lost phone' } })).body.success).toBe(false);
     });
 });

@@ -9,11 +9,18 @@ jest.mock('@/lib/graph/graph.util', () => ({
 }));
 jest.mock('@/services/api-handler', () => ({ apiHandler: (h) => (req, res) => h[req.method.toLowerCase()](req, res) }));
 const mockUsers = {
-    lo1: { _id: 'lo1', role: { rep: 4 }, designatedBranchId: 'b1' },
-    bm1: { _id: 'bm1', role: { rep: 3 }, designatedBranchId: 'b1' },
-    bm2: { _id: 'bm2', role: { rep: 3 }, designatedBranchId: 'b9' },
+    lo1: { _id: 'lo1', role: { rep: 4, shortCode: 'loan_officer' }, designatedBranchId: 'b1' },
+    bm1: { _id: 'bm1', role: { rep: 3, shortCode: 'branch_manager' }, designatedBranchId: 'b1' },
+    bm2: { _id: 'bm2', role: { rep: 3, shortCode: 'branch_manager' }, designatedBranchId: 'b9' },
+    cash1: { _id: 'cash1', role: { rep: 3, shortCode: 'cashier' }, designatedBranchId: 'b1' },
+    fin1: { _id: 'fin1', role: { rep: 5, shortCode: 'finance' }, designatedBranchId: 'b1' },
+    am1: { _id: 'am1', role: { rep: 2, shortCode: 'area_admin' }, designatedBranchId: 'b1' },
 };
 jest.mock('@/lib/graph.functions', () => ({ findUserById: jest.fn(async (id) => mockUsers[id] ?? null) }));
+jest.mock('@/lib/api/access-scope', () => ({
+    getBranchScope: async (u) => (u.role?.rep === 1 ? { all: true } : { all: false, branchIds: new Set([u.designatedBranchId]) }),
+    branchInScope: (s, b) => s.all === true || s.branchIds.has(b),
+}));
 jest.mock('@/lib/audit', () => ({ logAudit: jest.fn(async () => undefined) }));
 
 const handler = require('@/pages/api/v2/offline-conflicts/index').default;
@@ -64,6 +71,26 @@ describe('resolve', () => {
         mockGraph.query.mockResolvedValueOnce({ data: { c: [{ ...row, resolved_at: 'x' }] } });
         expect((await call('bm1', { action: 'resolve', requestId: 'r1', resolution: 'discarded' })).replayed).toBe(true);
         expect(mockGraph.mutation).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('role rules', () => {
+    const row = { request_id: 'r1', branch_id: 'b1', kind: 'collection', lo_id: 'lo1' };
+    it('a branch manager can report too', async () => {
+        expect((await call('bm1', { action: 'report', items: [{ requestId: 'r9', kind: 'x', endpoint: '/e' }] })).success).toBe(true);
+    });
+    it('NEGATIVE: cashier and finance can neither report, resolve nor list', async () => {
+        for (const who of ['cash1', 'fin1']) {
+            mockGraph.query.mockResolvedValue({ data: { c: [row] } });
+            expect((await call(who, { action: 'report', items: [{ requestId: 'r9', kind: 'x', endpoint: '/e' }] })).success).toBe(false);
+            expect((await call(who, { action: 'resolve', requestId: 'r1', resolution: 'discarded' })).success).toBe(false);
+            expect((await call(who, undefined, 'GET', { branchId: 'b1' })).success).toBe(false);
+        }
+        expect(mockGraph.mutation).not.toHaveBeenCalled();
+    });
+    it('a supervisor can resolve inside their scope', async () => {
+        mockGraph.query.mockResolvedValueOnce({ data: { c: [row] } });
+        expect((await call('am1', { action: 'resolve', requestId: 'r1', resolution: 'discarded' })).success).toBe(true);
     });
 });
 

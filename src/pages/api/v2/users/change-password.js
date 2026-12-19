@@ -2,6 +2,7 @@ import { USER_FIELDS } from '@/lib/graph.fields';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
 import { apiHandler } from '@/services/api-handler';
+import { revokeAllStaffRefreshTokens } from '@/services/staff-refresh-token-service';
 
 const bcrypt = require('bcryptjs');
 
@@ -87,6 +88,10 @@ async function changePassword(req, res) {
         response = { error: true, message: 'Failed to update password.' };
         return res.status(statusCode).setHeader('Content-Type', 'application/json').end(JSON.stringify(response));
     }
+
+    // The staff app's renewable sessions end with the old password: a lost phone must not stay signed in.
+    // Never let this block the change itself.
+    try { await revokeAllStaffRefreshTokens(_id); } catch (e) { console.error('revoke staff refresh tokens failed:', e?.message); }
 
     delete updated.password;
     response = { success: true, user: updated };

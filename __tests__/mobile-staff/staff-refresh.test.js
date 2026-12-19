@@ -38,6 +38,18 @@ describe('POST /api/mobile/staff/auth/refresh', () => {
         expect(res.body.code).toBe('TOKEN_REUSED');
     });
 
+    test('refuses a user who must change their password (no new tokens issued)', async () => {
+        const issue = require('@/services/staff-refresh-token-service').issueStaffRefreshToken;
+        issue.mockClear();
+        mockQuery.mockResolvedValueOnce(tokenRow()).mockResolvedValueOnce(userRow({ mustChangePassword: true }));
+        const res = mockRes();
+        await handler({ method: 'POST', body: { refreshToken: 'r' } }, res);
+        expect(res.statusCode).toBe(401);
+        expect(res.body.code).toBe('PASSWORD_CHANGE_REQUIRED');
+        expect(res.body.token).toBeUndefined();
+        expect(issue).not.toHaveBeenCalled();
+    });
+
     test('refuses an inactive user', async () => {
         mockQuery.mockResolvedValueOnce(tokenRow()).mockResolvedValueOnce(userRow({ status: 'inactive' }));
         const res = mockRes();

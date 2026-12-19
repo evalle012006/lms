@@ -8,11 +8,10 @@ import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
 import { b64urlToBytes, CHALLENGE_TTL, expectedOrigins, passkeyLoginBlock, rpID } from '@/lib/staff-passkey';
 import { issueStaffRefreshToken, signStaffAccessToken } from '@/services/staff-refresh-token-service';
 import { logAudit } from '@/lib/audit';
-import getConfig from 'next/config';
+import { serverRuntimeConfig } from '@/lib/runtime-config';
 import jwt from 'jsonwebtoken';
 import moment from 'moment';
 
-const { serverRuntimeConfig } = getConfig();
 const graph = new GraphProvider();
 const KEYS = createGraphType('staff_passkeys', '_id user_id credential_id public_key counter revoked_at');
 const USER = createGraphType('users', `

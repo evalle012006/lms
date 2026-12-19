@@ -12,7 +12,7 @@ import { S3Client, PutObjectCommand }          from '@aws-sdk/client-s3';
 import { isBlank }                            from '@/lib/validation-utils';
 import { expiredQrGrace, staffFromAuthHeader } from '@/lib/laf/qr-grace';
 import { findUserById }                       from '@/lib/graph.functions';
-import getConfig                              from 'next/config';
+import { serverRuntimeConfig }                from '@/lib/runtime-config';
 
 const s3 = new S3Client({
     endpoint:       'https://sgp1.digitaloceanspaces.com',
@@ -92,7 +92,7 @@ async function syncEntry(req, res) {
     if (!group) return res.status(200).json({ success: false, message: 'QR token not found.' });
     if (group.qrExpiresAt && moment().isAfter(moment(group.qrExpiresAt))) {
         // Staff app grace (lib/laf/qr-grace.js): filled in while the QR was valid, synced late.
-        const staffId = staffFromAuthHeader(req.headers.authorization, getConfig().serverRuntimeConfig.secret);
+        const staffId = staffFromAuthHeader(req.headers.authorization, serverRuntimeConfig.secret);
         const staff = staffId ? await findUserById(staffId).catch(() => null) : null;
         const branch = staff ? await graph.query(queryQl(BRANCH_FLAG_TYPE, { where: { _id: { _eq: group.branchId } } })).then(r => r.data?.branches?.[0] ?? null).catch(() => null) : null;
         const grace = expiredQrGrace({ group, staff, enteredAt: req.body.enteredAt || req.headers['x-entered-at'], branch });

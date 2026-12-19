@@ -3,14 +3,13 @@
 
 import crypto from 'crypto';
 import moment from 'moment';
-import getConfig from 'next/config';
+import { serverRuntimeConfig } from '@/lib/runtime-config';
 
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, insertQl, updateQl } from '@/lib/graph/graph.util';
 import { generateUUID } from '@/lib/utils';
 
 const jwt = require('jsonwebtoken');
-const { serverRuntimeConfig } = getConfig();
 
 const graph = new GraphProvider();
 
@@ -65,6 +64,16 @@ export async function revokeStaffRefreshToken(rawToken) {
         updateQl(STAFF_REFRESH_TOKEN_TYPE, {
             set: { revoked_at: moment().toISOString() },
             where: { token_hash: { _eq: hashToken(rawToken) }, revoked_at: { _is_null: true } }
+        })
+    );
+}
+
+// Every active refresh token of a user (password changed, account secured).
+export async function revokeAllStaffRefreshTokens(userId) {
+    await graph.mutation(
+        updateQl(STAFF_REFRESH_TOKEN_TYPE, {
+            set: { revoked_at: moment().toISOString() },
+            where: { user_id: { _eq: userId }, revoked_at: { _is_null: true } }
         })
     );
 }

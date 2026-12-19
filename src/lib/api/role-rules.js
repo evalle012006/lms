@@ -11,5 +11,6 @@ export const R = Object.freeze({
     BM: ['branch_manager'],                                // branch manager only (+ admin)
     BM_SUP: ['branch_manager', ...SUPERVISORS],            // approvals / reversals
     BM_LO: ['branch_manager', 'loan_officer'],             // daily work
+    LO_UP: ['loan_officer', 'branch_manager', ...SUPERVISORS], // loan officer and everyone above (not cashier / finance)
     RM: ['regional_manager'],
 });

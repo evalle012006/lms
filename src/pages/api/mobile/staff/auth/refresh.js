@@ -13,7 +13,7 @@ import {
     staffRefreshTokenGraph as graph,
 } from '@/services/staff-refresh-token-service';
 
-const USER_STATUS_TYPE = createGraphType('users', '_id status lockedUntil')('users');
+const USER_STATUS_TYPE = createGraphType('users', '_id status lockedUntil mustChangePassword')('users');
 
 export default staffMobileAuthHandler({ post: refresh });
 
@@ -45,6 +45,12 @@ async function refresh(req, res) {
     const locked = user?.lockedUntil && moment().isBefore(moment(user.lockedUntil));
     if (!user || user.status !== 'active' || locked) {
         return res.status(401).json({ success: false, code: 'ACCOUNT_UNAVAILABLE', message: 'Your account is not available. Please sign in again.' });
+    }
+
+    // An admin reset (or a temp password) means the user must sign in with the password and change it first;
+    // a renewable session must not carry on past that, same as the passkey login.
+    if (user.mustChangePassword) {
+        return res.status(401).json({ success: false, code: 'PASSWORD_CHANGE_REQUIRED', message: 'Please sign in with your password: it must be changed.' });
     }
 
     const newRefreshToken = await issueStaffRefreshToken(user._id, { replacesTokenId: stored._id, deviceName: stored.device_name });
