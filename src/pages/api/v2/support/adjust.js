@@ -4,8 +4,9 @@
 import { apiHandler } from '@/services/api-handler';
 import { requireSupportUser, fail } from '@/lib/support-edit-service';
 import { runAdjust } from '@/lib/support-adjust-service';
+import { R } from '@/lib/api/role-rules';
 
-export default apiHandler({ post: adjust });
+export default apiHandler({ post: adjust }, { roles: R.ADMIN });
 
 async function adjust(req, res) {
     const user = await requireSupportUser(req, res);

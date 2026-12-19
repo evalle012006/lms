@@ -4,13 +4,14 @@ import { apiHandler } from '@/services/api-handler';
 import { handleCron } from '@/lib/cron-guard';
 import { withRetry } from '@/lib/retry';
 import moment from 'node_modules/moment/moment';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
 // Hasura cron: delete loans_history snapshots older than 3 days.
 export default apiHandler({
     post: (req, res) => handleCron(req, res, 'clean-up-loan-history', () => cleanup(req), { message: 'done clean up loan history in background' }),
-});
+}, { roles: R.ADMIN });
 
 async function cleanup(req) {
     // scheduled_time from the Hasura payload gives an accurate date reference (no locale/timezone edge cases)

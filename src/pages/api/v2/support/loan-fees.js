@@ -6,12 +6,13 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl } from '@/lib/graph/graph.util';
 import { requireSupportUser, loadRecord, fail } from '@/lib/support-edit-service';
 import { checkLoanFees, FEE_FIELDS } from '@/lib/support-loan-fees';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const SETTINGS = createGraphType('transactionSettings', 'admissionFee lrfRate cbhbFee addHospitalization otherPassbookFee otherPictureFee')('s');
 const ROWS = createGraphType('cashCollections', `_id loanId prevLoanId dateAdded timeAdded status draft groupStatus ${FEE_FIELDS.join(' ')}`)('rows');
 
-export default apiHandler({ get: fees });
+export default apiHandler({ get: fees }, { roles: R.ADMIN });
 
 async function fees(req, res) {
     const user = await requireSupportUser(req, res);

@@ -15,6 +15,7 @@ import { CLIENT_PROGRAM_FIELDS } from '@/lib/graph.fields';
 import { generateUUID } from '@/lib/utils';
 import { findUserById } from '@/lib/graph.functions';
 import moment from 'moment';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -23,7 +24,7 @@ const PROGRAM_TYPE = createGraphType('client_programs', CLIENT_PROGRAM_FIELDS)('
 // Minimal client fetch — only need groupLeader flag
 const CLIENT_GL_TYPE = createGraphType('client', '_id groupLeader')('clients');
 
-export default apiHandler({ post: save });
+export default apiHandler({ post: save }, { roles: R.BM_LO });
 
 async function save(req, res) {
     const userId = req.auth.sub;

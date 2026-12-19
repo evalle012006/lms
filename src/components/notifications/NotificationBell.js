@@ -1,8 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { useRouter } from 'next/router';
-import { BellIcon, CheckIcon, ArrowRightIcon } from '@heroicons/react/24/outline';
-import { BellAlertIcon } from '@heroicons/react/24/solid';
+import { Bell as BellIcon, Check as CheckIcon, ArrowRight as ArrowRightIcon, BellRing as BellAlertIcon } from 'lucide-react';
 import {
     fetchNotifications,
     fetchUnreadCount,

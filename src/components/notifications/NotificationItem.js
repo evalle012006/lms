@@ -4,25 +4,7 @@
 
 import React from 'react';
 import moment from 'moment-timezone';
-import {
-    UserPlusIcon,
-    BanknotesIcon,
-    ArrowPathIcon,
-    ArrowsRightLeftIcon,
-    CurrencyDollarIcon,
-    UserGroupIcon,
-    DocumentTextIcon,
-    CheckCircleIcon,
-    XCircleIcon,
-    ArrowRightOnRectangleIcon,
-    ClipboardDocumentCheckIcon,
-    ExclamationTriangleIcon,
-    BuildingOfficeIcon,
-    LockClosedIcon,
-    ArrowTrendingUpIcon,
-    TicketIcon,
-    ChatBubbleLeftRightIcon
-} from '@heroicons/react/24/outline';
+import { UserPlus as UserPlusIcon, Banknote as BanknotesIcon, RefreshCw as ArrowPathIcon, ArrowLeftRight as ArrowsRightLeftIcon, CircleDollarSign as CurrencyDollarIcon, Users as UserGroupIcon, FileText as DocumentTextIcon, CircleCheck as CheckCircleIcon, CircleX as XCircleIcon, LogOut as ArrowRightOnRectangleIcon, ClipboardCheck as ClipboardDocumentCheckIcon, TriangleAlert as ExclamationTriangleIcon, Building as BuildingOfficeIcon, Lock as LockClosedIcon, TrendingUp as ArrowTrendingUpIcon, Ticket as TicketIcon, MessagesSquare as ChatBubbleLeftRightIcon } from 'lucide-react';
 
 const TIMEZONE = 'Asia/Manila';
 

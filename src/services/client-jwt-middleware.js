@@ -11,7 +11,7 @@
 // it trusts a caller-supplied loanId with no ownership check. That is fine for
 // a staff-only UI; it is a full cross-client data leak on a public app.
 
-import getConfig from 'next/config';
+import { serverRuntimeConfig } from '@/lib/runtime-config';
 
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl } from '@/lib/graph/graph.util';
@@ -23,7 +23,6 @@ import {
 
 const jwt = require('jsonwebtoken');
 
-const { serverRuntimeConfig } = getConfig();
 const graph = new GraphProvider();
 
 const PASSWORD_STATE_TYPE = createGraphType('client_accounts', `

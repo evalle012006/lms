@@ -32,6 +32,7 @@ import { UPLOAD_BLOCKED_REMARKS } from '@/lib/offline-upload/lor-row-engine';
 import { hasInvalidOffsetSavings, NEGATIVE_OFFSET_SAVINGS_MESSAGE } from '@/lib/collection-rules';
 import { calculateOffsetAmounts } from '@/lib/unclaimed-calculations';
 import logger from '@/logger';
+import { R } from '@/lib/api/role-rules';
 
 const TIMEZONE = 'Asia/Manila';
 const MAX_ROWS = 200;
@@ -73,7 +74,7 @@ const NUMERIC_FIELDS = [
     'targetCollection', 'mcbu', 'csf', 'advanceDays', 'noMispayment', 'noPastDue', 'maturedPastDue',
 ];
 
-export default apiHandler({ post: commit });
+export default apiHandler({ post: commit }, { roles: R.BM_LO });
 
 const reply = (res, success, message, extra = {}) =>
     res.status(200).json({ success, error: !success, message, ...extra });

@@ -6,8 +6,9 @@ import { apiHandler } from '@/services/api-handler';
 import { MIN_REASON_LENGTH } from '@/lib/support-edit-config';
 import { requireSupportUser, prepareEdit, applyEdit, fail } from '@/lib/support-edit-service';
 import { ensureEditLock, groupIdsForRecord } from '@/lib/support-lock';
+import { R } from '@/lib/api/role-rules';
 
-export default apiHandler({ post: update });
+export default apiHandler({ post: update }, { roles: R.ADMIN });
 
 async function update(req, res) {
     const user = await requireSupportUser(req, res);

@@ -5,10 +5,9 @@
 import { generateAuthenticationOptions } from '@simplewebauthn/server';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl } from '@/lib/graph/graph.util';
-import getConfig from 'next/config';
+import { serverRuntimeConfig } from '@/lib/runtime-config';
 import jwt from 'jsonwebtoken';
 
-const { serverRuntimeConfig } = getConfig();
 const graph = new GraphProvider();
 
 const LOAN_TYPE = createGraphType('loans', `

@@ -7,7 +7,7 @@ const graph = new GraphProvider();
 
 export default apiHandler({
     post: deleteHoliday
-});
+}, { access: 'admin', methods: ['post'] });
 
 async function deleteHoliday(req, res) {
     const { _id } = req.body;

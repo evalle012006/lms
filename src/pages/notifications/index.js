@@ -14,12 +14,7 @@ import {
     markAllNotificationsAsRead
 } from '@/redux/actions/notificationActions';
 import { setCurrentPageTitle } from '@/redux/actions/globalActions';
-import {
-    BellIcon,
-    FunnelIcon,
-    CheckIcon,
-    ArrowPathIcon
-} from '@heroicons/react/24/outline';
+import { Bell as BellIcon, Filter as FunnelIcon, Check as CheckIcon, RefreshCw as ArrowPathIcon } from 'lucide-react';
 import { notifData } from '@/components/tickets/ticket-ui';
 
 const ITEMS_PER_PAGE = 20;

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { XMarkIcon, BanknotesIcon } from '@heroicons/react/24/outline';
+import { X as XMarkIcon, Banknote as BanknotesIcon } from 'lucide-react';
 import { fetchWrapper } from '@/lib/fetch-wrapper';
 import { formatPricePhp } from '@/lib/utils';
 import { getApiBaseUrl } from '@/lib/constants';

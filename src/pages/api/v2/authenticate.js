@@ -1,4 +1,4 @@
-import getConfig from 'next/config';
+import { serverRuntimeConfig } from '@/lib/runtime-config';
 import { timingSafeEqual } from 'crypto';
 import { apiHandler } from '@/services/api-handler';
 import logger from '@/logger';
@@ -10,7 +10,6 @@ import { getCurrentDate } from '@/lib/date-utils';
 
 const jwt    = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const { serverRuntimeConfig } = getConfig();
 
 export default apiHandler({
     post: authenticate,

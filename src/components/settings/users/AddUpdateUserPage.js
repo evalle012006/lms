@@ -35,13 +35,7 @@ import { Formik } from 'formik';
 import * as yup from 'yup';
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "react-toastify";
-import {
-    UserIcon, ShieldCheckIcon, MapPinIcon, CameraIcon,
-    TrashIcon, ChevronDownIcon, BuildingLibraryIcon,
-    GlobeAltIcon, Squares2X2Icon, BuildingOffice2Icon,
-    LockClosedIcon, FingerPrintIcon, KeyIcon,
-    ClipboardIcon, CheckIcon,
-} from '@heroicons/react/24/outline';
+import { User as UserIcon, ShieldCheck as ShieldCheckIcon, MapPin as MapPinIcon, Camera as CameraIcon, Trash2 as TrashIcon, ChevronDown as ChevronDownIcon, Landmark as BuildingLibraryIcon, Globe as GlobeAltIcon, LayoutGrid as Squares2X2Icon, Building2 as BuildingOffice2Icon, Lock as LockClosedIcon, Fingerprint as FingerPrintIcon, Key as KeyIcon, Clipboard as ClipboardIcon, Check as CheckIcon } from 'lucide-react';
 
 import { fetchWrapper } from "@/lib/fetch-wrapper";
 import { getApiBaseUrl, ACCELERATED_WEEKLY_CATEGORIES } from "@/lib/constants";
@@ -54,6 +48,7 @@ import { setDivisionList } from "@/redux/actions/divisionActions";
 import moment from "moment";
 import Spinner from "@/components/Spinner";
 import PrivateImage from "@/components/common/PrivateImage";
+import { uploadFetch } from '@/lib/upload-fetch';
 
 const LO_NUMBER_RANGE = Array.from({ length: 20 }, (_, i) => i + 1);
 
@@ -702,7 +697,7 @@ const AddUpdateUserPage = ({ mode = 'add', userId = null, onBack, onSuccess }) =
             formData.append('file', image);
             formData.append('origin', 'profiles');
             formData.append('uuid', pendingUserId);
-            const response = await fetch('/api/upload', { method: 'POST', body: formData });
+            const response = await uploadFetch({ method: 'POST', body: formData });
             if (!response.ok) throw new Error('Upload failed');
             const data = await response.json();
             return data.fileKey;

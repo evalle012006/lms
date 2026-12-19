@@ -6,8 +6,9 @@ import { apiHandler } from '@/services/api-handler';
 import { canManageDuplicates } from '@/lib/duplicate-access';
 import { findUserById } from '@/lib/graph.functions';
 import { startDuplicateScan } from '@/lib/duplicate-clients-job';
+import { R } from '@/lib/api/role-rules';
 
-export default apiHandler({ post: rescan });
+export default apiHandler({ post: rescan }, { roles: R.ADMIN });
 
 async function rescan(req, res) {
     const currentUser = await findUserById(req.auth.sub);

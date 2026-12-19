@@ -27,10 +27,11 @@ import {
     requireApprover,
     requireDetailsAccess,
 } from '@/lib/api/loanApprovalGates';
+import { R } from '@/lib/api/role-rules';
 
 const MAX_IDS = 500;
 
-export default apiHandler({ post: getRows });
+export default apiHandler({ post: getRows }, { roles: R.BM_SUP });
 
 async function getRows(req, res) {
     try {

@@ -3,6 +3,7 @@ import { apiHandler } from "@/services/api-handler";
 import { GraphProvider } from "@/lib/graph/graph.provider";
 import { createGraphType, insertQl, queryQl, updateQl } from "@/lib/graph/graph.util";
 import { createMcbuWithdrawalsTypes, mcbuWithdrawalList, toMcbuWithdrawalDto } from "./common";
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -10,7 +11,7 @@ const MCUBU_WITHDRAWAL_TYPE = createGraphType('mcbu_withdrawals', '_id')('result
 
 export default apiHandler({
   post: save,
-});
+}, { roles: R.BM_LO });
 
 async function save(req, res) {
   const { _id, ...data } = req.body;

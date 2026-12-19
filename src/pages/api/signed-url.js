@@ -2,6 +2,7 @@ import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { extractKeyFromValue } from "@/lib/fileUtils";
 import { apiHandler } from "@/services/api-handler";
+import { filterAllowedKeys, isServableKey } from "@/lib/api/spaces-access";
 
 const s3Client = new S3Client({
   endpoint: "https://sgp1.digitaloceanspaces.com",
@@ -46,6 +47,16 @@ async function getSignedFileUrl(req, res) {
   } catch {
     // If decoding fails (malformed encoding), use the raw key as-is
     objectKey = rawKey;
+  }
+
+  // Only keys under the app's own Spaces folder, and only for users whose branch scope covers the record
+  if (!isServableKey(objectKey)) {
+    return res.status(400).json({ error: "Invalid key or URL provided" });
+  }
+  const allowed = await filterAllowedKeys(req.user, [objectKey]);
+  if (!allowed.has(objectKey)) {
+    console.warn("[signed-url] denied out-of-scope key", { userId: req.user?._id });
+    return res.status(403).json({ error: "Not allowed to view this file" });
   }
 
   const command = new GetObjectCommand({

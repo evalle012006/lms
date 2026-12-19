@@ -112,7 +112,7 @@ const buildHierarchyFields = (userRole, data) => {
 
 export default apiHandler({
     post: save
-});
+}, { access: 'admin', methods: ['post'] });
 
 async function save(req, res) {
     const mutationList = [];
@@ -354,4 +354,4 @@ const createWeeklyGroupData = (groupName, user, groupNo, day) => {
         acceleratedCategory: user.weeklyScheduleType === 'accelerated' ? user.acceleratedCategory : null,
         dateAdded: new Date()
     }
-}
+}

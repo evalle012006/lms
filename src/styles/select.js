@@ -1,4 +1,4 @@
-import { ChevronDownIcon } from '@heroicons/react/24/solid';
+import { ChevronDown as ChevronDownIcon } from 'lucide-react';
 import chroma from 'chroma-js';
 
 export const styles = {

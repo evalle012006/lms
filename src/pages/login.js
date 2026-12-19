@@ -7,7 +7,7 @@ import { toast } from "react-toastify";
 import { useDispatch } from 'react-redux';
 import { setUser } from '@/redux/actions/userActions';
 import { applyMaskedInput } from '@krozamdev/masked-password';
-import { EyeIcon, EyeSlashIcon, UserIcon, LockClosedIcon, ArrowRightIcon } from '@heroicons/react/24/outline';
+import { Eye as EyeIcon, EyeOff as EyeSlashIcon, User as UserIcon, Lock as LockClosedIcon, ArrowRight as ArrowRightIcon } from 'lucide-react';
 import BiometricLoginButton from '@/components/auth/BiometricLoginButton';
 
 const LoginPage = () => {

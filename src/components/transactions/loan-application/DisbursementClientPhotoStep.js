@@ -6,6 +6,7 @@ import ButtonSolid from '@/lib/ui/ButtonSolid';
 import { fetchWrapper } from '@/lib/fetch-wrapper';
 import { getApiBaseUrl } from '@/lib/constants';
 import { compressImage } from '@/lib/image-compress';
+import { uploadFetch } from '@/lib/upload-fetch';
 
 // Offline-mode replacement for FaceVerifyStep: capture the client's photo, upload it, record it
 // against the loan. Remounted per client (key={clientId}) so state never leaks between clients.
@@ -29,7 +30,7 @@ const DisbursementClientPhotoStep = ({ loan, clientId, clientName, onSaved }) =>
             fd.append('origin', 'disbursement');
             fd.append('uuid', `client-${loan._id}`);
 
-            const up = await fetch('/api/upload', { method: 'POST', body: fd });
+            const up = await uploadFetch({ method: 'POST', body: fd });
             const ct = up.headers.get('content-type') || '';
             if (!ct.includes('application/json')) {
                 throw new Error(up.status === 413 ? 'Photo is too large.' : `Upload error (${up.status}).`);

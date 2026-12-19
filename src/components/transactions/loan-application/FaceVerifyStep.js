@@ -21,6 +21,7 @@ import {
     RECAPTURE_REASON_PRESETS,
     getRecaptureState,
 } from '@/lib/face-recapture-utils';
+import { uploadFetch } from '@/lib/upload-fetch';
 
 const MODEL_URL         = '/models';
 const SCORE_THRESHOLD   = 0.5;
@@ -224,7 +225,7 @@ const FaceVerifyStep = ({
             formData.append('file', blob, 'face-verify-debug.jpg');
             formData.append('origin', 'face-verify-debug');
             formData.append('uuid', `faceverify-${clientId || 'unknown'}-${Date.now()}`);
-            const res = await fetch('/api/upload', { method: 'POST', body: formData });
+            const res = await uploadFetch({ method: 'POST', body: formData });
             const ct = res.headers.get('content-type') || '';
             if (!ct.includes('application/json')) return null;
             const data = await res.json();

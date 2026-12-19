@@ -1,7 +1,7 @@
 
 import React from "react";
 import CreatableSelect from 'react-select/creatable';
-import { ChevronDownIcon } from '@heroicons/react/solid';
+import { ChevronDown as ChevronDownIcon } from 'lucide-react';
 
 const styles = {
   control: (base) => ({

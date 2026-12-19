@@ -31,6 +31,7 @@ import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
 import { safeNumber } from '@/lib/utils';
 import logger from '@/logger';
 import { apiHandler } from '@/services/api-handler';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const LOAN_TYPE = createGraphType('loans', LOAN_FIELDS);
@@ -38,7 +39,7 @@ const CC_TYPE = createGraphType('cashCollections', CASH_COLLECTIONS_FIELDS);
 
 export default apiHandler({
     post: verifyAndRepair
-});
+}, { roles: R.BM_LO });
 
 async function verifyAndRepair(req, res) {
     { const __lockMsg = await lockMessageForBody(req.body?.repair ? req.body : null, req?.auth?.sub); if (__lockMsg) return res.status(200).json({ success: false, error: true, message: __lockMsg }); }

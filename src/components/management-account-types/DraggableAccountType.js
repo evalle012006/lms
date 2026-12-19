@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { useDrag, useDrop } from 'react-dnd';
-import { Bars3Icon, PencilIcon, TrashIcon, ChevronRightIcon } from '@heroicons/react/24/solid';
+import { Menu as Bars3Icon, Pencil as PencilIcon, Trash2 as TrashIcon, ChevronRight as ChevronRightIcon } from 'lucide-react';
 import { ItemTypes, ACCOUNT_GROUP_OPTIONS, DISPLAY_GROUP_OPTIONS } from './constants';
 
 const DraggableAccountType = ({ type, index, moveItem, isSelected, onClick, onEdit, onDelete, onDragEnd }) => {

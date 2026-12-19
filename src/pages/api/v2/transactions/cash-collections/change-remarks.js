@@ -4,6 +4,7 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
 import logger from '@/logger';
 import { apiHandler } from '@/services/api-handler';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const LOAN_TYPE = (alias) => createGraphType('loans', `
@@ -15,7 +16,7 @@ ${CASH_COLLECTIONS_FIELDS}
 
 export default apiHandler({
     post: revert,
-});
+}, { roles: R.BM_LO });
 
 let statusCode = 200;
 let response = {};

@@ -6,12 +6,13 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl } from '@/lib/graph/graph.util';
 import { ENTITIES, fetchFieldNames } from '@/lib/support-edit-config';
 import { requireSupportUser, loadRecord, fail } from '@/lib/support-edit-service';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const LIST_ORDER = { cashCollections: { dateAdded: 'desc' }, badDebtCollections: { dateAdded: 'desc' }, mcbu_withdrawals: { inserted_date: 'desc' }, unclaimed_amount_transactions: { date_added: 'desc' } };
 const LOAN_KEY = { cashCollections: 'loanId', badDebtCollections: 'loanId', mcbu_withdrawals: 'loan_id', unclaimed_amount_transactions: 'loan_id' };
 
-export default apiHandler({ get: record });
+export default apiHandler({ get: record }, { roles: R.ADMIN });
 
 async function record(req, res) {
     const user = await requireSupportUser(req, res);

@@ -3,8 +3,9 @@
 import { apiHandler } from '@/services/api-handler';
 import { requireSupportUser, fail } from '@/lib/support-edit-service';
 import { getGroupLock, acquireGroupLock, releaseGroupLock, LOCK_MINUTES } from '@/lib/support-lock';
+import { R } from '@/lib/api/role-rules';
 
-export default apiHandler({ get: status, post: change });
+export default apiHandler({ get: status, post: change }, { roles: R.ADMIN });
 
 async function status(req, res) {
     const user = await requireSupportUser(req, res);

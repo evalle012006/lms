@@ -7,22 +7,7 @@ import { toast } from "react-toastify";
 import { setSystemSettings } from '@/redux/actions/systemActions';
 import Spinner from '@/components/Spinner';
 import { getApiBaseUrl } from '@/lib/constants';
-import { 
-  BuildingOfficeIcon, 
-  MapPinIcon, 
-  EnvelopeIcon, 
-  PhoneIcon, 
-  CodeBracketIcon,
-  BuildingStorefrontIcon,
-  CheckCircleIcon,
-  ExclamationTriangleIcon,
-  ShieldCheckIcon,
-  EyeIcon,
-  EyeSlashIcon,
-  BellIcon,
-  CogIcon,
-  ArrowUpTrayIcon,
-} from '@heroicons/react/24/outline';
+import { Building as BuildingOfficeIcon, MapPin as MapPinIcon, Mail as EnvelopeIcon, Phone as PhoneIcon, Code as CodeBracketIcon, Store as BuildingStorefrontIcon, CircleCheck as CheckCircleIcon, TriangleAlert as ExclamationTriangleIcon, ShieldCheck as ShieldCheckIcon, Eye as EyeIcon, EyeOff as EyeSlashIcon, Bell as BellIcon, Settings as CogIcon, Upload as ArrowUpTrayIcon } from 'lucide-react';
 import CIQuestionsSettings from '@/components/settings/CIQuestionsSettings';
 
 const ModernInput = ({ 

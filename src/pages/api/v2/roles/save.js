@@ -13,7 +13,7 @@ ${ROLE_FIELDS}
 
 export default apiHandler({
     post: save
-});
+}, { access: 'admin', methods: ['post'] });
 
 async function save(req, res) {
     const { name, shortCode } = req.body;
@@ -63,4 +63,4 @@ async function save(req, res) {
     res.status(statusCode)
         .setHeader('Content-Type', 'application/json')
         .end(JSON.stringify(response));
-}
+}

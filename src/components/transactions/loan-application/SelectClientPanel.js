@@ -5,9 +5,7 @@
 //         otherwise show dropdown to select
 
 import React, { useState } from 'react';
-import {
-    UserIcon, UsersIcon, CreditCardIcon,
-} from '@heroicons/react/24/outline';
+import { User as UserIcon, Users as UsersIcon, CreditCard as CreditCardIcon } from 'lucide-react';
 
 import SelectDropdownV2 from '@/lib/ui/selectv2';
 import { UppercaseFirstLetter } from '@/lib/utils';

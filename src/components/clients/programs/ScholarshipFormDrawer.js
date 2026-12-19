@@ -14,6 +14,7 @@ import { X, Upload, Loader2, Trash2 } from 'lucide-react';
 import { fetchWrapper } from '@/lib/fetch-wrapper';
 import { getApiBaseUrl } from '@/lib/constants';
 import { useSignedUrl } from 'hooks/useSignedUrl';
+import { uploadFetch } from '@/lib/upload-fetch';
 
 // ─── Tiny field wrapper ───────────────────────────────────────────────────────
 const Field = ({ label, required, children }) => (
@@ -113,7 +114,7 @@ export default function ScholarshipFormDrawer({ isOpen, onClose, clientId, progr
         formData.append('origin', 'client-programs');
         formData.append('uuid', programId);
 
-        const res = await fetch('/api/upload', { method: 'POST', body: formData });
+        const res = await uploadFetch({ method: 'POST', body: formData });
         const data = await res.json();
         if (!data.fileKey) throw new Error('Picture upload failed.');
         return data.fileKey;

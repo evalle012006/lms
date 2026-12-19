@@ -6,12 +6,11 @@
 import { generateRegistrationOptions } from '@simplewebauthn/server';
 import { GraphProvider }               from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl }    from '@/lib/graph/graph.util';
-import getConfig                       from 'next/config';
+import { serverRuntimeConfig } from '@/lib/runtime-config';
 import { publicApiHandler } from '@/services/public-api-handler';
 import jwt    from 'jsonwebtoken';
 import crypto from 'crypto';
 
-const { serverRuntimeConfig } = getConfig();
 const graph = new GraphProvider();
 
 const TOKEN_TYPE = createGraphType('biometricRegistrationTokens', `

@@ -9,12 +9,11 @@ import { GraphProvider }               from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
 import { CLIENT_FIELDS }               from '@/lib/graph.fields';
 import { logAuditPublic }              from '@/lib/audit';
-import getConfig                       from 'next/config';
+import { serverRuntimeConfig } from '@/lib/runtime-config';
 import { publicApiHandler } from '@/services/public-api-handler';
 import jwt    from 'jsonwebtoken';
 import moment from 'moment';
 
-const { serverRuntimeConfig } = getConfig();
 const graph = new GraphProvider();
 
 const TOKEN_TYPE = createGraphType('biometricRegistrationTokens', `

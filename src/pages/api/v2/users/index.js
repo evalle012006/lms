@@ -335,7 +335,7 @@ const transitionGroups = async ({
 export default apiHandler({
     get: getUser,
     post: updateUser
-});
+}, { access: 'admin', methods: ['post'] });
 
 async function getUser(req, res) {
     const { _id } = req.query;
@@ -596,4 +596,4 @@ const findUserByEmail = async (email) => {
 
 export const config = {
     api: { bodyParser: false }
-};
+};

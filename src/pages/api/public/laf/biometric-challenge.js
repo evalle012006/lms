@@ -6,10 +6,9 @@
 
 import { generateRegistrationOptions } from '@simplewebauthn/server';
 import { publicApiHandler }            from '@/services/public-api-handler';
-import getConfig                       from 'next/config';
+import { serverRuntimeConfig } from '@/lib/runtime-config';
 import jwt                             from 'jsonwebtoken';
 
-const { serverRuntimeConfig } = getConfig();
 
 export default publicApiHandler({ get: biometricChallenge });
 

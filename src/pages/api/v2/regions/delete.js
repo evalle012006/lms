@@ -13,7 +13,7 @@ areas {
 
 export default apiHandler({
     post: deleteRegion
-});
+}, { access: 'admin', methods: ['post'] });
 
 async function deleteRegion(req, res) {
 

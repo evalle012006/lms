@@ -18,6 +18,7 @@ import { logGraphQLError } from "@/lib/graphql-utils";
 import { getWeeklyMcbuTargetConfig } from "@/lib/mcbu-withdrawal-utils";
 import { resolveWeeklyMcbuMinimum } from "@/lib/mcbu-target-utils";
 import { recalculateLoanForTransfer, needsTransferRecalculation } from "@/lib/transfer-recalculation";
+import { R } from '@/lib/api/role-rules';
 
 const groupsType = createGraphType("groups", GROUP_FIELDS);
 const loansType = createGraphType("loans", LOAN_FIELDS);
@@ -29,7 +30,7 @@ const graph = new GraphProvider();
 
 export default apiHandler({
   post: approveReject,
-});
+}, { roles: R.BM_SUP });
 
 async function approveReject(req, res) {
     { const __lockMsg = await lockMessageForBody(req.body, req?.auth?.sub); if (__lockMsg) return res.status(200).json({ success: false, error: true, message: __lockMsg }); }

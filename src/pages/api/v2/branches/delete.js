@@ -9,7 +9,7 @@ const GROUP_TYPE = createGraphType('groups', `_id`)('groups');
 
 export default apiHandler({
     post: deleteBranch
-});
+}, { access: 'admin', methods: ['post'] });
 
 async function deleteBranch(req, res) {
     const { _id = null } = req.body;

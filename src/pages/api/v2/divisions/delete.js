@@ -11,7 +11,7 @@ regions { _id }
 
 export default apiHandler({
     post: deleteDivision
-});
+}, { access: 'admin', methods: ['post'] });
 
 async function deleteDivision(req, res) {
     const { _id } = req.body;

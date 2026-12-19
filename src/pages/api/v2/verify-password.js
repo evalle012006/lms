@@ -2,10 +2,9 @@ import { USER_FIELDS } from '@/lib/graph.fields';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl } from '@/lib/graph/graph.util';
 import { apiHandler } from '@/services/api-handler';
-import getConfig from 'next/config';
+import { serverRuntimeConfig } from '@/lib/runtime-config';
 
 const bcrypt = require('bcryptjs');
-const { serverRuntimeConfig } = getConfig();
 
 
 const graph = new GraphProvider();

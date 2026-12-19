@@ -9,6 +9,7 @@ import { presaveId } from '@/lib/presave-id';
 import { apiHandler } from '@/services/api-handler';
 import { findGroups } from '@/lib/graph.functions';
 import { gql } from 'node_modules/apollo-boost/lib/index';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -16,7 +17,7 @@ const toText = v => (v == null ? null : String(v));
 
 export default apiHandler({
     post: save
-});
+}, { roles: R.BM_LO });
 
 async function save(req, res) {
     let response = {};

@@ -3,12 +3,13 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, updateQl } from '@/lib/graph/graph.util';
 import { MANAGEMENT_ACCOUNT_TYPE_FIELD } from '@/lib/graph.fields';
 import moment from 'moment';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
 export default apiHandler({
     post: reorder,
-});
+}, { roles: R.ADMIN });
 
 async function reorder(req, res) {
     const { accountTypes, userId } = req.body;

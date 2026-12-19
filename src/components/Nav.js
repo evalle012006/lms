@@ -23,7 +23,6 @@ import {
     ChevronRight,
     Cpu,
     ArrowRightLeft,
-    CloudUpload,
     Menu,
     Network,
     X,
@@ -35,7 +34,7 @@ import {
     Smartphone,
     Copy
 } from 'lucide-react';
-import { AlertTriangle, Edit, FileSpreadsheet } from 'lucide-react';
+import { Edit, FileSpreadsheet } from 'lucide-react';
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useDispatch, useSelector } from "react-redux";
@@ -178,499 +177,160 @@ const normUrl = (u) => {
   return qs ? `${path}?${qs}` : path;
 };
 
-// Menu configuration
+// Menu configuration. Omitted flags default to: active=false, hasSub=false, hidden=false.
+// iconOf(X): same icon for the active and inactive states.
+const iconOf = (Icon) => ({ active: (props) => <Icon {...props} />, notActive: (props) => <Icon {...props} /> });
+
 const MenuItems = [
     {
         label: "Dashboard",
         url: "/",
-        icon: {
-          active: (props) => <LayoutDashboard {...props} />,
-          notActive: (props) => <LayoutDashboard {...props} />,
-        },
+        icon: iconOf(LayoutDashboard),
         active: true,
-        hasSub: false,
-        hidden: false,
         roles: []
     },
     {
         label: "Branches",
         url: "/branches",
-        icon: {
-          active: (props) => <Store {...props} />,
-          notActive: (props) => <Store {...props} />,
-        },
-        active: false,
-        hasSub: false,
-        hidden: false,
+        icon: iconOf(Store),
         roles: ["admin"]
     },
     {
         label: "Areas",
         url: "/areas",
-        icon: {
-            active: (props) => <Building {...props} />,
-            notActive: (props) => <Building {...props} />,
-        },
-        active: false,
-        hasSub: false,
+        icon: iconOf(Building),
         hidden: true,
         roles: ["admin"]
     },
     {
         label: "Regions",
         url: "/regions",
-        icon: {
-            active: (props) => <Building2 {...props} />,
-            notActive: (props) => <Building2 {...props} />,
-        },
-        active: false,
-        hasSub: false,
+        icon: iconOf(Building2),
         hidden: true,
         roles: ["admin"]
     },
     {
         label: "Divisions",
         url: "/divisions",
-        icon: {
-            active: (props) => <Library {...props} />,
-            notActive: (props) => <Library {...props} />,
-        },
-        active: false,
-        hasSub: false,
+        icon: iconOf(Library),
         hidden: true,
         roles: ["admin"]
     },
     {
         label: "Groups",
         url: "/groups",
-        icon: {
-            active: (props) => <Users2 {...props} />,
-            notActive: (props) => <Users2 {...props} />,
-        },
-        active: false,
-        hasSub: false,
-        hidden: false,
+        icon: iconOf(Users2),
         roles: ["admin", "branch_manager", "loan_officer"]
     },
     {
         label: "Clients",
         url: "#clients",
-        icon: {
-            active: (props) => <User {...props} />,
-            notActive: (props) => <User {...props} />,
-        },
-        active: false,
+        icon: iconOf(User),
         borderBottom: true,
         hasSub: true,
-        hidden: false,
         roles: ["admin", "deputy_director", "regional_manager", "area_admin", "branch_manager", "loan_officer"],
         subMenuItems: [
             {
                 label: "CI Investigation",
                 url: "/transactions/ci-investigation",
-                icon: {
-                    active: (props) => <ClipboardCheck {...props} />,
-                    notActive: (props) => <ClipboardCheck {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                icon: iconOf(ClipboardCheck),
                 roles: ["admin", "deputy_director", "regional_manager", "area_admin", "branch_manager", "loan_officer"]
             },
             {
                 label: "Prospect Clients",
                 url: "/clients?status=pending",
-                icon: {
-                    active: (props) => <User {...props} />,
-                    notActive: (props) => <User {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                icon: iconOf(User),
                 roles: []
             },
             {
                 label: "Active Clients",
                 url: "/clients?status=active",
-                icon: {
-                    active: (props) => <User {...props} />,
-                    notActive: (props) => <User {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                icon: iconOf(User),
                 roles: []
             },
             {
                 label: "Offset Accounts",
                 url: "/clients?status=offset",
-                icon: {
-                    active: (props) => <User {...props} />,
-                    notActive: (props) => <User {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                icon: iconOf(User),
                 roles: []
             }
         ]
     },
     {
-        label: "Daily Transactions",
+        // One Transactions menu for every role: each entry's `roles` decides who sees it.
+        // `labelByTransactionType` only relabels an entry for loan officers (daily vs weekly).
+        label: "Transactions",
         url: "#transactions",
-        icon: {
-            active: (props) => <ClipboardList {...props} />,
-            notActive: (props) => <ClipboardList {...props} />,
-        },
-        active: false,
+        icon: iconOf(ClipboardList),
         borderBottom: true,
         hasSub: true,
-        hidden: false,
-        roles: ["loan_officer"],
-        transactionType: 'daily',
+        roles: ["admin", "deputy_director", "regional_manager", "area_admin", "cashier", "finance", "branch_manager", "loan_officer"],
         subMenuItems: [
             {
                 label: "Loan Approval",
                 url: "/transactions/loan-applications",
-                icon: {
-                    active: (props) => <ClipboardCheck {...props} />,
-                    notActive: (props) => <ClipboardCheck {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
-                roles: []
+                icon: iconOf(ClipboardCheck),
+                roles: ["admin", "deputy_director", "regional_manager", "area_admin", "branch_manager", "loan_officer"]
             },
-            {
-                label: "Loan Officer Register (Daily)",
-                url: "/transactions/cash-collection/", 
-                icon: {
-                    active: (props) => <Ticket {...props} />,
-                    notActive: (props) => <Ticket {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
-                roles: []
-            },
-            {
-                label: "Transaction Summary",
-                url: "/transactions/summary", 
-                icon: {
-                    active: (props) => <BarChart3 {...props} />,
-                    notActive: (props) => <BarChart3 {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
-                roles: ["cashier", "loan_officer"]
-            },
-            {
-              label: "Denomination",
-              url: '/transactions/denomination',
-              icon: {
-                  active: (props) => <Banknote {...props} />,
-                  notActive: (props) => <Banknote {...props} />,
-              },
-              active: false,
-              hasSub: false,
-              hidden: false,
-              roles: []
-            },
-            {
-              label: "MCBU/CSF Withdrawals",
-              url: "/transactions/mcbu-withdrawal",
-              icon: {
-                  active: (props) => <McbuWithdrawalIcon {...props} />,
-                  notActive: (props) => <McbuWithdrawalIcon {...props} />,
-              },
-              active: false,
-              hasSub: false,
-              hidden: false,
-              roles: []
-            },
-            {
-                label: "Bad Debts",
-                url: "/other-transactions/baddebt-collection",
-                icon: {
-                    active: (props) => <UserMinus {...props} />,
-                    notActive: (props) => <UserMinus {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
-                roles: []
-            },
-            {
-                label: "Unclaimed Transactions",
-                url: "/transactions/unclaimed-transactions",
-                icon: {
-                    active: (props) => <ReceiptText {...props} />,
-                    notActive: (props) => <ReceiptText {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
-                roles: [] // Available to all roles, you can restrict if needed
-            },
-        ]
-    },
-    {
-        label: "Weekly Transactions",
-        url: "#weekly-transactions",
-        icon: {
-            active: (props) => <ClipboardList {...props} />,
-            notActive: (props) => <ClipboardList {...props} />,
-        },
-        active: false,
-        borderBottom: true,
-        hasSub: true,
-        hidden: false,
-        roles: ["loan_officer"],
-        transactionType: 'weekly',
-        subMenuItems: [
-            {
-                label: "Loan Approval",
-                url: "/transactions/loan-applications",
-                icon: {
-                    active: (props) => <ClipboardCheck {...props} />,
-                    notActive: (props) => <ClipboardCheck {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
-                roles: []
-            },
-            {
-                label: "Loan Officer Register (Weekly)",
-                url: "/transactions/cash-collection/", 
-                icon: {
-                    active: (props) => <Ticket {...props} />,
-                    notActive: (props) => <Ticket {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
-                roles: []
-            },
-            {
-                label: "Transaction Summary",
-                url: "/transactions/summary", 
-                icon: {
-                    active: (props) => <BarChart3 {...props} />,
-                    notActive: (props) => <BarChart3 {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
-                roles: ["cashier", "loan_officer"]
-            },
-            {
-              label: "Denomination",
-              url: '/transactions/denomination',
-              icon: {
-                  active: (props) => <Banknote {...props} />,
-                  notActive: (props) => <Banknote {...props} />,
-              },
-              active: false,
-              hasSub: false,
-              hidden: false,
-              roles: []
-            },
-            {
-              label: "MCBU/CSF Withdrawals",
-              url: "/transactions/mcbu-withdrawal",
-              icon: {
-                  active: (props) => <McbuWithdrawalIcon {...props} />,
-                  notActive: (props) => <McbuWithdrawalIcon {...props} />,
-              },
-              active: false,
-              hasSub: false,
-              hidden: false,
-              roles: []
-            },
-            {
-                label: "Bad Debts",
-                url: "/other-transactions/baddebt-collection",
-                icon: {
-                    active: (props) => <UserMinus {...props} />,
-                    notActive: (props) => <UserMinus {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
-                roles: []
-            },
-            {
-                label: "Unclaimed Transactions",
-                url: "/transactions/unclaimed-transactions",
-                icon: {
-                    active: (props) => <ReceiptText {...props} />,
-                    notActive: (props) => <ReceiptText {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
-                roles: [] // Available to all roles, you can restrict if needed
-            },
-        ]
-    },
-    {
-        label: "BM Transactions",
-        url: "#branch-manager-transactions",
-        displayLabel: "Transactions",
-        icon: {
-            active: (props) => <ClipboardList {...props} />,
-            notActive: (props) => <ClipboardList {...props} />,
-        },
-        active: false,
-        borderBottom: true,
-        hasSub: true,
-        hidden: false,
-        roles: ["admin", "deputy_director", "regional_manager", "area_admin", "cashier", "finance", "branch_manager"],
-        subMenuItems: [
-            {
-                label: "Loan Approval",
-                url: "/transactions/loan-applications",
-                icon: {
-                    active: (props) => <ClipboardCheck {...props} />,
-                    notActive: (props) => <ClipboardCheck {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
-                roles: ["admin", "deputy_director", "regional_manager", "area_admin", "branch_manager"]
-            },
-            // {
-            //     label: "Loan Approval",
-            //     url: "/transactions/loan-applications/admin-view",
-            //     icon: {
-            //         active: (props) => <ClipboardCheck {...props} />,
-            //         notActive: (props) => <ClipboardCheck {...props} />,
-            //     },
-            //     active: false,
-            //     hasSub: false,
-            //     hidden: false,
-            //     roles: ["admin", "deputy_director", "regional_manager", "area_admin"]
-            // },
             {
                 label: "Loan Officer Register",
-                url: "/transactions/cash-collection/", 
-                icon: {
-                    active: (props) => <Ticket {...props} />,
-                    notActive: (props) => <Ticket {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
-                roles: ["admin", "deputy_director", "regional_manager", "area_admin", "branch_manager"]
+                labelByTransactionType: { daily: "Loan Officer Register (Daily)", weekly: "Loan Officer Register (Weekly)" },
+                url: "/transactions/cash-collection/",
+                icon: iconOf(Ticket),
+                roles: ["admin", "deputy_director", "regional_manager", "area_admin", "branch_manager", "loan_officer"]
             },
             {
                 label: "Transaction Summary",
-                url: "/transactions/summary", 
-                icon: {
-                    active: (props) => <BarChart3 {...props} />,
-                    notActive: (props) => <BarChart3 {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
-                roles: ["branch_manager"]
+                url: "/transactions/summary",
+                icon: iconOf(BarChart3),
+                roles: ["branch_manager", "loan_officer"]
             },
             {
-              label: "Denomination",
-              url: '/transactions/denomination',
-              icon: {
-                  active: (props) => <Banknote {...props} />,
-                  notActive: (props) => <Banknote {...props} />,
-              },
-              active: false,
-              hasSub: false,
-              hidden: false,
-              roles: []
+                label: "Denomination",
+                url: "/transactions/denomination",
+                icon: iconOf(Banknote),
+                roles: []
             },
             {
-              label: "MCBU/CSF Withdrawals",
-              url: "/transactions/mcbu-withdrawal",
-              icon: {
-                  active: (props) => <McbuWithdrawalIcon {...props} />,
-                  notActive: (props) => <McbuWithdrawalIcon {...props} />,
-              },
-              active: false,
-              hasSub: false,
-              hidden: false,
-              roles: ["admin", "deputy_director", "regional_manager", "area_admin", "branch_manager"]
+                label: "MCBU/CSF Withdrawals",
+                url: "/transactions/mcbu-withdrawal",
+                icon: iconOf(McbuWithdrawalIcon),
+                roles: ["admin", "deputy_director", "regional_manager", "area_admin", "branch_manager", "loan_officer"]
             },
             {
                 label: "Transfer Client",
-                url: "/transactions/transfer-client", 
-                icon: {
-                    active: (props) => <ArrowRightLeft {...props} />,
-                    notActive: (props) => <ArrowRightLeft {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                url: "/transactions/transfer-client",
+                icon: iconOf(ArrowRightLeft),
                 roles: ["admin", "deputy_director", "regional_manager", "area_admin", "branch_manager"]
             },
             {
                 label: "General Ledger Transaction",
                 url: "/management-transactions",
-                icon: {
-                    active: (props) => <Banknote {...props} />,
-                    notActive: (props) => <Banknote {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                icon: iconOf(Banknote),
                 roles: ["admin", "deputy_director", "regional_manager", "area_admin", "branch_manager"]
             },
             {
                 label: "Fund Transfer",
-                url: "/transactions/fund-transfer", 
-                icon: {
-                    active: (props) => <Banknote {...props} />,
-                    notActive: (props) => <Banknote {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                url: "/transactions/fund-transfer",
+                icon: iconOf(Banknote),
                 roles: ["admin", "deputy_director", "regional_manager", "area_admin", "branch_manager", "finance"]
             },
             {
                 label: "Bad Debts",
                 url: "/other-transactions/baddebt-collection",
-                icon: {
-                    active: (props) => <UserMinus {...props} />,
-                    notActive: (props) => <UserMinus {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
-                roles: ["admin", "deputy_director", "regional_manager", "area_admin", "branch_manager"]
+                icon: iconOf(UserMinus),
+                roles: ["admin", "deputy_director", "regional_manager", "area_admin", "branch_manager", "loan_officer"]
             },
             {
                 label: "Unclaimed Transactions",
                 url: "/transactions/unclaimed-transactions",
-                icon: {
-                    active: (props) => <ReceiptText {...props} />,
-                    notActive: (props) => <ReceiptText {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
-                roles: [] // Available to all roles, you can restrict if needed
+                icon: iconOf(ReceiptText),
+                roles: []
             },
             {
                 label: "TEST",
-                url: "/transactions/branch-manager/cash-collection", 
-                icon: {
-                    active: (props) => <Ticket {...props} />,
-                    notActive: (props) => <Ticket {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                url: "/transactions/branch-manager/cash-collection",
+                icon: iconOf(Ticket),
                 roles: ["admin"]
             },
         ]
@@ -678,85 +338,45 @@ const MenuItems = [
     {
         label: "Reports",
         url: "#reports",
-        icon: {
-            active: (props) => <BarChart {...props} />,
-            notActive: (props) => <BarChart {...props} />,
-        },
+        icon: iconOf(BarChart),
         active: true,
         hasSub: true,
-        hidden: false,
         roles: [],
         subMenuItems: [
             {
                 label: "FIS & MIS Report",
                 url: "/reports/fis-mis",
-                icon: {
-                    active: (props) => <FileBarChart {...props} />,
-                    notActive: (props) => <FileBarChart {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                icon: iconOf(FileBarChart),
                 roles: []
             },
             {
                 label: "Daily Collection Sheet",
                 url: "/transactions/daily-collection-sheet",
-                icon: {
-                    active: (props) => <FileSpreadsheet {...props} />,
-                    notActive: (props) => <FileSpreadsheet {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                icon: iconOf(FileSpreadsheet),
                 roles: ["loan_officer", "branch_manager", "finance", "area_admin", "regional_manager", "deputy_director", "admin", "support"]
             },
             {
                 label: "Transaction by Remarks",
                 url: "/reports/transaction-remarks",
-                icon: {
-                    active: (props) => <FileBarChart {...props} />,
-                    notActive: (props) => <FileBarChart {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                icon: iconOf(FileBarChart),
                 roles: []
             },
             {
                 label: "Query Low Loan Balance",
                 url: "/reports/low-loan-balance",
-                icon: {
-                    active: (props) => <FileBarChart {...props} />,
-                    notActive: (props) => <FileBarChart {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                icon: iconOf(FileBarChart),
                 roles: []
             },
             {
                 label: "Query Mispayments",
                 url: "/reports/mispay-list",
-                icon: {
-                    active: (props) => <FileBarChart {...props} />,
-                    notActive: (props) => <FileBarChart {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                icon: iconOf(FileBarChart),
                 roles: []
             },
             {
                 label: "Duplicate Clients",
                 url: "/reports/duplicate-clients",
-                icon: {
-                    active: (props) => <Copy {...props} />,
-                    notActive: (props) => <Copy {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                icon: iconOf(Copy),
                 roles: ["admin", "deputy_director", "regional_manager", "area_admin", "branch_manager"]
             },
         ]
@@ -764,161 +384,74 @@ const MenuItems = [
     {
         label: "Notifications",
         url: "/notifications",
-        icon: {
-            active: (props) => <Bell {...props} />,
-            notActive: (props) => <Bell {...props} />,
-        },
-        active: false,
-        hasSub: false,
+        icon: iconOf(Bell),
         hidden: true,
         roles: []
     },
     {
         label: "Tickets",
         url: "/tickets",
-        icon: {
-            active: (props) => <Ticket {...props} />,
-            notActive: (props) => <Ticket {...props} />,
-        },
-        active: false,
-        hasSub: false,
-        hidden: false,
+        icon: iconOf(Ticket),
         roles: []
     },
     {
         label: "Support Tools",
         url: "/support/cases",
-        icon: {
-            active: (props) => <Edit {...props} />,
-            notActive: (props) => <Edit {...props} />,
-        },
-        active: false,
-        hasSub: false,
-        hidden: false,
+        icon: iconOf(Edit),
         roles: ["admin", "support"]
     },
     {
         label: "Settings",
         url: "#settings",
-        icon: {
-            active: (props) => <Settings {...props} />,
-            notActive: (props) => <Settings {...props} />,
-        },
+        icon: iconOf(Settings),
         active: true,
         hasSub: true,
-        hidden: false,
         roles: ["admin"],
         subMenuItems: [
             {
                 label: "Users",
                 url: "/settings/users",
-                icon: {
-                    active: (props) => <Users {...props} />,
-                    notActive: (props) => <Users {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                icon: iconOf(Users),
                 roles: ["admin"]
             },
             {
                 label: "Hierarchy",
                 url: "/settings/hierarchy",
-                icon: {
-                    active:    (props) => <Network {...props} />,
-                    notActive: (props) => <Network {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                icon: iconOf(Network),
                 roles: ["admin"]
             },
             {
                 label: "Manage Account Types",
                 url: "/settings/management-account-types",
-                icon: {
-                    active: (props) => <Edit {...props} />,
-                    notActive: (props) => <Edit {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                icon: iconOf(Edit),
                 roles: ["admin"]
             },
             {
                 label: "Face Verify Attempts",
                 url: "/settings/face-verify-attempts",
-                icon: {
-                    active: (props) => <Eye {...props} />,
-                    notActive: (props) => <Eye {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                icon: iconOf(Eye),
                 roles: ["admin"]
             },
             {
                 label: "SMS Settings",
                 url: "/settings/sms",
-                icon: {
-                    active: (props) => <MessageSquare {...props} />,
-                    notActive: (props) => <MessageSquare {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                icon: iconOf(MessageSquare),
                 roles: ["admin"],
                 rootOnly: true
             },
             {
                 label: "Mobile Login Settings",
                 url: "/settings/mobile-login",
-                icon: {
-                    active: (props) => <Smartphone {...props} />,
-                    notActive: (props) => <Smartphone {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                icon: iconOf(Smartphone),
                 roles: ["admin"],
                 rootOnly: true
             },
             {
                 label: "System",
                 url: "/settings/system",
-                icon: {
-                    active: (props) => <Cpu {...props} />,
-                    notActive: (props) => <Cpu {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: false,
+                icon: iconOf(Cpu),
                 roles: ["admin"],
                 rootOnly: true
-            },
-            {
-                label: "Migration",
-                url: "/settings/migration",
-                icon: {
-                    active: (props) => <CloudUpload {...props} />,
-                    notActive: (props) => <CloudUpload {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: true,
-                roles: ["admin"]
-            },
-            {
-                label: "Reset",
-                url: "/settings/reset",
-                icon: {
-                    active: (props) => <AlertTriangle {...props} />,
-                    notActive: (props) => <AlertTriangle {...props} />,
-                },
-                active: false,
-                hasSub: false,
-                hidden: true,
-                roles: ["admin"]
             }
         ]
     }
@@ -949,7 +482,7 @@ const setStoredCollapseState = (isCollapsed) => {
 };
 
 // Role-based visibility helper
-const isItemVisibleForRole = (item, userShortCode, userRoot, userTransactionType, isNotificationEnabled, parentRoles = null) => {
+const isItemVisibleForRole = (item, userShortCode, userRoot, isNotificationEnabled, parentRoles = null) => {
   // If notifications are disabled, hide notification-related items
   if (!isNotificationEnabled && item.label === 'Notifications') {
     return false;
@@ -959,10 +492,6 @@ const isItemVisibleForRole = (item, userShortCode, userRoot, userTransactionType
   if (userRoot) {
     // SMS / Mobile Login / System are for the root user only
     if (item.rootOnly && userRoot !== 'root') return false;
-    // Hide daily/weekly transactions for root users, they use BM transactions
-    if (item.label === 'Daily Transactions' || item.label === 'Weekly Transactions') {
-      return false;
-    }
     return true;
   }
 
@@ -983,16 +512,7 @@ const isItemVisibleForRole = (item, userShortCode, userRoot, userTransactionType
     }
   }
 
-  // Check if user's shortCode is in the allowed roles
-  const hasRoleAccess = item.roles.includes(userShortCode);
-
-  // For transaction type specific items (only for loan_officer role)
-  if (item.transactionType && userShortCode === 'loan_officer') {
-    const result = hasRoleAccess && userTransactionType === item.transactionType;
-    return result;
-  }
-
-  return hasRoleAccess;
+  return item.roles.includes(userShortCode);
 };
 
 const initialState = {
@@ -1243,7 +763,7 @@ const NavComponent = ({ isVisible, toggleNav, isMobile, onCollapseChange }) => {
 
     // First, filter items based on visibility
     const visibleItems = MenuItems.filter(item => {
-      const isVisible = isItemVisibleForRole(item, userShortCode, userRoot, userTransactionType, isNotificationEnabled);
+      const isVisible = isItemVisibleForRole(item, userShortCode, userRoot, isNotificationEnabled);
       // console.log(`🔍 Nav Debug - Item "${item.label}" visibility:`, {
       //   isVisible,
       //   itemRoles: item.roles,
@@ -1264,13 +784,7 @@ const NavComponent = ({ isVisible, toggleNav, isMobile, onCollapseChange }) => {
       if (item.hasSub && item.subMenuItems) {
         const filteredSubItems = item.subMenuItems.filter(subItem => {
           // Pass parent roles to submenu visibility check
-          const subItemVisible = isItemVisibleForRole(
-            subItem, 
-            userShortCode, 
-            userRoot, 
-            userTransactionType,
-            item.roles // Pass parent's roles for inheritance check
-          );
+          const subItemVisible = isItemVisibleForRole(subItem, userShortCode, userRoot, isNotificationEnabled, item.roles);
           // console.log(`🔍 Nav Debug - SubItem "${subItem.label}" of "${item.label}" visibility:`, {
           //   subItemVisible,
           //   subItemRoles: subItem.roles,
@@ -1281,17 +795,16 @@ const NavComponent = ({ isVisible, toggleNav, isMobile, onCollapseChange }) => {
         });
         
         // Update the processed item with filtered subitems
-        processedItem.subMenuItems = filteredSubItems;
+        processedItem.subMenuItems = filteredSubItems.map(sub =>
+          sub.labelByTransactionType && userShortCode === 'loan_officer' && sub.labelByTransactionType[userTransactionType]
+            ? { ...sub, label: sub.labelByTransactionType[userTransactionType] }
+            : sub
+        );
         
         // Hide parent if no visible subitems (but only if it originally had subitems)
         if (filteredSubItems.length === 0 && item.hasSub) {
           processedItem.hidden = true;
         }
-      }
-
-      // Apply any label transformations
-      if (item.label === 'BM Transactions' && userShortCode === 'branch_manager') {
-        processedItem.displayLabel = 'Transactions';
       }
 
       return processedItem;
@@ -1535,4 +1048,5 @@ const NavComponent = ({ isVisible, toggleNav, isMobile, onCollapseChange }) => {
   );
 };
 
+export { MenuItems, isItemVisibleForRole };
 export default React.memo(NavComponent);

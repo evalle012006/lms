@@ -6,12 +6,13 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl } from '@/lib/graph/graph.util';
 import { requireSupportUser, loadRecord, fail } from '@/lib/support-edit-service';
 import { computeLoanReconciliation } from '@/lib/support-loan-reconcile';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const CC_TYPE = createGraphType('cashCollections',
     '_id dateAdded timeAdded status draft loanBalance mcbu csf noOfPayments advanceDays pastDue mcbuCol csfCollection')('rows');
 
-export default apiHandler({ get: reconcile });
+export default apiHandler({ get: reconcile }, { roles: R.ADMIN });
 
 async function reconcile(req, res) {
     const user = await requireSupportUser(req, res);

@@ -2,6 +2,7 @@ import { lockMessageForBody } from '@/lib/support-lock';
 import { apiHandler } from '@/services/api-handler';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const GROUP_TYPE = createGraphType('groups', `
@@ -21,7 +22,7 @@ slotNo
 export default apiHandler({
     post: updateGroup,
     get: getAllGroups
-});
+}, { roles: R.BM_LO });
 
 async function updateGroup(req, res) {
     { const __lockMsg = await lockMessageForBody(req.body, req?.auth?.sub); if (__lockMsg) return res.status(200).json({ success: false, error: true, message: __lockMsg }); }

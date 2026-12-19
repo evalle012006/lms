@@ -32,6 +32,7 @@ import { resolveWeeklyMcbuMinimum } from "@/lib/mcbu-target-utils";
 import { notifyMobileAppEligibility } from "@/services/mobile-eligibility-notifier";
 import { applyLoanAssignmentToClient } from "@/lib/client-assignment";
 import { guardApproval } from "@/lib/api/loanWriteGuard";
+import { R } from '@/lib/api/role-rules';
 
 const loanType = createGraphType("loans", LOAN_FIELDS);
 const groupType = createGraphType("groups", GROUP_FIELDS);
@@ -41,7 +42,7 @@ const graph = new GraphProvider();
 
 export default apiHandler({
   post: processData,
-});
+}, { roles: R.BM_SUP });
 
 /**
  * Create notification for loan approval

@@ -27,7 +27,7 @@ branches {
 export default apiHandler({
     get: getArea,
     post: updateArea
-});
+}, { access: 'admin', methods: ['post'] });
 
 async function getArea(req, res) {
     const { _id } = req.query;

@@ -7,6 +7,7 @@ import { MCBU_WITHDRAWAL_FIELDS, LOAN_FIELDS } from "@/lib/graph.fields";
 import { filterGraphFields } from '@/lib/graph.functions';
 import logger from '@/logger';
 import { getMcbuWithdrawRetainConfig, validateMcbuRetain } from "@/lib/mcbu-withdrawal-utils";
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -20,7 +21,7 @@ const loansType = createGraphType('loans', LOAN_FIELDS);
 
 export default apiHandler({
   post: update,
-});
+}, { roles: R.BM_LO });
 
 async function update(req, res) {
     { const __lockMsg = await lockMessageForBody(req.body, req?.auth?.sub); if (__lockMsg) return res.status(200).json({ success: false, error: true, message: __lockMsg }); }

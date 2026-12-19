@@ -6,6 +6,7 @@ import { getCurrentDate } from "@/lib/date-utils";
 import { GraphProvider } from "@/lib/graph/graph.provider";
 import { createGraphType, updateQl } from "@/lib/graph/graph.util";
 import { findCashCollections, findGroups, findLoans } from "@/lib/graph.functions";
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const loansType = createGraphType('loans', '_id');
@@ -14,7 +15,7 @@ const groupType = createGraphType('groups', '_id');
 
 export default apiHandler({
     post: save
-});
+}, { roles: R.BM_LO });
 
 async function save(req, res) {
     let data = req.body;

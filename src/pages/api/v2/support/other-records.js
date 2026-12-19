@@ -8,6 +8,7 @@ import { BRANCH_TYPE } from '@/lib/support-branch-lookup';
 import { requireSupportUser, fail } from '@/lib/support-edit-service';
 import { getSupportBranchScope } from '@/lib/support-edit-config';
 import { findBranches } from '@/lib/support-branch-lookup';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const esc = (s) => String(s ?? '').replace(/[%_]/g, '');
@@ -24,7 +25,7 @@ const KINDS = {
     management_transactions: { table: 'management_transactions', fields: '_id branch_id account_id transaction_type debit credit total_balance date_added remarks', date: 'date_added', branchCols: ['branch_id'], text: ['remarks', 'transaction_type'] },
 };
 
-export default apiHandler({ get: list });
+export default apiHandler({ get: list }, { roles: R.ADMIN });
 
 async function list(req, res) {
     const user = await requireSupportUser(req, res);

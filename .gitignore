@@ -9,6 +9,7 @@ logs
 src/pages/_app.js
 
 .env
+.env-bak
 
 .github/workflows/CD.yml
 .github/workflows/CI.yml

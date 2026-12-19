@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { XMarkIcon, CheckCircleIcon, UserCircleIcon } from '@heroicons/react/24/outline';
+import { X as XMarkIcon, CircleCheck as CheckCircleIcon, CircleUser as UserCircleIcon } from 'lucide-react';
 import { fetchWrapper } from '@/lib/fetch-wrapper';
 import { getApiBaseUrl } from '@/lib/constants';
 import { formatPricePhp } from '@/lib/utils';

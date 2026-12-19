@@ -14,7 +14,7 @@ rolesPermissions {
 export default apiHandler({
     get: getRole,
     post: updateRole
-});
+}, { access: 'admin', methods: ['post'] });
 
 async function getRole(req, res) {
     const { id } = req.query;
@@ -58,4 +58,4 @@ async function updateRole(req, res) {
     res.status(statusCode)
         .setHeader('Content-Type', 'application/json')
         .end(JSON.stringify(response));
-}
+}

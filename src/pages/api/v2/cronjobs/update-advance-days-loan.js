@@ -5,6 +5,7 @@ import { handleCron } from '@/lib/cron-guard';
 import { withRetry } from '@/lib/retry';
 import logger from '@/logger';
 import { LOAN_FIELDS } from '@/lib/graph.fields';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const LOAN_TYPE = createGraphType('loans', `${LOAN_FIELDS}`)('loans');
@@ -18,7 +19,7 @@ export default apiHandler({
     post: (req, res) => handleCron(req, res, 'update-advance-days-loan', updateLoans, {
         background: true, staleMinutes: 60, message: 'update loans run in background',
     }),
-});
+}, { roles: R.ADMIN });
 
 async function updateLoans() {
     logger.debug({ cron: 'start fetching loans' });

@@ -1,6 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { PlusIcon, ChevronRightIcon, ChevronDownIcon, MagnifyingGlassIcon } from '@heroicons/react/24/solid';
-import { BuildingOffice2Icon, MapIcon, HomeModernIcon } from '@heroicons/react/24/outline';
+import { Plus as PlusIcon, ChevronRight as ChevronRightIcon, ChevronDown as ChevronDownIcon, Search as MagnifyingGlassIcon, Building2 as BuildingOffice2Icon, Map as MapIcon, House as HomeModernIcon } from 'lucide-react';
 
 // Strict Roman numeral check (I..MMMCMXCIX) for whole words only.
 const ROMAN_RE = /^(?=[IVXLCDM])M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$/;

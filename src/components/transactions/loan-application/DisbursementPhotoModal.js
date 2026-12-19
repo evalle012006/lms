@@ -14,7 +14,7 @@
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { useSelector } from 'react-redux';
-import { XMarkIcon, CheckCircleIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
+import { X as XMarkIcon, CircleCheck as CheckCircleIcon, TriangleAlert as ExclamationTriangleIcon } from 'lucide-react';
 import { Fingerprint } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { fetchWrapper } from '@/lib/fetch-wrapper';
@@ -30,6 +30,7 @@ import FaceVerifyComparisonPanel from '@/components/transactions/loan-applicatio
 import DisbursementClientPhotoStep from '@/components/transactions/loan-application/DisbursementClientPhotoStep';
 import { canApproveFaceRecapture, MIN_RECAPTURE_REASON_LENGTH } from '@/lib/face-recapture-utils';
 import { isSystemAdmin } from '@/lib/ci-roles'; // used by canSkip below — skip this line if it's already imported
+import { uploadFetch } from '@/lib/upload-fetch';
 
 const DisbursementPhotoModal = ({
     show,
@@ -284,7 +285,7 @@ const DisbursementPhotoModal = ({
         formData.append('file', file);
         formData.append('origin', 'disbursement');
         formData.append('uuid', loans[0]?._id || `disbursement${Date.now()}`);
-        const res  = await fetch('/api/upload', { method: 'POST', body: formData });
+        const res  = await uploadFetch({ method: 'POST', body: formData });
         const ct   = res.headers.get('content-type') || '';
         if (!ct.includes('application/json'))
             throw new Error(res.status === 413 ? 'Photo is too large.' : `Upload error (${res.status}).`);

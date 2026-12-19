@@ -6,6 +6,7 @@ import {
     queryQl,
     insertQl,
 } from "@/lib/graph/graph.util";
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -32,7 +33,7 @@ const CASHBOOK_DESCRIPTION_TYPE = createGraphType(
 export default apiHandler({
     get: getDescriptions,
     post: saveDescription,
-});
+}, { roles: R.ADMIN, methods: ["post"] });
 
 // =====================================================
 // GET CASHBOOK DESCRIPTIONS

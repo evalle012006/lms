@@ -12,7 +12,7 @@ import ButtonOutline from '@/lib/ui/ButtonOutline';
 import ChildList from './ChildList';
 import { multiStyles, DropdownIndicator } from '@/styles/select';
 import { parseIds } from '@/lib/hierarchy-cascade';
-import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
+import { TriangleAlert as ExclamationTriangleIcon } from 'lucide-react';
 
 const validationSchema = yup.object({
     name:     yup.string().required('Name is required'),

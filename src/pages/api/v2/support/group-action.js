@@ -13,12 +13,13 @@ import { requireSupportUser, fail } from '@/lib/support-edit-service';
 import { ensureEditLock } from '@/lib/support-lock';
 import { getSupportBranchScope, getShortCode, MIN_REASON_LENGTH } from '@/lib/support-edit-config';
 import { planAddSlots, isDay } from '@/lib/support-group-actions';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const GROUP_TYPE = createGraphType('groups', '_id name branchId branchName loanOfficerId loanOfficerName capacity noOfClients availableSlots status occurence')('g');
 const EDIT_TYPE = createGraphType('support_edits', '_id')('edit_insert');
 
-export default apiHandler({ get: preview, post: act });
+export default apiHandler({ get: preview, post: act }, { roles: R.ADMIN });
 
 async function loadGroup(res, user, groupId) {
     if (!groupId) { fail(res, 'Pick a group.'); return null; }

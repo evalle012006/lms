@@ -2,7 +2,7 @@
  * Scenario suite: why a cashCollections row ("current") goes missing after a Daily→Weekly transfer
  * followed by a full-payment (offset / reloaner) on the next transaction date.
  *
- * REAL handlers: saveV2, auto-heal-loans. Data layer: in-memory fake Hasura (__mocks__/cc-harness.js),
+ * REAL handlers: saveV2. Data layer: in-memory fake Hasura (__mocks__/cc-harness.js),
  * including a JS port of the get_loans_per_group_cashcollection_collection_day_by_type native query.
  *
  * Tests tagged [REPRO] demonstrate a way `current` ends up blank/hidden. Tests tagged [OK] prove the
@@ -32,7 +32,6 @@ jest.mock('@/lib/graph.functions', () => {
 
 const h = require('../../__mocks__/cc-harness');
 const saveV2 = require('@/pages/api/v2/transactions/cash-collections/saveV2').default;
-const autoHeal = require('@/pages/api/v2/transactions/cash-collections/auto-heal-loans').default;
 
 /* ───────── ids / dates ───────── */
 const BLUE = 'grp-blue-daily', HAWK = 'grp-hawk-weekly', BRANCH = 'br-1', LO = 'lo-1';
@@ -256,7 +255,7 @@ describe('C. saveV2 – ways the row is lost', () => {
         h.setFault({ times: 1, afterCommit: true });
         const res = await post([row({ _id: undefined })]);
         expect(res.body.success).toBe(true);
-        expect(ccOn(TXN_DATE).length).toBeGreaterThan(1); // duplicates → later "fixed" by auto-heal (see D)
+        expect(ccOn(TXN_DATE).length).toBeGreaterThan(1); // duplicates (the old auto-heal-loans dedupe route was removed)
     });
 
     test('[GUARD] C10 UPDATE path retry after lost response is idempotent (still one row)', async () => {
@@ -300,91 +299,6 @@ describe('C. saveV2 – ways the row is lost', () => {
     });
 });
 
-/* ═════════════════════════ D. auto-heal dedupe ═════════════════════════ */
-describe('D. auto-heal-loans removeDoubleCC', () => {
-    const run = async () => { await autoHeal({ body: { loId: LO, currentDate: TXN_DATE }, auth: { sub: 'u' } }, { send: jest.fn() }); await flush(); };
-
-    test('[OK] D1 no duplicates → nothing deleted', async () => {
-        seed();
-        await post([row()]);
-        await run();
-        expect(ccOn(TXN_DATE)).toHaveLength(1);
-    });
-
-    test('[REPRO] D2 duplicate (same client/loan/balance/date) → the LATER row in query order is deleted', async () => {
-        seed();
-        await post([row()]);                            // real, finalized row (loanBalance 0)
-        // a second row for the same client+loan+balance (e.g. duplicate from C9, or a transfer artefact dated the same day)
-        h.db.cashCollections.push({ _id: 'dup-placeholder', clientId: CLIENT, groupId: HAWK, loanId: NEW_LOAN, dateAdded: TXN_DATE, origin: 'pre-save', draft: true, loanBalance: 0 });
-        await run();
-        expect(ccOn(TXN_DATE).map(c => c._id)).toEqual(['pre-1']);   // later-in-order row is deleted
-    });
-
-    test('[REPRO] D3 if a placeholder sorts first, the FINALIZED offset row is the one deleted (finality never compared) → `current` blank', async () => {
-        seed();
-        await post([row()]);
-        // put a same-key placeholder in front of the real row
-        h.db.cashCollections.unshift({ _id: 'dup-first', clientId: CLIENT, groupId: HAWK, loanId: NEW_LOAN, dateAdded: TXN_DATE, origin: 'pre-save', draft: true, loanBalance: 0 });
-        await run();
-        const left = ccOn(TXN_DATE);
-        expect(left.map(c => c._id)).toEqual(['dup-first']);   // the real transaction row was deleted
-        expect(left[0].draft).toBe(true);
-    });
-
-    test('[REPRO] D4 self-compare bug: paymentCollection is never actually compared (c.x === c.x)', async () => {
-        seed();
-        h.db.cashCollections.push(
-            { _id: 'r1', clientId: CLIENT, groupId: HAWK, loanId: NEW_LOAN, dateAdded: TXN_DATE, loanBalance: 100, paymentCollection: 500 },
-            { _id: 'r2', clientId: CLIENT, groupId: HAWK, loanId: NEW_LOAN, dateAdded: TXN_DATE, loanBalance: 100, paymentCollection: 999 },
-        );
-        await run();
-        expect(ccOn(TXN_DATE, c => c._id === 'r1' || c._id === 'r2')).toHaveLength(1); // different payments, still "duplicates"
-    });
-
-    test('[GUARD] D5 different loanId or different balance are kept', async () => {
-        seed();
-        h.db.cashCollections.push(
-            { _id: 'k1', clientId: CLIENT, groupId: HAWK, loanId: NEW_LOAN, dateAdded: TXN_DATE, loanBalance: 100 },
-            { _id: 'k2', clientId: CLIENT, groupId: HAWK, loanId: 'other-loan', dateAdded: TXN_DATE, loanBalance: 100 },
-            { _id: 'k3', clientId: CLIENT, groupId: HAWK, loanId: NEW_LOAN, dateAdded: TXN_DATE, loanBalance: 50 },
-        );
-        await run();
-        expect(ccOn(TXN_DATE, c => c._id.startsWith('k'))).toHaveLength(3);
-    });
-
-    test('[GUARD] D6 only the LO\'s groups with clients, only the given date are touched', async () => {
-        seed();
-        h.db.cashCollections.push({ _id: 'old-dup', clientId: CLIENT, groupId: HAWK, loanId: NEW_LOAN, dateAdded: TRF_DATE, loanBalance: 4000 });
-        await run();
-        expect(ccOn(TRF_DATE).map(c => c._id)).toContain('old-dup');
-    });
-
-    test('[GUARD] D8 groups with noOfClients = 0 are skipped entirely (e.g. last client offset) → duplicates stay', async () => {
-        seed();
-        h.db.groups.find(g => g._id === HAWK).noOfClients = 0;
-        h.db.cashCollections.push(
-            { _id: 'z1', clientId: CLIENT, groupId: HAWK, loanId: NEW_LOAN, dateAdded: TXN_DATE, loanBalance: 9 },
-            { _id: 'z2', clientId: CLIENT, groupId: HAWK, loanId: NEW_LOAN, dateAdded: TXN_DATE, loanBalance: 9 },
-        );
-        await run();
-        expect(ccOn(TXN_DATE, c => c._id.startsWith('z'))).toHaveLength(2);
-    });
-
-    test('[REPRO] D7 deletes are fire-and-forget: handler responds before they finish', async () => {
-        seed();
-        h.db.cashCollections.push(
-            { _id: 'x1', clientId: CLIENT, groupId: HAWK, loanId: NEW_LOAN, dateAdded: TXN_DATE, loanBalance: 7 },
-            { _id: 'x2', clientId: CLIENT, groupId: HAWK, loanId: NEW_LOAN, dateAdded: TXN_DATE, loanBalance: 7 },
-        );
-        const send = jest.fn();
-        await autoHeal({ body: { loId: LO, currentDate: TXN_DATE }, auth: { sub: 'u' } }, { send });
-        expect(send).toHaveBeenCalledWith({ success: true });  // already answered
-        await flush();
-        expect(ccOn(TXN_DATE, c => c._id.startsWith('x'))).toHaveLength(1);
-    });
-});
-
-/* ═════════════════════════ E. page mirror: closed-row branch ═════════════════════════ */
 describe('E. page `status === "closed"` branch (current.find(transfer !== true))', () => {
     test('[OK] E1 a real row is picked → ids come from the cash collection', async () => {
         seed();

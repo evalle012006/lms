@@ -1,6 +1,7 @@
+import { isAdminLevel } from '@/lib/roles';
 import React, { useEffect, useState } from "react";
 import Layout from "@/components/Layout";
-import { PlusIcon, CalendarIcon, FunnelIcon, XMarkIcon, CheckIcon } from '@heroicons/react/24/solid';
+import { Plus as PlusIcon, Calendar as CalendarIcon, Filter as FunnelIcon, X as XMarkIcon, Check as CheckIcon } from 'lucide-react';
 import TableComponent from '@/lib/table';
 import { fetchWrapper } from "@/lib/fetch-wrapper";
 import { useSelector } from "react-redux";
@@ -1065,8 +1066,8 @@ const McbuWithdrawalPage = () => {
             action: (rowData) => {
                 handleDeleteRow(rowData);
             },
-            // Only show delete option for pending items AND non-loan officers
-            hidden: (rowData) => rowData.status !== 'pending' || currentUser.role.rep >= 4
+            // Only admin-level users may delete, and only pending requests (the API enforces both)
+            hidden: (rowData) => rowData.status !== 'pending' || !isAdminLevel(currentUser)
         }
     ];
     

@@ -7,13 +7,14 @@ import { createGraphType, insertQl, queryQl, updateQl } from '@/lib/graph/graph.
 import { LOAN_FIELDS } from '@/lib/graph.fields';
 import { createBadDebtCollectionsType } from '@/pages/api/v2/other-transactions/badDebtCollection/common';
 import { generateUUID } from '@/lib/utils';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const loanType = createGraphType("loans", LOAN_FIELDS)();
 
 export default apiHandler({
   post: save,
-});
+}, { roles: R.BM_LO });
 
 async function save(req, res) {
     { const __lockMsg = await lockMessageForBody(req.body, req?.auth?.sub); if (__lockMsg) return res.status(200).json({ success: false, error: true, message: __lockMsg }); }

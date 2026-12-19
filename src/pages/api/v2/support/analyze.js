@@ -4,8 +4,9 @@
 import { apiHandler } from '@/services/api-handler';
 import { requireSupportUser, fail } from '@/lib/support-edit-service';
 import { analyzeLoan } from '@/lib/support-analyze-service';
+import { R } from '@/lib/api/role-rules';
 
-export default apiHandler({ get: analyze });
+export default apiHandler({ get: analyze }, { roles: R.ADMIN });
 
 async function analyze(req, res) {
     const user = await requireSupportUser(req, res);

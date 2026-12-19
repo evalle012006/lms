@@ -1,8 +1,9 @@
 import { apiHandler } from "@/services/api-handler";
 import { logAudit } from "@/lib/audit";
 import { GraphProvider } from "@/lib/graph/graph.provider";
-import { deleteQl, createGraphType } from "@/lib/graph/graph.util";
+import { deleteQl, queryQl, createGraphType } from "@/lib/graph/graph.util";
 import { MCBU_WITHDRAWAL_FIELDS } from "@/lib/graph.fields";
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -14,7 +15,7 @@ const mcbuWithdrawalsType = createGraphType(
 
 export default apiHandler({
   delete: remove
-});
+}, { roles: R.ADMIN });
 
 async function remove(req, res) {
   // Get the ID from the URL parameter
@@ -28,6 +29,22 @@ async function remove(req, res) {
   }
   
   try {
+    // Guard: only a request that has not been decided yet may be deleted. An approved one has already moved
+    // MCBU / CSF and a rejected one is part of the audit trail: those are reverted / corrected through Support instead.
+    const found = await graph.query(
+      queryQl(mcbuWithdrawalsType(), { where: { _id: { _eq: id } }, limit: 1 })
+    ).then(r => r.data?.mcbu_withdrawals?.[0]);
+
+    if (!found) {
+      return res.status(404).json({ error: true, message: "MCBU Withdrawal not found" });
+    }
+    if (found.status !== 'pending') {
+      return res.status(409).json({
+        error: true,
+        message: `Only pending withdrawals can be deleted (this one is ${found.status}). Ask Support to correct it.`
+      });
+    }
+
     // Use the deleteQl function to create the delete mutation
     const result = await graph.mutation(
       deleteQl(mcbuWithdrawalsType(), { 

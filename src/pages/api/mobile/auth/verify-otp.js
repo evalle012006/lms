@@ -1,4 +1,4 @@
-import getConfig from 'next/config';
+import { serverRuntimeConfig } from '@/lib/runtime-config';
 import moment from 'moment';
 import bcrypt from 'bcryptjs';
 
@@ -13,7 +13,6 @@ import { logEnrollmentAttempt } from '@/services/enrollment-attempt-log';
 import { generateUUID } from '@/lib/utils';
 import { normalizePhone } from '@/lib/phone-utils';
 
-const { serverRuntimeConfig } = getConfig();
 const graph = new GraphProvider();
 
 const MAX_ATTEMPTS = 3;

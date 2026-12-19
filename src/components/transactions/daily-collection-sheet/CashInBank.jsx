@@ -3,7 +3,8 @@ import moment from "moment";
 import { fetchWrapper } from "@/lib/fetch-wrapper";
 import { getApiBaseUrl } from "@/lib/constants";
 
-const CashInBank = ({ branchId, selectedDate }) => {
+// canEdit: branch managers, supervisors and admin/support. Loan officers and finance see it read-only (the API enforces the same).
+const CashInBank = ({ branchId, selectedDate, canEdit = false }) => {
   const apiBaseUrl = getApiBaseUrl();
 
   const accountsApiUrl =
@@ -733,7 +734,8 @@ const CashInBank = ({ branchId, selectedDate }) => {
             </div>
         </div>
 
-        <div className="bank-save-row">
+        {canEdit && (
+          <div className="bank-save-row">
             <button
               type="button"
               className="bank-save-btn"
@@ -755,6 +757,7 @@ const CashInBank = ({ branchId, selectedDate }) => {
                   : "Save Bank Information"}
             </button>
         </div>
+        )}
 
         {/* ======================================================
             TABLE

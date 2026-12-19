@@ -4,6 +4,7 @@ import { logAudit } from "@/lib/audit";
 import { GraphProvider } from "@/lib/graph/graph.provider";
 import { updateQl, createGraphType } from "@/lib/graph/graph.util";
 import { MCBU_WITHDRAWAL_FIELDS } from "@/lib/graph.fields";
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const mcbuWithdrawalsType = createGraphType(
@@ -13,7 +14,7 @@ const mcbuWithdrawalsType = createGraphType(
 
 export default apiHandler({
   post: bulkReject,
-});
+}, { roles: R.BM_SUP });
 
 async function bulkReject(req, res) {
   try {

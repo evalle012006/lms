@@ -3,6 +3,7 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
 import { findUserById } from '@/lib/graph.functions';
 import { logAudit } from '@/lib/audit';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const CSF_BRANCH_TYPE = createGraphType('branches', '_id name code csfEnabled')('csfBranch');
@@ -10,7 +11,7 @@ const CSF_BRANCH_TYPE = createGraphType('branches', '_id name code csfEnabled')(
 // Only root / admin (rep 1) may change the branch-level CSF switch.
 const canToggleBranchCsf = (user) => !!(user?.root || user?.role?.rep === 1);
 
-export default apiHandler({ post: setBranchCsfEnabled });
+export default apiHandler({ post: setBranchCsfEnabled }, { roles: R.ADMIN });
 
 async function setBranchCsfEnabled(req, res) {
     const { branchId, csfEnabled } = req.body;

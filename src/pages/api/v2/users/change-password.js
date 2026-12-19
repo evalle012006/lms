@@ -36,7 +36,9 @@ async function changePassword(req, res) {
     let statusCode = 200;
     let response = {};
 
-    const { _id, newPassword } = req.body;
+    // The account being changed is ALWAYS the logged-in caller (token subject); a user id in the body is ignored.
+    const _id = req.auth?.sub;
+    const { newPassword } = req.body;
     // Temp passwords are often pasted with stray whitespace.
     const currentPassword = typeof req.body.currentPassword === 'string' ? req.body.currentPassword.trim() : req.body.currentPassword;
 

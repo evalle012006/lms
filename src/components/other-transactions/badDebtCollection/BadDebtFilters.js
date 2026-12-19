@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import Select from 'react-select';
-import { FunnelIcon, XMarkIcon, CalendarIcon } from '@heroicons/react/24/outline';
+import { Filter as FunnelIcon, X as XMarkIcon, Calendar as CalendarIcon } from 'lucide-react';
 import moment from 'moment';
 
 const BadDebtFilters = ({ onFilterChange, tabName }) => {

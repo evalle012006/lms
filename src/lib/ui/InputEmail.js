@@ -1,5 +1,5 @@
 import React from 'react'
-import { XCircleIcon } from '@heroicons/react/24/solid';
+import { CircleX as XCircleIcon } from 'lucide-react';
 
 const InputEmail = ({ name, value='', label, placeholder, disabled, onChange, setFieldValue, errors, className = '', width }) => {
     const handleClick = () => {

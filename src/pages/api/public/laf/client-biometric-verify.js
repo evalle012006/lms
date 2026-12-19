@@ -5,11 +5,10 @@
 import { verifyAuthenticationResponse } from '@simplewebauthn/server';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
-import getConfig from 'next/config';
+import { serverRuntimeConfig } from '@/lib/runtime-config';
 import jwt from 'jsonwebtoken';
 import moment from 'moment';
 
-const { serverRuntimeConfig } = getConfig();
 const graph = new GraphProvider();
 
 const CLIENT_TYPE = createGraphType('client', `
