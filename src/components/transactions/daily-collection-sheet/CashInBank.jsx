@@ -747,6 +747,14 @@ const CashInBank = ({ branchId, selectedDate, canEdit = false }) => {
             <button
               type="button"
               className="bank-save-btn"
+              onClick={handleSaveOpeningBalances}
+              disabled={savingOpeningBalances || !branchId}
+            >
+              {savingOpeningBalances ? "Saving..." : "Save Opening Balances"}
+            </button>
+            <button
+              type="button"
+              className="bank-save-btn"
               onClick={handleSaveBankInformation}
               disabled={savingBanks || loadingBanks || !branchId}
             >
