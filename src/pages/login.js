@@ -454,8 +454,15 @@ const LoginPage = () => {
         }
     };
 
-    const handleKeyPress = (e) => {
-        if (e.key === 'Enter') {
+    // Submit on Enter from the email/password inputs. The masked password
+    // library can swallow the key, so native implicit form submission is not
+    // reliable; handle it explicitly (capture phase) and block the native path
+    // so the form is never submitted twice.
+    const handleFormKeyDown = (e) => {
+        if (e.key !== 'Enter' || e.nativeEvent?.isComposing) return;
+        if (e.target?.tagName !== 'INPUT') return;
+        e.preventDefault();
+        if (!isSubmitting) {
             handleSubmit(e);
         }
     };
@@ -509,6 +516,7 @@ const LoginPage = () => {
                             ref={formRef}
                             key={formKey}
                             onSubmit={handleSubmit} 
+                            onKeyDownCapture={handleFormKeyDown}
                             autoComplete={isAutofillEnabled ? "on" : "off"} 
                             method="post"
                             action="/login"
