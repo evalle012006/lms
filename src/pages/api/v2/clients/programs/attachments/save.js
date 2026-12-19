@@ -9,6 +9,7 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, insertQl } from '@/lib/graph/graph.util';
 import { CLIENT_PROGRAM_ATTACHMENT_FIELDS } from '@/lib/graph.fields';
 import { generateUUID } from '@/lib/utils';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -17,7 +18,7 @@ const ATTACHMENT_TYPE = createGraphType(
     CLIENT_PROGRAM_ATTACHMENT_FIELDS
 )('client_program_attachments');
 
-export default apiHandler({ post: save });
+export default apiHandler({ post: save }, { roles: R.BM_LO });
 
 async function save(req, res) {
     const userId = req.auth.sub;

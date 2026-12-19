@@ -10,7 +10,7 @@ const graph = new GraphProvider();
 
 export default apiHandler({
     post: save
-});
+}, { access: 'admin', methods: ['post'] });
 
 async function save(req, res) {
     const holidayData = {

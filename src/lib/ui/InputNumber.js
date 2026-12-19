@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { XCircleIcon } from '@heroicons/react/24/solid';
+import { CircleX as XCircleIcon } from 'lucide-react';
 import { useEffect } from 'react';
 
 const InputNumber = ({ name, value=0, label, placeholder, disabled, onChange, onBlur, setFieldValue, errors, className = '', filter = false }) => {

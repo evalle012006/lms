@@ -5,7 +5,11 @@ import { gql } from 'apollo-boost';
 
 const graph = new GraphProvider();
 
+// `name` is pasted into the GraphQL text, so only these constants are accepted.
+const ALLOWED_NAMES = ['get_daily_collection_sheet_v2', 'get_daily_collection_summary'];
+
 export const runNamedQuery = async (name, branchId, selectedDate) => {
+    if (!ALLOWED_NAMES.includes(name)) throw new Error('Unknown DCS query.');
     const response = await graph.apollo.query({
         query: gql`
             query ${name} ($args: ${name}_arguments!) {

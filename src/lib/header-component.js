@@ -2,17 +2,10 @@ import React, { useState, useRef, useEffect } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/router';
 import { useSelector } from 'react-redux';
-import { 
-  ArrowRightOnRectangleIcon,
-  UserIcon,
-  ChevronDownIcon,
-  PencilSquareIcon,
-  Cog6ToothIcon,
-  LockClosedIcon,
-  LockOpenIcon,
-  SignalSlashIcon
-} from '@heroicons/react/24/solid';
+import { LogOut as ArrowRightOnRectangleIcon, User as UserIcon, ChevronDown as ChevronDownIcon, SquarePen as PencilSquareIcon, Settings as Cog6ToothIcon, Lock as LockClosedIcon, LockOpen as LockOpenIcon, WifiOff as SignalSlashIcon } from 'lucide-react';
 import NotificationBell from '@/components/notifications/NotificationBell';
+import TicketToaster from '@/components/notifications/TicketToaster';
+import QuickTicket from '@/components/tickets/QuickTicket';
 import { useSignedUrl } from 'hooks/useSignedUrl';
 import { getApiBaseUrl } from '@/lib/constants';
 import { fetchWrapper } from '@/lib/fetch-wrapper';
@@ -166,6 +159,8 @@ const HeaderComponent = () => {
 
         {/* Notification Bell - NEW */}
         <NotificationBell />
+        <TicketToaster />
+        <QuickTicket />
 
         {/* User Profile Dropdown */}
         <div className="relative" ref={dropdownRef}>

@@ -8,6 +8,7 @@ import { logAudit } from '@/lib/audit';
 import { buildRevertAuditEvents } from '@/lib/audit-lor';
 import { apiHandler } from '@/services/api-handler';
 import moment from 'moment';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const CASH_COLLECTION_TYPE = createGraphType('cashCollections', `${CASH_COLLECTIONS_FIELDS}`)
@@ -17,7 +18,7 @@ const GROUP_TYPE = createGraphType('groups', `${GROUP_FIELDS}`)
 
 export default apiHandler({
     post: revert,
-});
+}, { roles: R.BM_SUP });
 
 let statusCode = 200;
 let response = {};

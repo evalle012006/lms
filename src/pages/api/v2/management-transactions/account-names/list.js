@@ -2,12 +2,13 @@ import { apiHandler } from "@/services/api-handler";
 import { GraphProvider } from "@/lib/graph/graph.provider";
 import { createGraphType, queryQl } from "@/lib/graph/graph.util";
 import { MANAGEMENT_ACCOUNT_FIELD } from "@/lib/graph.fields";
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
 export default apiHandler({
     get: list,
-});
+}, { roles: R.ADMIN });
 
 async function list(req, res) {
     const { accountTypeId, accountType } = req.query;

@@ -9,7 +9,7 @@ const txnSettingsType = createGraphType('transactionSettings', TRANSACTION_SETTI
 export default apiHandler({
     post: updateTransactionsSettings,
     get: getTransactionsSettings
-});
+}, { access: 'admin', methods: ['post'] });
 
 async function getTransactionsSettings(req, res) {
     const { data } = await graph.query(queryQl(txnSettingsType));

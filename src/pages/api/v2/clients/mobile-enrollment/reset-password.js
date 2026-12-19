@@ -4,6 +4,7 @@ import { apiHandler } from '@/services/api-handler';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
 import { generateInitialPassword } from '@/lib/generate-initial-password';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -11,7 +12,7 @@ const CLIENT_ACCOUNT_TYPE = createGraphType('client_accounts', `
   _id status
 `)('client_accounts');
 
-export default apiHandler({ post: resetPassword });
+export default apiHandler({ post: resetPassword }, { roles: R.BM_LO });
 
 // Staff-mediated reset — this exists specifically because self-service
 // "forgot password" would need SMS or email to verify the request, and

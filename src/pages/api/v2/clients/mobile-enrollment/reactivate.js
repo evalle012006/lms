@@ -1,6 +1,7 @@
 import { apiHandler } from '@/services/api-handler';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -8,7 +9,7 @@ const CLIENT_ACCOUNT_TYPE = createGraphType('client_accounts', `
   _id client_id status
 `)('client_accounts');
 
-export default apiHandler({ post: reactivate });
+export default apiHandler({ post: reactivate }, { roles: R.BM_LO });
 
 async function reactivate(req, res) {
     try {

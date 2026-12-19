@@ -1,6 +1,6 @@
 import React from 'react';
 import PhotoCapture from '@/components/clients/PhotoCapture';
-import { ShieldCheckIcon } from '@heroicons/react/24/outline';
+import { ShieldCheck as ShieldCheckIcon } from 'lucide-react';
 
 const LAFPhotoStep = ({ onPhotoReady, uploading, preview, offlineModeActive = false }) => (
     <div className="space-y-5">

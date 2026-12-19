@@ -6,6 +6,7 @@ import { resolveCohEditPermission } from '@/lib/coh-permissions';
 import { apiHandler } from '@/services/api-handler';
 import { logAudit } from '@/lib/audit';
 import { validateBranchCode } from '@/lib/branch-code';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -52,7 +53,7 @@ const BRANCH_UPDATE_RETURN_TYPE = createGraphType('branches', `
 export default apiHandler({
     get: getBranch,
     post: updateBranch
-});
+}, { roles: R.ADMIN });
 
 async function getBranch(req, res) {
     const { _id = null, code = null, date } = req.query;

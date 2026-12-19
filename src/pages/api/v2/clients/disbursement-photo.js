@@ -12,12 +12,13 @@ import { isOfflineModeActive } from '@/lib/offline-mode';
 import { disbursementClientPhotoPrefix, objectExists } from '@/lib/api/spaces-object';
 import { logAudit }     from '@/lib/audit';
 import { generateUUID } from '@/lib/utils';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const LOAN_TYPE  = createGraphType('loans', '_id clientId branchId status ldfApproved fullName');
 const PHOTO_TYPE = createGraphType('disbursement_client_photos', DISBURSEMENT_CLIENT_PHOTO_FIELDS);
 
-export default apiHandler({ post: saveDisbursementClientPhoto });
+export default apiHandler({ post: saveDisbursementClientPhoto }, { roles: R.BM_LO });
 
 const fail = (res, message) => res.status(200).json({ success: false, message });
 

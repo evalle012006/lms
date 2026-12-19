@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { ChevronDownIcon, XMarkIcon } from '@heroicons/react/24/solid';
+import { ChevronDown as ChevronDownIcon, X as XMarkIcon } from 'lucide-react';
 
 const MultiSelectDropdown = ({ options, selectedValues, onChange, placeholder }) => {
     const [isOpen, setIsOpen] = useState(false);

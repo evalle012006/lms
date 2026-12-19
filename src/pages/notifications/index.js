@@ -14,12 +14,8 @@ import {
     markAllNotificationsAsRead
 } from '@/redux/actions/notificationActions';
 import { setCurrentPageTitle } from '@/redux/actions/globalActions';
-import {
-    BellIcon,
-    FunnelIcon,
-    CheckIcon,
-    ArrowPathIcon
-} from '@heroicons/react/24/outline';
+import { Bell as BellIcon, Filter as FunnelIcon, Check as CheckIcon, RefreshCw as ArrowPathIcon } from 'lucide-react';
+import { notifData } from '@/components/tickets/ticket-ui';
 
 const ITEMS_PER_PAGE = 20;
 
@@ -52,9 +48,9 @@ const NotificationsPage = () => {
     const router = useRouter();
     const hasFetched = useRef(false);
 
-    // Check if notifications are enabled from SYSTEM settings (not transaction settings)
-    const systemSettings = useSelector(state => state.systemSettings?.data);
-    const isNotificationEnabled = systemSettings?.enableNotifications !== false;
+    // Support-ticket updates are always on, so the page always loads; the list API only returns ticket updates
+    // while the general notifications switch (System settings) is off.
+    const isNotificationEnabled = true;
 
     // Support both 'notification' (singular) and 'notifications' (plural) state keys
     const notificationState = useSelector(state => {
@@ -206,6 +202,13 @@ const NotificationsPage = () => {
             case 'transaction_closed':
             case 'branch_transaction_approved':
                 router.push('/transactions/cash-collection');
+                break;
+            case 'ticket_created':
+            case 'ticket_assigned':
+            case 'ticket_status':
+            case 'ticket_comment':
+            case 'ticket_duplicate':
+                router.push(notifData(notification).url || '/tickets');
                 break;
             default:
                 break;

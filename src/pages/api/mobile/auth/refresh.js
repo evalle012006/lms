@@ -1,4 +1,4 @@
-import getConfig from 'next/config';
+import { serverRuntimeConfig } from '@/lib/runtime-config';
 import moment from 'moment';
 
 const jwt = require('jsonwebtoken');
@@ -9,7 +9,6 @@ import { createGraphType, queryQl } from '@/lib/graph/graph.util';
 import { hashToken, issueRefreshToken } from '@/services/refresh-token-service';
 import { buildClientTokenPayload, requiresPasswordChange } from '@/lib/client-password-change';
 
-const { serverRuntimeConfig } = getConfig();
 const graph = new GraphProvider();
 
 const REFRESH_TOKEN_TYPE = createGraphType('client_refresh_tokens', `

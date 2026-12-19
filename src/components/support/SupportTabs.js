@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 
 const TABS = [
+    { href: '/tickets', label: 'Ticket inbox', icon: '🎫', help: 'Tickets raised by branches and staff. Take one, reply, and close it.' },
     { href: '/support/cases', label: 'Reported cases', icon: '📨', help: 'Start here. Paste what the branch sent and follow the steps.' },
     { href: '/support/transaction-editor', label: 'Manual Editor', icon: '✏️', help: 'Open any client, loan or collection and correct it, with checks and an edit trail.' },
     { href: '/support/other-transactions', label: 'Other transactions', icon: '🔁', help: 'Fund transfers, client transfers and management transactions.' },

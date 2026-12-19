@@ -8,15 +8,7 @@ import { getApiBaseUrl } from '@/lib/constants';
 import moment from 'moment';
 import { Formik } from 'formik';
 import * as yup from 'yup';
-import {
-  PlusIcon,
-  CalendarDaysIcon,
-  PencilIcon,
-  TrashIcon,
-  CheckCircleIcon,
-  ExclamationTriangleIcon,
-  XMarkIcon
-} from '@heroicons/react/24/outline';
+import { Plus as PlusIcon, CalendarDays as CalendarDaysIcon, Pencil as PencilIcon, Trash2 as TrashIcon, CircleCheck as CheckCircleIcon, TriangleAlert as ExclamationTriangleIcon, X as XMarkIcon } from 'lucide-react';
 
 const ModernInput = ({ 
   name, 

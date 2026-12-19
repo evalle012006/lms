@@ -15,6 +15,7 @@ import { getApiBaseUrl } from '@/lib/constants';
 import { CLOSING_DOC_TYPES, getClosingDocMaxBytes } from '@/lib/closing-documents.constants';
 import DocumentViewerModal from './DocumentViewerModal';
 import LoanVerificationSection from './LoanVerificationSection';
+import { uploadFetch } from '@/lib/upload-fetch';
 
 export default function BranchClosingDocumentsModal({
     isOpen,
@@ -182,7 +183,7 @@ export default function BranchClosingDocumentsModal({
         formData.append('origin', 'branch-closing-documents');
         formData.append('uuid', `${branchId}/${dateFor}/${docType}/v${nextVersion}`);
 
-        const uploadResponse = await fetch('/api/upload', { method: 'POST', body: formData });
+        const uploadResponse = await uploadFetch({ method: 'POST', body: formData });
         const uploadResult = await uploadResponse.json();
         if (!uploadResult.fileKey) throw new Error(`Upload failed for ${docType}`);
 

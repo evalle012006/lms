@@ -1,5 +1,5 @@
 import React from 'react'
-import { XCircleIcon, CalendarDaysIcon } from '@heroicons/react/24/solid';
+import { CircleX as XCircleIcon, CalendarDays as CalendarDaysIcon } from 'lucide-react';
 
 const InputText = ({ name, value = '', label, placeholder, disabled, onChange, onBlur, onFocus, setFieldValue, errors, closeIcon = true, className = '', onPaste, filter=false, autofocus=false }) => {
     const handleClick = () => {

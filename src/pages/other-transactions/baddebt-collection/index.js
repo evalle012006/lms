@@ -12,7 +12,7 @@ import {
     setOriginalBadDebtCollectionList 
 } from "@/redux/actions/badDebtCollectionActions";
 import { fetchWrapper } from "@/lib/fetch-wrapper";
-import { PlusIcon, BanknotesIcon, UsersIcon, CurrencyDollarIcon } from '@heroicons/react/24/solid';
+import { Plus as PlusIcon, Banknote as BanknotesIcon, Users as UsersIcon, CircleDollarSign as CurrencyDollarIcon } from 'lucide-react';
 import AddUpdateBadDebtCollection from "@/components/other-transactions/badDebtCollection/AddUpdateBadDebtDrawer";
 import { formatPricePhp } from "@/lib/utils";
 import { TabPanel, useTabs } from "react-headless-tabs";

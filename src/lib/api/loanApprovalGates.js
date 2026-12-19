@@ -30,7 +30,7 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl } from '@/lib/graph/graph.util';
 import { findBranches, findUserById, loadSettingsSystemDate } from '@/lib/graph.functions';
 import { resolveLoanBranchScope } from '@/lib/api/resolveLoanBranchScope';
-import { approvalMode } from '@/lib/loan-application-v2-gate';
+import { approvalMode } from '@/lib/loan-application-gate';
 
 const graph = new GraphProvider();
 const TZ = 'Asia/Manila';

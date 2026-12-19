@@ -6,10 +6,9 @@ import { generateRegistrationOptions } from '@simplewebauthn/server';
 import { apiHandler } from '@/services/api-handler';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl } from '@/lib/graph/graph.util';
-import getConfig from 'next/config';
+import { serverRuntimeConfig } from '@/lib/runtime-config';
 import jwt from 'jsonwebtoken';
 
-const { serverRuntimeConfig } = getConfig();
 const graph = new GraphProvider();
 
 const CLIENT_TYPE = createGraphType('client', `

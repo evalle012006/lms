@@ -16,7 +16,7 @@ const BRANCH_TYPE = createGraphType('branches', `
 
 export default apiHandler({
     post: save
-});
+}, { access: 'admin', methods: ['post'] });
 
 async function save(req, res) {
     const { name = null, code = null, phoneNumber = null, email = null, address = null, areaId = null, divisionId = null,  regionId = null } = req.body;
@@ -81,4 +81,4 @@ async function save(req, res) {
     res.status(statusCode)
         .setHeader('Content-Type', 'application/json')
         .end(JSON.stringify(response));
-}
+}

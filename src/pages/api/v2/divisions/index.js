@@ -24,7 +24,7 @@ managers (where: {
 export default apiHandler({
     get: getDivision,
     post: updateDivision
-});
+}, { access: 'admin', methods: ['post'] });
 
 async function getDivision(req, res) {
     const { _id } = req.query;

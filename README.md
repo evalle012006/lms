@@ -76,14 +76,6 @@ For testing, run the following:
 
 The project uses react-toastify. For documentation, refer to this link https://fkhadra.github.io/react-toastify/introduction
 
-### **MongoDB Connection**
-
-The MongoDB Atlas configuration is set to whitelist IP Addresses that will only connect to the app. An error might be encountered when running the app without adding the developers IP Address to the whitelist. 
-
-To add your IP Address, simply login to the MongoDB Atlas account (for Castle Digital) and go to Network Access.
-
-_For more information, please refer/talk to any senior devs_
-
 ### **File Structure**
 
 All files that are needed for compile is under the _src_ folder. To import, simply use ``` @/[path] ``` without the ``` src ``` declaration as it is already configured to path under ``` src ```.
@@ -93,7 +85,5 @@ All files that are needed for compile is under the _src_ folder. To import, simp
 For jest, redux and api references, please refer to the sample pages: 
 
 - Jest: ```__tests__/index.test.js ```
-- Jest with Mongo: ```__tests__/db.test.js ```
 - API Routing: ``` src/pages/api/index.js ```
-- MongoDB Query: ``` src/pages/api/db.js ```
 - Redux: ``` ```

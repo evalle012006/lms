@@ -8,7 +8,7 @@ import Select from 'react-select';
 import Breadcrumbs from "../Breadcrumbs";
 import moment from 'moment';
 import { useRouter } from 'next/router';
-import { ArrowLeftCircleIcon } from '@heroicons/react/24/solid';
+import { CircleArrowLeft as ArrowLeftCircleIcon } from 'lucide-react';
 import ButtonSolid from "@/lib/ui/ButtonSolid";
 import RadioButton from "@/lib/ui/radio-button";
 import { useDispatch } from "node_modules/react-redux/es/exports";

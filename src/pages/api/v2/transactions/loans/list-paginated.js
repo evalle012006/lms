@@ -28,7 +28,7 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl, aggregateQl } from '@/lib/graph/graph.util';
 import { findUserById, loadSettingsSystemDate } from '@/lib/graph.functions';
 import { resolveLoanBranchScope } from '@/lib/api/resolveLoanBranchScope';
-import { canViewRejectedLoans } from '@/lib/loan-application-v2-gate';
+import { canViewRejectedLoans } from '@/lib/loan-application-gate';
 
 const graph = new GraphProvider();
 const TZ = 'Asia/Manila';

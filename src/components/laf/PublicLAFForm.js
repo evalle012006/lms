@@ -16,6 +16,7 @@ import { useLAFOfflineQueue, MAX_ENTRIES } from '@/hooks/useLAFOfflineQueue';
 import { usePublicSignedUrl }               from '@/hooks/usePublicSignedUrl';
 import { checkRealConnectivity } from '@/lib/check-online';
 import { isBlank, isPlaceholderValue, isValidGovernmentId } from '@/lib/validation-utils';
+import { uploadFetch } from '@/lib/upload-fetch';
 
 // ID number format validation — regex + friendly hint per type
 const ID_FORMAT_RULES = {
@@ -486,7 +487,7 @@ const PublicLAFForm = ({
         const compressed = await compressImage(file);
         const fd = new FormData();
         fd.append('file', compressed); fd.append('origin', origin); fd.append('uuid', uuid || `laf${Date.now()}`);
-        const res = await fetch('/api/upload', { method: 'POST', body: fd });
+        const res = await uploadFetch({ method: 'POST', body: fd });
         const ct = res.headers.get('content-type') || '';
         if (!ct.includes('application/json')) throw new Error(res.status === 413 ? 'File too large.' : `Upload error (${res.status})`);
         const data = await res.json();

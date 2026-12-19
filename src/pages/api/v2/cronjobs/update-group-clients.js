@@ -5,6 +5,7 @@ import { apiHandler } from '@/services/api-handler';
 import { handleCron } from '@/lib/cron-guard';
 import { withRetry } from '@/lib/retry';
 import logger from '@/logger';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const GROUP_TYPE = createGraphType('groups', `
@@ -26,7 +27,7 @@ export default apiHandler({
     post: (req, res) => handleCron(req, res, 'update-group-clients', updateGroups, {
         background: true, staleMinutes: 60, message: 'update groups run in background',
     }),
-});
+}, { roles: R.ADMIN });
 
 function buildUpdate(group) {
     const loans = group.loans;

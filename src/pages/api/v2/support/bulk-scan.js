@@ -4,8 +4,9 @@ import { apiHandler } from '@/services/api-handler';
 import { requireSupportUser, fail } from '@/lib/support-edit-service';
 import { getSupportBranchScope } from '@/lib/support-edit-config';
 import { scan } from '@/lib/support-bulk-service';
+import { R } from '@/lib/api/role-rules';
 
-export default apiHandler({ get: bulkScan });
+export default apiHandler({ get: bulkScan }, { roles: R.ADMIN });
 
 async function bulkScan(req, res) {
     const user = await requireSupportUser(req, res);

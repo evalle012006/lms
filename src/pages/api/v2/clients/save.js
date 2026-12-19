@@ -12,6 +12,7 @@ import logger from '@/logger';
 import { isAboveBranchLevel } from '@/lib/ci-roles';
 import { findDuplicateMatches, isBlockingMatch, toMatchSummary } from '@/lib/duplicate-clients-guard';
 import { logAudit } from '@/lib/audit';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const CLIENT_TYPE = createGraphType('client', `
@@ -20,7 +21,7 @@ ${CLIENT_FIELDS}
 
 export default apiHandler({
     post: save,
-});
+}, { roles: R.BM_LO });
 
 async function save(req, res) {
     const user_id = req?.auth?.sub;

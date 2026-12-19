@@ -20,6 +20,7 @@ import { multiStyles, DropdownIndicator } from "@/styles/select";
 import { getApiBaseUrl, ACCELERATED_WEEKLY_CATEGORIES } from "@/lib/constants";
 import PrivateImage from "@/components/common/PrivateImage";
 import moment from "moment";
+import { uploadFetch } from '@/lib/upload-fetch';
 
 const DEFAULT_USER = {};
 const DEFAULT_ROLES = [];
@@ -336,7 +337,7 @@ const AddUpdateUser = ({ mode = 'add', user = DEFAULT_USER, roles = DEFAULT_ROLE
 
             setUploading(true);
             try {
-                const response = await fetch('/api/upload', {
+                const response = await uploadFetch({
                     method: 'POST',
                     body: formData,
                 });

@@ -29,6 +29,8 @@ export function classifyCases(existing, cand, windowDays = 14) {
  * Per branch (by:'branch') or per loan officer (by:'lo') summary of the cases in a period.
  * Returns { rows, totals, repeats }. rows: one per key with counts per status and concern, days to close, the oldest open case.
  */
+const DONE = ['done', 'resolved', 'closed'];
+const OPENISH = ['open', 'in-progress', 'waiting', 'escalated'];
 export function summariseCases(cases, { by = 'branch', now = new Date() } = {}) {
     const keyOf = (c) => (by === 'lo' ? `${c.branch_code ?? ''}|${c.lo_name || '(no loan officer)'}` : (c.branch_code || '(no branch)'));
     const labelOf = (c) => (by === 'lo' ? `${c.lo_name || '(no loan officer)'}` : `${c.branch_code || '(no branch)'}${c.branch_name ? ` · ${c.branch_name}` : ''}`);
@@ -38,10 +40,10 @@ export function summariseCases(cases, { by = 'branch', now = new Date() } = {}) 
         const k = keyOf(c);
         if (!map.has(k)) map.set(k, { key: k, label: labelOf(c), branchCode: c.branch_code ?? '', total: 0, open: 0, done: 0, cancelled: 0, notHandled: 0, byConcern: {}, closeHours: [], oldestOpenDays: 0 });
         const r = map.get(k);
-        const st = c.status === 'not-handled' ? 'notHandled' : c.status;
+        const st = c.status === 'not-handled' ? 'notHandled' : DONE.includes(c.status) ? 'done' : OPENISH.includes(c.status) ? 'open' : c.status; // tickets add in-progress / resolved / closed ...
         for (const t of [r, totals]) { t.total += 1; if (st in t) t[st] += 1; t.byConcern[c.concern_type ?? 'other'] = (t.byConcern[c.concern_type ?? 'other'] ?? 0) + 1; }
-        if (c.status === 'done' && c.closed_at && c.created_at) { const h = (Date.parse(c.closed_at) - Date.parse(c.created_at)) / 3600000; if (Number.isFinite(h) && h >= 0) r.closeHours.push(h); }
-        if (c.status === 'open' && c.created_at) r.oldestOpenDays = Math.max(r.oldestOpenDays, Math.floor((now - new Date(c.created_at)) / 86400000));
+        if (DONE.includes(c.status) && (c.closed_at || c.resolved_at) && c.created_at) { const h = (Date.parse(c.closed_at || c.resolved_at) - Date.parse(c.created_at)) / 3600000; if (Number.isFinite(h) && h >= 0) r.closeHours.push(h); }
+        if (OPENISH.includes(c.status) && c.created_at) r.oldestOpenDays = Math.max(r.oldestOpenDays, Math.floor((now - new Date(c.created_at)) / 86400000));
     }
     const rows = [...map.values()].map((r) => ({ ...r, avgCloseHours: r.closeHours.length ? Math.round((r.closeHours.reduce((a, b) => a + b, 0) / r.closeHours.length) * 10) / 10 : null, closeHours: undefined })).sort((a, b) => b.total - a.total || a.label.localeCompare(b.label));
     // the same client reported again and again: the real problem is probably not the data

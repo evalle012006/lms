@@ -1,9 +1,10 @@
 import { GraphProvider } from '@/lib/graph/graph.provider';
-import { createGraphType, insertQl, queryQl } from '@/lib/graph/graph.util';
+import { createGraphType, insertQl, queryQl, updateQl } from '@/lib/graph/graph.util';
 import { generateUUID } from '@/lib/utils';
 import { filterGraphFields } from '@/lib/graph.functions';
 import moment from 'moment';
 import { NOTIFICATION_FIELDS } from './graph.fields';
+import { TICKET_TYPES, isTicketType } from './notification-types';
 
 const graph = new GraphProvider();
 
@@ -47,6 +48,13 @@ export const NOTIFICATION_TYPES = {
     BRANCH_TRANSACTION_APPROVED: 'branch_transaction_approved',
     SUCCESSIVE_DELINQUENT_TRANSACTION: 'successive_delinquent_transaction',
     DELINQUENT_CLIENT_AS_RELOANER: 'delinquent_client_as_reloaner',
+
+    // Support ticket events (always on, addressed to one user: see notification-types.js)
+    TICKET_CREATED: TICKET_TYPES.CREATED,
+    TICKET_ASSIGNED: TICKET_TYPES.ASSIGNED,
+    TICKET_STATUS: TICKET_TYPES.STATUS,
+    TICKET_COMMENT: TICKET_TYPES.COMMENT,
+    TICKET_DUPLICATE: TICKET_TYPES.DUPLICATE,
 };
 
 /**
@@ -77,7 +85,13 @@ export async function isNotificationEnabled() {
 }
 
 // Notification templates with title and message generators
+const ticketTemplate = { title: (d) => d.title || 'Support ticket', getMessage: (d) => d.message || '' };
 const NOTIFICATION_TEMPLATES = {
+    [TICKET_TYPES.CREATED]: ticketTemplate,
+    [TICKET_TYPES.ASSIGNED]: ticketTemplate,
+    [TICKET_TYPES.STATUS]: ticketTemplate,
+    [TICKET_TYPES.COMMENT]: ticketTemplate,
+    [TICKET_TYPES.DUPLICATE]: ticketTemplate,
     [NOTIFICATION_TYPES.PROSPECT_CLIENT_CREATED]: {
         title: 'New Prospect Client',
         getMessage: (data) => `${data.clientName} has been added as a prospect client in ${data.groupName || 'a group'}.`
@@ -208,11 +222,12 @@ export async function createNotification({
     loanId,
     groupId,
     createdBy,
-    createdByName
+    createdByName,
+    recipientId
 }) {
     try {
-        // Compliance alerts always fire — skip the settings check
-        if (!COMPLIANCE_ALERT_TYPES.has(type)) {
+        // Compliance alerts and support-ticket updates always fire — skip the settings check
+        if (!COMPLIANCE_ALERT_TYPES.has(type) && !isTicketType(type)) {
             const enabled = await isNotificationEnabled();
             if (!enabled) {
                 console.log('Notifications disabled in system settings, skipping:', type);
@@ -231,7 +246,7 @@ export async function createNotification({
         const notificationData = {
             _id: generateUUID(),
             type,
-            title: template.title,
+            title: typeof template.title === 'function' ? template.title(data) : template.title,
             message: template.getMessage(data),
             data: data,
             division_id: divisionId || null,
@@ -244,6 +259,7 @@ export async function createNotification({
             group_id: groupId || null,
             created_by: createdBy || null,
             created_by_name: createdByName || null,
+            recipient_id: recipientId || null,
             read_by: [],
             is_read: false,
             date_added: currentDateTime,
@@ -523,4 +539,54 @@ export async function notifyDelinquentAsReloaner(params) {
         },
         ...params
     });
+}
+
+// ============================================
+// SUPPORT TICKETS
+// ============================================
+
+/**
+ * Tell people about a ticket event. One notification per recipient (their own read state).
+ * Several updates on the same ticket before the person looks (for example five replies) keep ONE unread row per
+ * event type: its text and time are refreshed instead of adding a new row, so the bell does not fill up.
+ *
+ *   type        one of TICKET_TYPES
+ *   ticket      { _id, ticket_no }
+ *   recipients  [{ id, name }]   (the actor is dropped automatically)
+ *   title / message   shown in the bell and the pop-up
+ *   actor       { id, name } who did it
+ * Never throws: a failed notification must not fail the ticket action.
+ */
+export async function notifyTicket({ type, ticket, recipients = [], title, message, actor }) {
+    try {
+        if (!isTicketType(type) || !ticket?._id) return 0;
+        const ids = [...new Set(recipients.map((r) => r?.id).filter((id) => id && id !== actor?.id))];
+        const now = moment().format('YYYY-MM-DD HH:mm:ss');
+        const rowTitle = `${ticket.ticket_no || 'Ticket'} · ${title}`;
+        const data = { caseId: ticket._id, ticketNo: ticket.ticket_no || null, url: `/tickets/${ticket._id}` };
+        let sent = 0;
+        for (const recipientId of ids) {
+            const existing = await graph.query(queryQl(NOTIFICATION_TYPE('existing'), {
+                where: { recipient_id: { _eq: recipientId }, type: { _eq: type }, title: { _eq: rowTitle }, is_read: { _eq: false } },
+                limit: 1,
+            })).then((r) => r.data?.existing?.[0]).catch(() => null);
+            if (existing) {
+                await graph.mutation(updateQl(NOTIFICATION_TYPE('updateNotification'), {
+                    set: { message: String(message).slice(0, 500), date_added: now, date_modified: now, created_by: actor?.id || null, created_by_name: actor?.name || null },
+                    where: { _id: { _eq: existing._id } },
+                }));
+                sent++;
+                continue;
+            }
+            const made = await createNotification({
+                type, data: { ...data, title: rowTitle, message: String(message).slice(0, 500) },
+                recipientId, createdBy: actor?.id, createdByName: actor?.name,
+            });
+            if (made) sent++;
+        }
+        return sent;
+    } catch (error) {
+        console.error('Failed to notify ticket event:', error.message);
+        return 0;
+    }
 }

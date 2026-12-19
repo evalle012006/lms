@@ -2,11 +2,12 @@ import { apiHandler } from '@/services/api-handler';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, updateQl } from '@/lib/graph/graph.util';
 import { TEMP_LOAN_APP_FIELDS } from '@/lib/graph.fields';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const TEMP_TYPE = createGraphType('temporaryLoanApplications', TEMP_LOAN_APP_FIELDS)('temporaryLoanApplications');
 
-export default apiHandler({ post: markPromoted });
+export default apiHandler({ post: markPromoted }, { roles: R.BM_SUP });
 
 async function markPromoted(req, res) {
     const { ciReferenceCode, clientId } = req.body;

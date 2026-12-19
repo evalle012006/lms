@@ -17,6 +17,7 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl } from '@/lib/graph/graph.util';
 import { findUserById } from '@/lib/graph.functions';
 import { resolveLoanBranchScope } from '@/lib/api/resolveLoanBranchScope';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 // singular type name, plural response key: the convention for the `client` table
@@ -25,7 +26,7 @@ const CLIENT_TYPE = createGraphType('client', '_id firstName lastName fullName b
 const TOKEN_SHAPE = /^[A-Za-z0-9._~-]{8,200}$/;
 const NOT_FOUND = 'No client in your branches matches this QR code. It may have been regenerated.';
 
-export default apiHandler({ post: resolveClientQr });
+export default apiHandler({ post: resolveClientQr }, { roles: R.BM_LO });
 
 async function resolveClientQr(req, res) {
     try {

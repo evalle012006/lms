@@ -5,11 +5,12 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { queryQl, aggregateQl } from '@/lib/graph/graph.util';
 import { requireSupportUser, EDIT_TYPE, fail } from '@/lib/support-edit-service';
 import { createGraphType } from '@/lib/graph/graph.util';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const AGG_TYPE = createGraphType('support_edits', '_id')('edits_agg');
 
-export default apiHandler({ get: history });
+export default apiHandler({ get: history }, { roles: R.ADMIN });
 
 async function history(req, res) {
     const user = await requireSupportUser(req, res);

@@ -13,6 +13,7 @@ import moment from 'moment';
 import { getWeeklyMcbuTargetConfig } from '@/lib/mcbu-withdrawal-utils';
 import { resolveWeeklyMcbuMinimum } from '@/lib/mcbu-target-utils';
 import { resolveWeeklyScheduleType } from '@/lib/weekly-schedule';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const loansType = createGraphType("loans", LOAN_FIELDS)
@@ -34,7 +35,7 @@ const ENFORCE_PREV_LOAN_LINK = process.env.ENFORCE_PREV_LOAN_LINK === 'true';
 
 export default apiHandler({
     post: save
-});
+}, { roles: R.BM_LO });
 
 async function save(req, res) {
     const user_id = req?.auth?.sub;

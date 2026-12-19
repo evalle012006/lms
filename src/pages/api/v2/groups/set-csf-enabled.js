@@ -4,6 +4,7 @@ import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
 import { findUserById } from '@/lib/graph.functions';
 import { logAudit } from '@/lib/audit';
 import { canManageGroups } from '@/lib/group-permissions';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const CSF_GROUP_TYPE = createGraphType('groups', '_id name branchId branchName csfEnabled')('csfGroup');
@@ -11,7 +12,7 @@ const CSF_GROUP_TYPE = createGraphType('groups', '_id name branchId branchName c
 // Same rule as editing a group: only admin (rep 1) / root.
 const canToggleGroupCsf = (user) => canManageGroups(user);
 
-export default apiHandler({ post: setGroupCsfEnabled });
+export default apiHandler({ post: setGroupCsfEnabled }, { roles: R.ADMIN });
 
 async function setGroupCsfEnabled(req, res) {
     const { groupId, csfEnabled } = req.body;

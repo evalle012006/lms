@@ -12,7 +12,7 @@ ${USER_FIELDS}
 
 export default apiHandler({
     post: deleteUser
-});
+}, { access: 'admin', methods: ['post'] });
 
 async function deleteUser(req, res) {
 
@@ -62,4 +62,4 @@ const removeFile = async (fileName) => {
     } else {
         return false;
     }
-}
+}

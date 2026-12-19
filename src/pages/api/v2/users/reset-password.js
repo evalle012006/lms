@@ -13,7 +13,7 @@ ${USER_FIELDS}
 
 export default apiHandler({
     post: resetUserPassword
-});
+}, { access: 'admin', methods: ['post'] });
 
 // CHANGED (this round): resetting now generates a real temporary password
 // instead of blanking it to "". Previously an empty password meant the

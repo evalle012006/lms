@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import Select from 'react-select';
 import { useRouter } from 'next/router';
-import { ArrowLeftIcon, UserIcon, BuildingOfficeIcon, CalendarIcon, FunnelIcon } from '@heroicons/react/24/outline';
+import { ArrowLeft as ArrowLeftIcon, User as UserIcon, Building as BuildingOfficeIcon, Calendar as CalendarIcon, Filter as FunnelIcon } from 'lucide-react';
 import RadioButton from "@/lib/ui/radio-button";
 
 const LOSHeader = ({ 

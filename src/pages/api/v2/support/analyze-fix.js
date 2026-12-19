@@ -9,9 +9,10 @@ import { MIN_REASON_LENGTH } from '@/lib/support-edit-config';
 import { requireSupportUser, prepareEdit, applyEdit, fail } from '@/lib/support-edit-service';
 import { ensureEditLock, groupIdsForRecord } from '@/lib/support-lock';
 import { analyzeLoan } from '@/lib/support-analyze-service';
+import { R } from '@/lib/api/role-rules';
 
 export const MAX_FIX_ITEMS = 30;
-export default apiHandler({ post: analyzeFix });
+export default apiHandler({ post: analyzeFix }, { roles: R.ADMIN });
 
 async function analyzeFix(req, res) {
     const user = await requireSupportUser(req, res);

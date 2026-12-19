@@ -3,13 +3,14 @@ import { GraphProvider } from "@/lib/graph/graph.provider";
 import { createGraphType, updateQl } from "@/lib/graph/graph.util";
 import { LOS_TOTALS_FIELDS } from "@/lib/graph.fields";
 import { gql } from "node_modules/apollo-boost/lib/index";
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const losTotalsType = createGraphType("losTotals", LOS_TOTALS_FIELDS)();
 
 export default apiHandler({
     post: processLOSTotals
-});
+}, { roles: R.BM_SUP });
 
 async function processLOSTotals(req, res) {
     const { branchId, loIds, currentDate } = req.body;

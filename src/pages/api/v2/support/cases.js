@@ -1,7 +1,7 @@
 // src/pages/api/v2/support/cases.js
 //   GET  ?parse=<text>                 -> parsed fields from a pasted report (nothing saved)
 //   GET  ?find=1&branchCode=&lo=&group=&slot=&client=   -> matching loans (max 15) with their group / LO
-//   GET  ?list=open|done|not-handled|all -> recent cases
+//   GET  ?list=open|active|done|not-handled|all -> recent cases ('active' = everything still being worked)
 //   GET  ?stats=1&from=&to=&by=branch|lo&branchCode=   -> cases per branch / loan officer for a period (counts, days to close, repeat clients)
 //   GET  ?id=<case id>                 -> the case + every support edit made for it (support_edits.ticket_ref = case id)
 //   POST { fields }                    -> open a case, returns its reference
@@ -16,9 +16,11 @@ import { evalDayClose, summariseDayClose } from '@/lib/support-day-check';
 import { findBranches } from '@/lib/support-branch-lookup';
 import { classifyCases, summariseCases } from '@/lib/support-case-stats';
 import { parseBatch, normBranchCode, CONCERN_TYPES, HANDLED } from '@/lib/support-case-parser';
+import { STATUS_KEYS, ACTIVE_STATUSES, CONCERN_TO_CATEGORY, defaultPriority, isActiveStatus } from '@/lib/support-ticket-config';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
-const CASE_FIELDS = '_id report_text reported_by branch_code branch_name lo_name group_name slot_no client_name case_date concern_type status note client_id loan_id created_by created_by_name created_at closed_at';
+const CASE_FIELDS = '_id report_text reported_by branch_code branch_name lo_name group_name slot_no client_name case_date concern_type status note client_id loan_id created_by created_by_name created_at closed_at ticket_no title category subcategory priority source requester_id requester_name assignee_id assignee_name resolved_at updated_at';
 const CASE_TYPE = createGraphType('support_cases', CASE_FIELDS);
 const EDIT_TYPE = createGraphType('support_edits', '_id edited_at user_name entity_type entity_id reason changes fix_source ticket_ref');
 const BRANCH_TYPE = createGraphType('branches', '_id name code')('branches');
@@ -29,12 +31,12 @@ const LOAN_TYPE = createGraphType('loans', '_id clientId fullName loanCycle stat
 
 const UNCLAIMED_TYPE = createGraphType('unclaimed_amount_transactions', '_id client_id loan_id group_id branch_id cash_collection_id status source_type entry_date date_added mcbu_amount csf_amount modified_date')('claimed_tx');
 const OFFSET_CC_TYPE = (alias) => createGraphType('cashCollections', '_id loanId clientId dateAdded mcbuReturnAmt csfReturnAmt paymentCollection draft')(alias);
-const STATUSES = ['open', 'done', 'not-handled', 'cancelled'];
+const STATUSES = STATUS_KEYS; // open | in-progress | waiting | escalated | resolved | closed | not-handled | cancelled | done (legacy)
 const esc = (s) => String(s ?? '').replace(/[%_]/g, '');
 const nameTokens = (n) => String(n ?? '').split(/[\s,]+/).map(esc).filter((t) => t.length > 1).slice(0, 5);
 const str = (v, n = 200) => (v == null || v === '' ? null : String(v).slice(0, n));
 
-export default apiHandler({ get: read, post: write });
+export default apiHandler({ get: read, post: write }, { roles: R.ADMIN });
 
 async function read(req, res) {
     const user = await requireSupportUser(req, res);
@@ -178,7 +180,8 @@ async function read(req, res) {
     }
 
     const status = String(q.list ?? 'open');
-    const where = status === 'all' || !STATUSES.includes(status) ? {} : { status: { _eq: status } };
+    // 'active' = every status that still needs work (the ticket inbox also uses these)
+    const where = status === 'active' ? { status: { _in: ACTIVE_STATUSES } } : status === 'all' || !STATUSES.includes(status) ? {} : { status: { _eq: status } };
     const cases = await graph.query(queryQl(CASE_TYPE('c'), { where, order_by: [{ created_at: 'desc' }], limit: 50 })).then((r) => r.data?.c ?? []);
     return res.status(200).json({ success: true, cases });
 }
@@ -210,7 +213,7 @@ async function write(req, res) {
     if (b.id) {
         if (!STATUSES.includes(b.status)) return fail(res, 'Unknown status.');
         await graph.mutation(updateQl(CASE_TYPE('upd'), {
-            set: { status: b.status, note: str(b.note, 500), closed_at: b.status === 'open' ? null : moment().toISOString() },
+            set: { status: b.status, note: str(b.note, 500), closed_at: b.status === 'open' ? null : moment().toISOString(), resolved_at: isActiveStatus(b.status) ? null : moment().toISOString(), updated_at: moment().toISOString() },
             where: { _id: { _eq: String(b.id) } },
         }));
         return res.status(200).json({ success: true });
@@ -228,7 +231,13 @@ async function write(req, res) {
         case_date: /^\d{4}-\d{2}-\d{2}$/.test(b.date ?? '') ? b.date : null, concern_type: concern,
         status: HANDLED.includes(concern) ? 'open' : 'not-handled',
         client_id: str(b.clientId, 100), loan_id: str(b.loanId, 100),
-        created_by: user._id, created_by_name: userName, created_at: moment().toISOString(),
+        created_by: user._id, created_by_name: userName, created_at: moment().toISOString(), updated_at: moment().toISOString(),
+        // ticket fields: the support person who logs the report is the requester and works it themselves
+        title: str(`${CONCERN_TYPES[concern] ?? 'Reported case'}${b.client ? ` - ${b.client}` : ''}`, 120), description: str(b.reportText, 4000),
+        category: (CONCERN_TO_CATEGORY[concern] ?? ['data-fix', 'other'])[0], subcategory: (CONCERN_TO_CATEGORY[concern] ?? ['data-fix', 'other'])[1],
+        priority: defaultPriority((CONCERN_TO_CATEGORY[concern] ?? ['data-fix'])[0], (CONCERN_TO_CATEGORY[concern] ?? [])[1]), source: 'support-entered',
+        requester_id: user._id, requester_name: userName, requester_role: 'support',
+        ...(HANDLED.includes(concern) ? { assignee_id: user._id, assignee_name: userName, assigned_at: moment().toISOString(), first_response_at: moment().toISOString() } : {}),
     };
     await graph.mutation(insertQl(CASE_TYPE('ins'), { objects: [row] }));
     return res.status(200).json({ success: true, caseId: _id, recent: dup.recent });

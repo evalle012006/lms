@@ -10,6 +10,7 @@ import { findGroups, findUserById, findBranches } from '@/lib/graph.functions';
 import { isNotificationEnabled, notifyLoanOffset } from '@/lib/notification-service';
 import { isOffsetTransaction, hasInvalidOffsetSavings, NEGATIVE_OFFSET_SAVINGS_MESSAGE } from '@/lib/collection-rules';
 import { validateUnclaimedOffsetFromLoan } from '@/lib/unclaimed-calculations';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const COLLECTION_TYPE = createGraphType('cashCollections', '_id')
@@ -20,7 +21,7 @@ const DENOMINATION_TYPE = createGraphType('denomination', `${DENOMINATION_FIELDS
 
 export default apiHandler({
     post: save
-});
+}, { roles: R.BM_LO });
 
 /**
  * Create notification for loan offset

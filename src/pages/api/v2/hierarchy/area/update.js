@@ -9,7 +9,7 @@ import {
 
 const graph = new GraphProvider();
 
-export default apiHandler({ post: update });
+export default apiHandler({ post: update }, { access: 'admin', methods: ['post'] });
 
 async function update(req, res) {
     const { _id, name, regionId, divisionId, managerIds: newManagerIds = [], branchIds: newBranchIds = [] } = req.body;

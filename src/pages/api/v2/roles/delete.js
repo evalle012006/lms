@@ -10,7 +10,7 @@ ${ROLE_FIELDS}
 
 export default apiHandler({
     post: deleteRole
-});
+}, { access: 'admin', methods: ['post'] });
 
 async function deleteRole(req, res) {
     const { _id } = req.body;

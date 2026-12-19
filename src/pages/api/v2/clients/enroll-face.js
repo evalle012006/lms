@@ -14,13 +14,14 @@ import { generateUUID }                                 from '@/lib/utils';
 import { findFaceDuplicates }                        from '@/lib/face-duplicate';
 import { isFaceUniquenessEnforced }                  from '@/lib/face-uniqueness-settings';
 import { sanitizeLiveness, sanitizeEnrolledAt }         from '@/lib/face-recapture-utils';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const CLIENT_FACE_TYPE = createGraphType('client', '_id branchId firstName lastName faceTemplate');
 const ENROLLMENT_TYPE  = createGraphType('client_face_enrollments', CLIENT_FACE_ENROLLMENT_FIELDS);
 const ATTEMPT_TYPE     = createGraphType('face_verify_attempts', FACE_VERIFY_ATTEMPT_FIELDS);
 
-export default apiHandler({ post: enrollClientFace });
+export default apiHandler({ post: enrollClientFace }, { roles: R.BM_LO });
 
 const fail = (res, message, extra = {}) => res.status(200).json({ success: false, message, ...extra });
 

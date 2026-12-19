@@ -1,13 +1,14 @@
 import { apiHandler } from "@/services/api-handler";
 import { GraphProvider } from "@/lib/graph/graph.provider";
 import { createGraphType, queryQl, updateQl } from "@/lib/graph/graph.util";
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const losTotalsType = createGraphType("losTotals", "_id")("losTotals");
 
 export default apiHandler({
   post: updateLosData,
-});
+}, { roles: R.BM_SUP });
 
 async function updateLosData(req, res) {
   const { userId, date, newLos } = req.body;

@@ -24,7 +24,7 @@ import AddUpdateGroup                  from '@/components/groups/AddUpdateGroupD
 import Dialog                          from '@/lib/ui/Dialog';
 import ButtonOutline from '@/lib/ui/ButtonOutline';
 import ButtonSolid   from '@/lib/ui/ButtonSolid';
-import { PlusIcon }                    from '@heroicons/react/24/solid';
+import { Plus as PlusIcon } from 'lucide-react';
 import { setBranch } from '@/redux/actions/branchActions';
 import { canManageGroups } from '@/lib/group-permissions';
 import { canUseOfflineUpload } from '@/lib/offline-upload/permissions';

@@ -8,7 +8,7 @@ import { nullify, syncManagerLinks, cascadeAreaChange } from '@/lib/hierarchy-ca
 
 const graph = new GraphProvider();
 
-export default apiHandler({ post: save });
+export default apiHandler({ post: save }, { access: 'admin', methods: ['post'] });
 
 async function save(req, res) {
     const { name, divisionId, managerIds = [], areaIds = [] } = req.body;

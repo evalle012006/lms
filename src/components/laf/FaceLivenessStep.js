@@ -14,6 +14,7 @@ import {
     isTooDark,
     canvasToDebugThumbnail,
 } from '@/lib/face-capture-utils';
+import { uploadFetch } from '@/lib/upload-fetch';
 
 const MODEL_URL         = '/models';
 const SCORE_THRESHOLD   = 0.5;
@@ -267,7 +268,7 @@ const FaceLivenessStep = ({ onVerified, verified }) => {
             formData.append('file', blob, 'face-enroll-thumbnail.jpg');
             formData.append('origin', 'face-enroll-thumbnail');
             formData.append('uuid', `faceenroll-${Date.now()}`);
-            const res = await fetch('/api/upload', { method: 'POST', body: formData });
+            const res = await uploadFetch({ method: 'POST', body: formData });
             const ct = res.headers.get('content-type') || '';
             if (!ct.includes('application/json')) return null;
             const data = await res.json();

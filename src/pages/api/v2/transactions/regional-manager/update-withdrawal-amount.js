@@ -4,6 +4,7 @@ import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
 import { LOAN_FIELDS, CASH_COLLECTIONS_FIELDS, MCBU_WITHDRAWAL_FIELDS, USER_FIELDS } from '@/lib/graph.fields';
 import { filterGraphFields } from '@/lib/graph.functions';
 import logger from '@/logger';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -15,7 +16,7 @@ const usersType = (alias) => createGraphType('users', USER_FIELDS)(alias ?? 'use
 
 export default apiHandler({
     post: updateWithdrawalAmount
-});
+}, { roles: R.RM });
 
 /**
  * API endpoint for regional managers to update MCBU/CSF withdrawal amounts

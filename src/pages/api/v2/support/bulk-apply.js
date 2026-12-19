@@ -5,8 +5,9 @@
 import { apiHandler } from '@/services/api-handler';
 import { requireSupportUser, fail } from '@/lib/support-edit-service';
 import { applyBulk } from '@/lib/support-bulk-service';
+import { R } from '@/lib/api/role-rules';
 
-export default apiHandler({ post: bulkApply });
+export default apiHandler({ post: bulkApply }, { roles: R.ADMIN });
 
 async function bulkApply(req, res) {
     const user = await requireSupportUser(req, res);

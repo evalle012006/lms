@@ -79,7 +79,7 @@ export default function CasesPage() {
     const [read, setRead] = useState(false); // the report was read and the boxes filled
 
     useEffect(() => { if (user && !canUseSupportEditor(user)) router.replace('/'); }, [user, router]);
-    const loadRecent = async () => { try { const r = await fetchWrapper.get(api('cases') + '?list=open'); if (r.success) setRecent(r.cases); } catch (e) { /* list is optional */ } };
+    const loadRecent = async () => { try { const r = await fetchWrapper.get(api('cases') + '?list=active'); if (r.success) setRecent(r.cases); } catch (e) { /* list is optional */ } };
     const [showOpen, setShowOpen] = useState(false);
     const [findNote, setFindNote] = useState(null);
     const [view, setView] = useState('fix');          // 'fix' | 'stats'

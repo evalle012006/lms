@@ -6,12 +6,13 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, insertQl, updateQl } from '@/lib/graph/graph.util';
 import { MANAGEMENT_ACCOUNT_TYPE_FIELD } from '@/lib/graph.fields';
 import { filterGraphFields } from '@/lib/graph.functions';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
 export default apiHandler({
     post: save,
-});
+}, { roles: R.ADMIN });
 
 async function save(req, res) {
     const { typeId, typeName, typeCode, description, displayOrder, accountGroups, displayGroups, userId } = req.body;

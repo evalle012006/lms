@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect } from 'react';
 import moment from 'moment';
-import { IdentificationIcon } from '@heroicons/react/24/outline';
+import { IdCard as IdentificationIcon } from 'lucide-react';
 import { fetchWrapper } from '@/lib/fetch-wrapper';
 import { getApiBaseUrl } from '@/lib/constants';
 import Spinner from '../Spinner';

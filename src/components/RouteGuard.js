@@ -3,6 +3,43 @@ import { userService } from '@/services/user-service';
 import { useRouter } from 'next/router';
 import { useSelector, useDispatch } from 'react-redux';
 import { setUser } from '@/redux/actions/userActions';
+import { MenuItems, isItemVisibleForRole } from '@/components/Nav';
+import { isAdminLevel, isSystemAdmin } from '@/lib/roles';
+
+// ── Page-level role check ────────────────────────────────────────────────────────────────────────────────
+// The sidebar (Nav.js MenuItems) is the single source of truth for who may open which page. A logged-in user who
+// opens a page their role cannot see (typed URL, old bookmark) is sent back to the dashboard. This is a UX guard
+// only: the API enforces the same rules server-side (services/api-handler.js `access`).
+const menuEntries = [];
+for (const item of MenuItems) {
+    if (item.url && !item.url.startsWith('#')) menuEntries.push({ item, parentRoles: null });
+    for (const sub of item.subMenuItems || []) {
+        if (sub.url && !sub.url.startsWith('#')) menuEntries.push({ item: sub, parentRoles: item.roles });
+    }
+}
+const menuPath = (u) => u.split('?')[0].replace(/\/$/, '') || '/';
+
+// pathname is Next's page template, e.g. '/clients/[uuid]'. Only exact menu pages and their single-segment
+// detail pages ('<menu url>/[param]') are judged; any other page is left to the API.
+export function canOpenRoute(pathname, user) {
+    if (!user || !pathname) return true;
+    const page = pathname.replace(/\/$/, '') || '/';
+    if (page === '/') return true;
+
+    const matches = menuEntries.filter(({ item }) => {
+        const p = menuPath(item.url);
+        if (p === '/') return false;
+        return page === p || (page.startsWith(p + '/') && /^\/\[[^/\]]+\]$/.test(page.slice(p.length)));
+    });
+    if (!matches.length) return true;
+
+    const userRoot = isSystemAdmin(user) ? 'root' : (isAdminLevel(user) ? 'admin' : false);
+    const shortCode = user?.role?.shortCode ?? user?.shortCode;
+    return matches.some(({ item, parentRoles }) => {
+        if (userRoot) return !(item.rootOnly && userRoot !== 'root');
+        return isItemVisibleForRole(item, shortCode, false, true, parentRoles);
+    });
+}
 
 export { RouteGuard };
 
@@ -147,6 +184,14 @@ function RouteGuard({ children }) {
                 // Authenticated but no biometric and not skipped — force setup
                 setAuthorized(false);
                 router.replace('/biometric-setup');
+            } else if (
+                user &&
+                !isPublicPath &&
+                !canOpenRoute(router.pathname, userState && Object.keys(userState).length > 0 ? userState : user)
+            ) {
+                // Logged in, but this page is not for their role -> back to the dashboard
+                setAuthorized(false);
+                router.replace('/');
             } else {
                 setAuthorized(true);
             }

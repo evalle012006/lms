@@ -6,10 +6,11 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, insertQl, updateQl, queryQl } from '@/lib/graph/graph.util';
 import { MANAGEMENT_ACCOUNT_FIELD } from '@/lib/graph.fields';
 import { filterGraphFields } from '@/lib/graph.functions';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
-export default apiHandler({ post: save });
+export default apiHandler({ post: save }, { roles: R.ADMIN });
 
 // ── Formula validator ─────────────────────────────────────────────────────────
 // Allowed variables: debit, credit, prev_balance, total_balance

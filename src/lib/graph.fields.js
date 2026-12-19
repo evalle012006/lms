@@ -1,4 +1,6 @@
 //src/lib/graph.fields.js
+// NOTE: never add `password`, `biometricPublicKey` or `biometricCounter` here. Routes that truly need them select
+// them explicitly (authenticate, verify-password, change-password, biometric-*), so list endpoints can't leak them.
 export const USER_FIELDS = `
   _id
   dateAdded
@@ -10,7 +12,6 @@ export const USER_FIELDS = `
   loNo
   logged
   number
-  password
   position
   profile
   role
@@ -26,8 +27,6 @@ export const USER_FIELDS = `
   regionId
   divisionId
   biometricCredentialId
-  biometricPublicKey
-  biometricCounter
   biometricRegisteredAt
   biometricDeviceName
   loginAttempts
@@ -791,6 +790,7 @@ export const NOTIFICATION_FIELDS = `
   is_read
   date_added
   date_modified
+  recipient_id
 `;
 
 export const UNCLAIMED_AMOUNT_TRANSACTIONS_FIELDS = `

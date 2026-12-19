@@ -4,12 +4,13 @@ import { apiHandler } from '@/services/api-handler';
 import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, queryQl } from '@/lib/graph/graph.util';
 import { requireSupportUser } from '@/lib/support-edit-service';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const CLIENT_TYPE = createGraphType('client', '_id fullName firstName lastName status branchId branchName groupName loId')('clients');
 const LOAN_TYPE = createGraphType('loans', '_id clientId loanCycle status principalLoan amountRelease loanBalance mcbu csf dateGranted groupName groupId slotNo')('loans');
 
-export default apiHandler({ get: search });
+export default apiHandler({ get: search }, { roles: R.ADMIN });
 
 async function search(req, res) {
     const user = await requireSupportUser(req, res);

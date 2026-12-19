@@ -10,8 +10,9 @@ import { handleCron } from '@/lib/cron-guard';
 import { findUserById } from '@/lib/graph.functions';
 import { runStaleApplicationCleanup } from '@/lib/stale-applications-job';
 import { runStaleClientCleanup } from '@/lib/stale-clients-job';
+import { R } from '@/lib/api/role-rules';
 
-export default apiHandler({ post: clean });
+export default apiHandler({ post: clean }, { roles: R.ADMIN });
 
 const parseBool = (v) => (v === true || v === 'true' ? true : v === false || v === 'false' ? false : null);
 

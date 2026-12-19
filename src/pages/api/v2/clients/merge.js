@@ -28,6 +28,7 @@ import { logAudit } from '@/lib/audit';
 import { findUserById } from '@/lib/graph.functions';
 import { canDecideCI, isBranchInScope } from '@/lib/ci-scope';
 import { onClientMerged } from '@/lib/duplicate-clients-store';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 
@@ -39,7 +40,7 @@ const TRANSFER_TYPE  = createGraphType('transferClients',  '_id selectedClientId
 const BAD_DEBT_TYPE  = createGraphType('badDebtCollections', '_id clientId')('badDebtCollections');
 const TEMP_TYPE      = createGraphType('temporaryLoanApplications', TEMP_LOAN_APP_FIELDS)('temporaryLoanApplications');
 
-export default apiHandler({ post: mergeClients });
+export default apiHandler({ post: mergeClients }, { roles: R.ADMIN });
 
 async function mergeClients(req, res) {
     { const __lockMsg = await lockMessageForBody(null, req?.auth?.sub, { clientIds: [req.body?.masterId, req.body?.duplicateId] }); if (__lockMsg) return res.status(200).json({ success: false, error: true, message: __lockMsg }); }

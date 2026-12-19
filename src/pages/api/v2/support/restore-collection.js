@@ -21,6 +21,7 @@ import { logAudit } from '@/lib/audit';
 import { MIN_REASON_LENGTH, getShortCode } from '@/lib/support-edit-config';
 import { requireSupportUser, fail, graph } from '@/lib/support-edit-service';
 import { ensureEditLock } from '@/lib/support-lock';
+import { R } from '@/lib/api/role-rules';
 
 const LOAN_TYPE = createGraphType('loans', LOAN_FIELDS)('loan');
 const CC_TYPE = createGraphType('cashCollections', '_id dateAdded draft status paymentCollection')('existing');
@@ -29,7 +30,7 @@ const PREV_TYPE = createGraphType('cashCollections', '_id dateAdded delinquent m
 const CC_INSERT = createGraphType('cashCollections', '_id')('restored');
 const EDIT_INSERT = createGraphType('support_edits', '_id')('edit_insert');
 
-export default apiHandler({ post: restore });
+export default apiHandler({ post: restore }, { roles: R.ADMIN });
 
 async function restore(req, res) {
     const user = await requireSupportUser(req, res);

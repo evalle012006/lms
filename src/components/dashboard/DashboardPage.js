@@ -5,6 +5,7 @@ import {
     UserPlus, Wallet, Banknote, Scale, AlertTriangle, DollarSign, Users, TrendingUp, 
     Search, Filter, Calendar, ChevronDown,ShieldAlert, Copy,
 } from 'lucide-react';
+import TicketsButton from './TicketsButton';
 
 import ClientSearchTool from './ClientSearchTool';
 import { Doughnut, Line, Bar } from 'react-chartjs-2';
@@ -1458,11 +1459,15 @@ const DashboardPage = () => {
                             <span className="text-sm font-medium">{isSearchVisible ? 'Hide Search' : 'Search Client'}</span>
                         </button>
 
+                        <div className="ml-auto flex flex-wrap items-center gap-3">
+                        {/* ── SUPPORT TICKETS — every role ── */}
+                        <TicketsButton />
+
                         {/* ── DUPLICATE ALERTS BUTTON — just left of Delinquent Alerts (admins + division heads only) ── */}
                         {showDuplicateAlerts && (
                             <button
                                 onClick={() => setShowDuplicateModal(true)}
-                                className={`relative ml-auto flex items-center gap-2 px-4 py-2.5 rounded-lg shadow-sm border font-medium text-sm transition-all duration-200
+                                className={`relative flex items-center gap-2 px-4 py-2.5 rounded-lg shadow-sm border font-medium text-sm transition-all duration-200
                                     ${duplicateTotal > 0
                                         ? 'bg-red-50 border-red-300 text-red-700 hover:bg-red-100'
                                         : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'}`}
@@ -1479,7 +1484,7 @@ const DashboardPage = () => {
                         {canSeeDelinquentAlerts && (
                             <button
                                 onClick={() => setShowDelinquentModal(true)}
-                                className={`relative flex items-center gap-2 px-4 py-2.5 rounded-lg shadow-sm border font-medium text-sm transition-all duration-200 ${showDuplicateAlerts ? '' : 'ml-auto'}
+                                className={`relative flex items-center gap-2 px-4 py-2.5 rounded-lg shadow-sm border font-medium text-sm transition-all duration-200
                                     ${totalAlertCount > 0
                                         ? 'bg-red-50 border-red-300 text-red-700 hover:bg-red-100'
                                         : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'
@@ -1497,6 +1502,7 @@ const DashboardPage = () => {
                                 )}
                             </button>
                         )}
+                        </div>
                     </div>
                     {isFiltersExpanded && (
                         <div className="flex flex-wrap gap-3 p-4 bg-gray-50 rounded-lg border">

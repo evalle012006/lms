@@ -18,6 +18,7 @@ import {
 } from '@/lib/face-recapture-utils';
 import moment from 'moment';
 import { isFaceRecaptureEnabled } from '@/lib/face-recapture-settings';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 // Own field lists on purpose: CLIENT_FIELDS may or may not carry faceTemplate.
@@ -28,7 +29,7 @@ const LOAN_TYPE       = createGraphType('loans', '_id clientId status ldfApprove
 const ENROLLMENT_TYPE = createGraphType('client_face_enrollments', CLIENT_FACE_ENROLLMENT_FIELDS);
 const ATTEMPT_TYPE    = createGraphType('face_verify_attempts', FACE_VERIFY_ATTEMPT_FIELDS);
 
-export default apiHandler({ post: recaptureFace });
+export default apiHandler({ post: recaptureFace }, { roles: R.BM_LO });
 
 const fail = (res, message, extra = {}) => res.status(200).json({ success: false, message, ...extra });
 const isTemplate = (t) => Array.isArray(t) && t.length === 128 && t.every(Number.isFinite);

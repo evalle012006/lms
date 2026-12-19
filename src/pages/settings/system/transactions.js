@@ -7,22 +7,7 @@ import { toast } from "react-toastify";
 import { setTransactionSettings } from "@/redux/actions/transactionsActions";
 import Spinner from '@/components/Spinner';
 import { getApiBaseUrl } from '@/lib/constants';
-import { 
-  ClockIcon, 
-  CurrencyDollarIcon, 
-  CalendarDaysIcon,
-  BanknotesIcon,
-  CheckCircleIcon,
-  ExclamationTriangleIcon,
-  CalculatorIcon,
-  ReceiptPercentIcon,
-  DocumentCurrencyDollarIcon,
-  TrophyIcon,
-  ChartBarIcon,
-  HeartIcon,
-  ShieldExclamationIcon,
-  UserGroupIcon,
-} from '@heroicons/react/24/outline';
+import { Clock as ClockIcon, CircleDollarSign as CurrencyDollarIcon, CalendarDays as CalendarDaysIcon, Banknote as BanknotesIcon, CircleCheck as CheckCircleIcon, TriangleAlert as ExclamationTriangleIcon, Calculator as CalculatorIcon, ReceiptText as ReceiptPercentIcon, FileText as DocumentCurrencyDollarIcon, Trophy as TrophyIcon, ChartColumn as ChartBarIcon, Heart as HeartIcon, ShieldAlert as ShieldExclamationIcon, Users as UserGroupIcon } from 'lucide-react';
 import { Clock1Icon } from 'lucide-react';
 
 const ModernInput = ({ 

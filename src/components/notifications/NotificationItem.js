@@ -4,23 +4,7 @@
 
 import React from 'react';
 import moment from 'moment-timezone';
-import {
-    UserPlusIcon,
-    BanknotesIcon,
-    ArrowPathIcon,
-    ArrowsRightLeftIcon,
-    CurrencyDollarIcon,
-    UserGroupIcon,
-    DocumentTextIcon,
-    CheckCircleIcon,
-    XCircleIcon,
-    ArrowRightOnRectangleIcon,
-    ClipboardDocumentCheckIcon,
-    ExclamationTriangleIcon,
-    BuildingOfficeIcon,
-    LockClosedIcon,
-    ArrowTrendingUpIcon
-} from '@heroicons/react/24/outline';
+import { UserPlus as UserPlusIcon, Banknote as BanknotesIcon, RefreshCw as ArrowPathIcon, ArrowLeftRight as ArrowsRightLeftIcon, CircleDollarSign as CurrencyDollarIcon, Users as UserGroupIcon, FileText as DocumentTextIcon, CircleCheck as CheckCircleIcon, CircleX as XCircleIcon, LogOut as ArrowRightOnRectangleIcon, ClipboardCheck as ClipboardDocumentCheckIcon, TriangleAlert as ExclamationTriangleIcon, Building as BuildingOfficeIcon, Lock as LockClosedIcon, TrendingUp as ArrowTrendingUpIcon, Ticket as TicketIcon, MessagesSquare as ChatBubbleLeftRightIcon } from 'lucide-react';
 
 const TIMEZONE = 'Asia/Manila';
 
@@ -73,6 +57,16 @@ const getNotificationIcon = (type) => {
             return { icon: LockClosedIcon, color: 'bg-slate-100 text-slate-600' };
         case 'branch_transaction_approved':
             return { icon: BuildingOfficeIcon, color: 'bg-green-100 text-green-600' };
+        case 'ticket_created':
+            return { icon: TicketIcon, color: 'bg-blue-100 text-blue-600' };
+        case 'ticket_assigned':
+            return { icon: TicketIcon, color: 'bg-indigo-100 text-indigo-600' };
+        case 'ticket_comment':
+            return { icon: ChatBubbleLeftRightIcon, color: 'bg-teal-100 text-teal-600' };
+        case 'ticket_status':
+            return { icon: CheckCircleIcon, color: 'bg-green-100 text-green-600' };
+        case 'ticket_duplicate':
+            return { icon: ArrowsRightLeftIcon, color: 'bg-purple-100 text-purple-600' };
         default:
             return { icon: BanknotesIcon, color: 'bg-gray-100 text-gray-600' };
     }

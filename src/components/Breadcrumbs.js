@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
-import { ChevronRightIcon } from '@heroicons/react/24/solid';
+import { ChevronRight as ChevronRightIcon } from 'lucide-react';
 import { fetchWrapper } from '@/lib/fetch-wrapper';
 import { UppercaseFirstLetter } from '@/lib/utils';
 import { useSelector } from 'react-redux';

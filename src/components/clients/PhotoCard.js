@@ -1,6 +1,6 @@
 // src/components/clients/PhotoCard.js
 import React, { useState } from 'react';
-import { MagnifyingGlassPlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ZoomIn as MagnifyingGlassPlusIcon, X as XMarkIcon } from 'lucide-react';
 import placeholder from '/public/images/image-placeholder.png';
 
 /**

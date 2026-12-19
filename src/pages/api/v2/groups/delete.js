@@ -3,6 +3,7 @@ import { GraphProvider } from '@/lib/graph/graph.provider';
 import { createGraphType, deleteQl, queryQl } from '@/lib/graph/graph.util';
 import { apiHandler } from '@/services/api-handler';
 import { logAudit } from '@/lib/audit';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const GROUP_TYPE = createGraphType('groups', `
@@ -12,7 +13,7 @@ ${GROUP_FIELDS}
 
 export default apiHandler({
     post: deleteGroup
-});
+}, { roles: R.ADMIN });
 
 async function deleteGroup(req, res) {
     const { _id = null } = req.body;

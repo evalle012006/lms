@@ -281,9 +281,8 @@ export async function getServerSideProps({ params }) {
     }
 
     try {
-        const getConfig  = (await import('next/config')).default;
+        const { serverRuntimeConfig } = await import('@/lib/runtime-config');
         const jwt        = await import('jsonwebtoken');
-        const { serverRuntimeConfig } = getConfig();
 
         const decoded = jwt.default.verify(token, serverRuntimeConfig.secret);
 

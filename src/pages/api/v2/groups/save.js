@@ -8,6 +8,7 @@ import { apiHandler } from '@/services/api-handler';
 import { findUserById } from '@/lib/graph.functions';
 import { canManageGroups } from '@/lib/group-permissions';
 import moment from 'moment';
+import { R } from '@/lib/api/role-rules';
 
 
 const graph = new GraphProvider();
@@ -20,7 +21,7 @@ branch {
 
 export default apiHandler({
     post: save
-});
+}, { roles: R.ADMIN });
 
 async function save(req, res) {
     // Only an admin (rep 1) / root can add groups.

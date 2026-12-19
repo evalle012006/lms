@@ -6,12 +6,7 @@ import { TabPanel, useTabs } from 'react-headless-tabs';
 import ProfileSettingsPage from './profile';
 import HolidaysSettingsPage from './holidays';
 import TransactionsSettingsPage from './transactions';
-import {
-  BuildingOfficeIcon,
-  BanknotesIcon,
-  CalendarDaysIcon,
-  ClipboardDocumentListIcon,
-} from '@heroicons/react/24/outline';
+import { Building as BuildingOfficeIcon, Banknote as BanknotesIcon, CalendarDays as CalendarDaysIcon, ClipboardList as ClipboardDocumentListIcon } from 'lucide-react';
 import AuditLogsPage from './audit-logs';
 
 const ModernTabSelector = ({ isActive, onClick, children, icon: Icon }) => (

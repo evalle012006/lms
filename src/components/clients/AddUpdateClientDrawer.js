@@ -20,6 +20,7 @@ import { useRouter } from "next/router";
 import ClientSearchTool from "../dashboard/ClientSearchTool";
 import { getApiBaseUrl } from "@/lib/constants";
 import PrivateImage from "@/components/common/PrivateImage";
+import { uploadFetch } from '@/lib/upload-fetch';
 
 const NativeSelectDropdown = ({
     name,
@@ -370,7 +371,7 @@ const AddUpdateClient = ({ mode = 'add', client = {}, showSidebar, setShowSideba
 
         setUploading(true);
         try {
-            const response = await fetch('/api/upload', {
+            const response = await uploadFetch({
                 method: 'POST',
                 body: formData,
             });

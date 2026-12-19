@@ -4,6 +4,7 @@ import { createGraphType, queryQl, updateQl } from '@/lib/graph/graph.util';
 import { logAudit } from '@/lib/audit';
 import logger from '@/logger';
 import { apiHandler } from '@/services/api-handler';
+import { R } from '@/lib/api/role-rules';
 
 const graph = new GraphProvider();
 const CC_TYPE = createGraphType('cashCollections', `
@@ -28,7 +29,7 @@ const UPDATE_LOAN_TYPE = createGraphType('loans', '_id');
 
 export default apiHandler({
     post: saveMcbuInterest
-});
+}, { roles: R.BM_LO });
 
 /**
  * Interest-only save for rows that were ALREADY submitted today (e.g. a Reloaner row whose old loan is closed

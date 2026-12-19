@@ -21,10 +21,11 @@ import {
     loadApprovalRows,
     requireApprover,
 } from '@/lib/api/loanApprovalGates';
+import { R } from '@/lib/api/role-rules';
 
 const MAX_IDS = 500;
 
-export default apiHandler({ post: getContext });
+export default apiHandler({ post: getContext }, { roles: R.BM_SUP });
 
 async function getContext(req, res) {
     try {
